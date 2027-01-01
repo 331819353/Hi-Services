@@ -4,7 +4,7 @@
 
 **设计范围**　服务团队维护本域的应用层用例、业务规则、状态和迁移。一个领域可以独立测试、打包和发布。应用决定如何加载它。以下以语义、数据、分析三个服务说明“6 月华东新客支付为什么少了 70 元”，并把相同分层应用到所有领域。
 
-[领域位置](#layout) · [分层](#layers) · [月报基准](#month) · [语义](#semantic) · [数据](#data) · [分析](#analytics) · [调用矩阵](#calls) · [退款核账](#finance) · [恢复](#recovery) · [部署形态](#deployment) · [写入权移交](#split) · [存储](#storage) · [验收](#acceptance)
+[领域位置](#layout) · [分层](#layers) · [逐模块检查](#handoffs) · [月报基准](#month) · [语义](#semantic) · [数据](#data) · [跨域登记](#registration) · [分析](#analytics) · [调用矩阵](#calls) · [退款核账](#finance) · [恢复](#recovery) · [部署形态](#deployment) · [写入权移交](#split) · [存储](#storage) · [验收](#acceptance)
 
 <a id="layout"></a>
 
@@ -17,7 +17,7 @@
 | [语义](../services/semantic/README.md)<br>`semantic` | [`definitions`](../services/semantic/capabilities/definition-registry.md) · [`terms`](../services/semantic/capabilities/term-resolution.md) · [`inference`](../services/semantic/capabilities/inference.md)<br>[`measures`](../services/semantic/capabilities/measure-planning.md) · [`mappings`](../services/semantic/capabilities/mapping.md) · [`plans`](../services/semantic/capabilities/logical-plan.md) | 6 / 6 | CP01 登记核准版本，CP02 限用途。首付月判定仍归语义 |
 | [数据](../services/data/README.md)<br>`data` | [`catalog`](../services/data/capabilities/catalog.md) · [`planning`](../services/data/capabilities/query-planner.md) · [`execution`](../services/data/capabilities/query-executor.md)<br>[`files`](../services/data/capabilities/file-reader.md) · [`datasets`](../services/data/capabilities/dataset.md) · [`lineage`](../services/data/capabilities/lineage.md) | 7 / 7 | CP05 预留扫描，CP06 索引依赖。索引端无权直接读文件 |
 | [数据加工](../services/processing/README.md)<br>`processing` | [`plan_validation`](../services/processing/capabilities/plan-validation.md) · [`transform`](../services/processing/capabilities/transform.md) · [`join`](../services/processing/capabilities/join.md)<br>[`aggregate`](../services/processing/capabilities/aggregate.md) · [`result_registration`](../services/processing/capabilities/result-registration.md) · [`sandbox`](../services/processing/capabilities/sandbox.md) | 6 / 6 | CP03 安排步骤，CP06 记真实依赖。加工逻辑在服务内 |
-| [分析](../services/analytics/README.md)<br>`analytics` | [`methods`](../services/analytics/capabilities/method-registry.md) · [`samples`](../services/analytics/capabilities/sample-binding.md) · [`descriptive`](../services/analytics/capabilities/descriptive.md)<br>[`inference`](../services/analytics/capabilities/inference.md) · [`models`](../services/analytics/capabilities/model-execution.md) · [`evidence`](../services/analytics/capabilities/evidence.md) | 11 / 12 | CP01 选 v2，CP08 测基准。差额公式只由分析用例实现 |
+| [分析](../services/analytics/README.md)<br>`analytics` | [`methods`](../services/analytics/capabilities/method-registry.md) · [`samples`](../services/analytics/capabilities/sample-binding.md) · [`descriptive`](../services/analytics/capabilities/descriptive.md)<br>[`inference`](../services/analytics/capabilities/inference.md) · [`models`](../services/analytics/capabilities/model-execution.md) · [`evidence`](../services/analytics/capabilities/evidence.md) | 11 / 12 | CP01 按分支选版，CP08 测基准。分析方法负责计算，质量按独立依据复算 |
 | [展示](../services/visualization/README.md)<br>`visualization` | [`template_registry`](../services/visualization/capabilities/template-registry.md) · [`evidence_binding`](../services/visualization/capabilities/evidence-binding.md) · [`components`](../services/visualization/capabilities/components.md)<br>[`composition`](../services/visualization/capabilities/composition.md) · [`export`](../services/visualization/capabilities/export.md) · [`artifact_access`](../services/visualization/capabilities/artifact-access.md) | 5 / 5 | CP02 核受众，CP06 关联精确版本。草稿不能自动外发 |
 | [质量](../services/quality/README.md)<br>`quality` | [`requirements`](../services/quality/capabilities/requirements.md) · [`readiness`](../services/quality/capabilities/readiness.md) · [`dataset_validation`](../services/quality/capabilities/dataset-validation.md)<br>[`reconciliation`](../services/quality/capabilities/reconciliation.md) · [`evidence_review`](../services/quality/capabilities/evidence-review.md) · [`validity`](../services/quality/capabilities/validity.md) | 5 / 5 | CP02 只核对使用，CP08 评候选。不能互借通过结论 |
 | [规则](../services/rule/README.md)<br>`rule` | [`compiler`](../services/rule/capabilities/compiler.md) · [`version_selection`](../services/rule/capabilities/version-selection.md) · [`fact_binding`](../services/rule/capabilities/fact-binding.md)<br>[`evaluation`](../services/rule/capabilities/evaluation.md) · [`scoring`](../services/rule/capabilities/scoring.md) · [`replay`](../services/rule/capabilities/replay.md) | 5 / 5 | CP01 绑规则版，CP02 管操作资格。警戒命中不等于可发 |
@@ -25,7 +25,7 @@
 | [交付与执行](../services/action/README.md)<br>`action` | [`target_registry`](../services/action/capabilities/target-registry.md) · [`command_validation`](../services/action/capabilities/command-validation.md) · [`operation_ledger`](../services/action/capabilities/operation-ledger.md)<br>[`dispatch`](../services/action/capabilities/dispatch.md) · [`reconciliation`](../services/action/capabilities/reconciliation.md) · [`remediation`](../services/action/capabilities/remediation.md) | 7 / 7 | CP02 核批准，CP03 追踪进度。未知结果查原操作 |
 | [知识](../services/knowledge/README.md)<br>`knowledge` | [`source_sync`](../services/knowledge/capabilities/source-sync.md) · [`indexing`](../services/knowledge/capabilities/indexing.md) · [`retrieval`](../services/knowledge/capabilities/retrieval.md)<br>[`citations`](../services/knowledge/capabilities/citations.md) · [`timeline`](../services/knowledge/capabilities/timeline.md) · [`publication`](../services/knowledge/capabilities/publication.md) | 5 / 5 | CP06 传播撤销，CP02 限可见。文档内容不能下达动作 |
 | [决策](../services/decision/README.md)<br>`decision` | [`problem`](../services/decision/capabilities/problem.md) · [`constraints`](../services/decision/capabilities/constraints.md) · [`simulation`](../services/decision/capabilities/simulation.md)<br>[`optimization`](../services/decision/capabilities/optimization.md) · [`assessment`](../services/decision/capabilities/assessment.md) · [`decision_record`](../services/decision/capabilities/decision-record.md) | 5 / 5 | CP05 限计算，CP07 记过程。业务金额需另批 |
-| [记忆与反馈](../services/memory/README.md)<br>`memory` | [`retention`](../services/memory/capabilities/retention.md) · [`context`](../services/memory/capabilities/context.md) · [`recall`](../services/memory/capabilities/recall.md)<br>[`feedback`](../services/memory/capabilities/feedback.md) · [`outcome`](../services/memory/capabilities/outcome.md) · [`case_governance`](../services/memory/capabilities/case-governance.md) | 7 / 7 | CP06 核保留与撤销，CP08 另验评测许可 |
+| [记忆与反馈](../services/memory/README.md)<br>`memory` | [`retention`](../services/memory/capabilities/retention.md) · [`context`](../services/memory/capabilities/context.md) · [`recall`](../services/memory/capabilities/recall.md)<br>[`feedback`](../services/memory/capabilities/feedback.md) · [`outcome`](../services/memory/capabilities/outcome.md) · [`case_governance`](../services/memory/capabilities/case-governance.md) | 7 / 7 | MEM-01 核保留，CP06 追踪撤回，CP08 另验评测许可 |
 
 按[主责字段](../roadmap/traceability.md)统计，47 个业务模块负责至少一组公开操作，另 25 个在服务内部或协作端口参与。总计 76 个逻辑名称、77 组操作主版本。工具数量不决定包、进程或表的数量。只有通过准入的分支才开放给相应客户端。
 
@@ -57,6 +57,182 @@
 **避免空层**　查指标定义只走一个查询用例和目录读取端口。已有清楚的函数边界就可以测试，无需为每个字段都建一组控制器、工厂和存储类别。
 
 独立安装时只允许声明过的协议包和驱动。用内存替身测领域公式，用契约样例测 `public/`，以受控数据库、计算和客户身份验证 `adapters/`。最后从 `apps/api/` 和 `apps/service-host/` 运行同一批本地及远程用例。锁定策略见[应用锁文件](README.md#stack)。
+
+<a id="handoffs"></a>
+
+## 72 个领域模块的调用路径与拒绝条件
+
+[包路径](#layout)决定代码所有者。下表把每个模块放到一条可验收的业务路径中。点击模块可核对原边界，点击操作可查对应主版本、阶段和验收。操作名省略同组服务前缀。**内部协作**表示没有主责的公开操作，既包括包内函数，也包括按需开放的受信服务端口。拆分时按消费方和授权区划分，禁止自动生成 25 个新工具。
+
+**如何读依赖**　能力文档中的“协作模块”同时包含上游、下游、发布期校验和异步通知。只有当前用例必须同步读取的依赖才注入请求路径。两边互相引用不能据此互相导入。控制层的公共核验、资源与审计见[八个控制包的调用限制](control.md#scopes)。
+
+<details>
+<summary>semantic · 语义定义 → 双分支逻辑计划</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [SEMANTIC-01 定义目录与发布](../services/semantic/capabilities/definition-registry.md#boundary) | [`get_metric_definition@1`](../roadmap/traceability.md#semantic.get_metric_definition-v1) | 语义维护定义包与激活记录，CP01 绑定被准入的精确修订 | 在历史业务日补发修订，原可知截止仍解析旧包。缺任一依赖则不向计划器交付 |
+| [SEMANTIC-02 术语检索与角色解析](../services/semantic/capabilities/term-resolution.md#boundary) | [`search_metrics@1`](../roadmap/traceability.md#semantic.search_metrics-v1)<br>[`resolve_dimension@1`](../roadmap/traceability.md#semantic.resolve_dimension-v1)<br>[`resolve_entity@1`](../roadmap/traceability.md#semantic.resolve_entity-v1) | 术语解析只给可见的角色和成员，歧义交回需求方 | 把“华东”从收货地换成注册地，旧解析不能复用。分组字段不能当成员码 |
+| [SEMANTIC-03 关系与时点推导](../services/semantic/capabilities/inference.md#boundary) | 内部协作 | 定义有效区间，数据域按可知截止和事件时点实测命中，留 `PathProof` | 同一支付命中两条有效身份边时停止。不得把多条候选传给 SQL 任取一条 |
+| [SEMANTIC-04 粒度与度量分解](../services/semantic/capabilities/measure-planning.md#boundary) | [`get_metric_relationship@1`](../roadmap/traceability.md#semantic.get_metric_relationship-v1) | 度量计划规定分母、可加性与分解关系，分析选择适用方法 | C5 跨渠道，渠道人数不可合计。关系查询的关联目标不能直接当分解路径 |
+| [SEMANTIC-05 映射匹配](../services/semantic/capabilities/mapping.md#boundary) | 内部协作 | 映射模块读 DATA-01 的授权资产版本，给 DATA-02 等价候选 | 汇总表总额相同但丢失去重键或首付月，拒绝该候选。不得靠补写元数据通过 |
+| [SEMANTIC-06 逻辑计划与解释](../services/semantic/capabilities/logical-plan.md#boundary) | [`generate_query@1`](../roadmap/traceability.md#semantic.generate_query-v1) | 语义保存逻辑计划与共同范围，DATA-02 签发物理绑定回执 | 第二支规划超时先按原逻辑计划查绑定。找不到同组证明时禁止拼表 |
+
+</details>
+
+<details>
+<summary>data · 数据访问 → 可重读的版本</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [DATA-01 来源与资产目录](../services/data/capabilities/catalog.md#boundary) | [`list_sources@1`](../roadmap/traceability.md#data.list_sources-v1)<br>[`search_tables@1`](../roadmap/traceability.md#data.search_tables-v1)<br>[`get_schema@1`](../roadmap/traceability.md#data.get_schema-v1) | 分开登记物理对象代次与用途绑定，按可发现范围给语义提供结构 | 同名表重建，原授权不能跟随表名转移。发现后另验读取权 |
+| [DATA-02 物理规划与编译](../services/data/capabilities/query-planner.md#boundary) | 内部协作 | 将获准计划编译到后端，固定来源、预算和版本条件 | 退款出现在原支付前，必须能保留异常键。使异常消失的下推方案不得签发 |
+| [DATA-03 读取执行与快照](../services/data/capabilities/query-executor.md#boundary) | [`query@1`](../roadmap/traceability.md#data.query-v1) | 提交后端作业并存实读快照、页清单与游标，CP05 按实耗结算 | 页数满足预估但缺源端结束凭证，保留暂存。失联查原作业 |
+| [DATA-04 文件读取与受限探查](../services/data/capabilities/file-reader.md#boundary) | [`read_file@1`](../roadmap/traceability.md#data.read_file-v1) | 受限解析器按文件版本和解析配置生成读取凭证 | 区分文本前导零和数字显示格式。截断预览禁止进入完整性计算 |
+| [DATA-05 数据集登记与生命周期](../services/data/capabilities/dataset.md#boundary) | [`get_dataset@1`](../roadmap/traceability.md#data.get_dataset-v1) | 登记、租约和回收由数据集管理器统一裁决，质量另签检查 | 到期关新读，旧租约按撤权及到期规则处理。迟到的清理指令不得删除新代次 |
+| [DATA-06 血缘与影响查找](../services/data/capabilities/lineage.md#boundary) | [`get_lineage@1`](../roadmap/traceability.md#data.get_lineage-v1) | 维护数据源、分区及字段级依赖，向 CP06 登记跨域影响 | 更正被过滤记录时按新旧范围反查。无匹配也要保存读取范围 |
+
+</details>
+
+<details>
+<summary>processing · 加工定义 → 变换 → 受限登记</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [PROCESSING-01 样本契约与计划校验](../services/processing/capabilities/plan-validation.md#boundary) | 内部协作 | 加工入口绑定输入角色、样本契约与检查点，交 DATA-02/03 执行 | 缺一侧应有键集或对应时点，停止关联。禁止让执行器猜缺失值 |
+| [PROCESSING-02 单表转换与去重](../services/processing/capabilities/transform.md#boundary) | [`transform@1`](../roadmap/traceability.md#processing.transform-v1) | 变换器按顺序给每条记录保留去向及原因 | 重投同键异值先隔离，核对排除、折叠与剩余数。不能先筛掉冲突 |
+| [PROCESSING-03 关系匹配](../services/processing/capabilities/join.md#boundary) | [`join@1`](../roadmap/traceability.md#processing.join-v1) | 关联模块声明保留侧和基数，数据服务执行物理连接 | 多笔退款先按原支付键归并，核对未匹配与放大倍数。保留零退款支付 |
+| [PROCESSING-04 聚合与透视](../services/processing/capabilities/aggregate.md#boundary) | [`aggregate@1`](../roadmap/traceability.md#processing.aggregate-v1)<br>[`pivot@1`](../roadmap/traceability.md#processing.pivot-v1) | 聚合或透视固定可加性和列映射，交付计算控制量 | 缺一格明细与整组无人要分开，反查原键验证透视，不能统一填零 |
+| [PROCESSING-05 控制量、提交与保存](../services/processing/capabilities/result-registration.md#boundary) | [`create_dataset@1`](../roadmap/traceability.md#processing.create_dataset-v1) | 变换回执与显式保存分账，DATA-05 才能签发数据集版本 | 保存回执丢失按原保存键查。更改期限是新意图，不可改写母本 |
+| [PROCESSING-06 受控代码转换](../services/processing/capabilities/sandbox.md#boundary) | [`run_python@1`](../roadmap/traceability.md#processing.run_python-v1) | 隔离执行器只交暂存与环境摘要，独立进程复算后再登记 | 执行中撤销包许可时阻止采纳。脚本拿不到目录写权限或新委托 |
+
+</details>
+
+<details>
+<summary>analytics · 方法 → 样本 → 结果证据</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [ANA-01 方法目录](../services/analytics/capabilities/method-registry.md#boundary) | 内部协作 | 按契约版本、口径和用途解析 `MethodSpec` | 日比率结果未直接返回方法时要有受信绑定。缺精确版本不得复核 |
+| [ANA-02 绑定与检查](../services/analytics/capabilities/sample-binding.md#boundary) | 内部协作 | 绑定统计单位、窗口、样本角色和逐项核验证据 | 同为 8/100 但店品重复或错组时拒绝旧凭据。新宽表交加工 |
+| [ANA-03 描述与路径计算](../services/analytics/capabilities/descriptive.md#boundary) | [`trend@1`](../roadmap/traceability.md#analytics.trend-v1)<br>[`trend@2`](../roadmap/traceability.md#analytics.trend-v2)<br>[`attribution@1`](../roadmap/traceability.md#analytics.attribution-v1)<br>[`funnel@1`](../roadmap/traceability.md#analytics.funnel-v1)<br>[`retention@1`](../roadmap/traceability.md#analytics.retention-v1) | 比较、分解、漏斗、留存各自从 `SamplePlan` 计算 | 多订单不能串成一次成功。不同分解分别核回同一差额 |
+| [ANA-04 估计与推断](../services/analytics/capabilities/inference.md#boundary) | [`correlation@1`](../roadmap/traceability.md#analytics.correlation-v1)<br>[`regression@1`](../roadmap/traceability.md#analytics.regression-v1)<br>[`hypothesis_test@1`](../roadmap/traceability.md#analytics.hypothesis_test-v1)<br>[`causal_inference@1`](../roadmap/traceability.md#analytics.causal_inference-v1) | 按研究设计估计效应和区间，保留识别限制 | 处理组与对照组调换后须重算方向。相关结果不升级为干预效果 |
+| [ANA-05 模型执行](../services/analytics/capabilities/model-execution.md#boundary) | [`forecast@1`](../roadmap/traceability.md#analytics.forecast-v1)<br>[`segment@1`](../roadmap/traceability.md#analytics.segment-v1)<br>[`text_topics@1`](../roadmap/traceability.md#analytics.text_topics-v1) | 冻结模型、可见特征与回测原点，分别产出预测和验证明细 | 用后来修正值替代预测时特征应被拒绝。缺验证明细不得报完整成功 |
+| [ANA-06 结果与证据](../services/analytics/capabilities/evidence.md#boundary) | 内部协作 | 以 `recordAnalysis` 提交结果清单，DATA-05 管理跨域明细 | 第二个输出登记失败，第一份不可单独对外。新执行代次不得混用旧槽位 |
+
+</details>
+
+<details>
+<summary>visualization · 组件与论断 → 冻结成品</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [VIS-01 模板目录](../services/visualization/capabilities/template-registry.md#boundary) | 内部协作 | 模板解析按输出媒介、用途和受众选择版本 | 基期分子为零与分母为零分开显示。无法表达无定义值时换获准模板或停止 |
+| [VIS-02 内容绑定](../services/visualization/capabilities/evidence-binding.md#boundary) | 内部协作 | 内容绑定核实位置、字段角色、来源版本与单位 | 表格换序后重算位置映射。旧位置有数字也不能自动沿用原引用 |
+| [VIS-03 图表与表格](../services/visualization/capabilities/components.md#boundary) | [`create_chart@1`](../roadmap/traceability.md#visualization.create_chart-v1)<br>[`create_table@1`](../roadmap/traceability.md#visualization.create_table-v1) | 组件生成按原业务键和系列键固定排序、总计来源 | 同键两值先拒绝，禁止图表后台直接覆盖或重算非可加总计 |
+| [VIS-04 内容组合](../services/visualization/capabilities/composition.md#boundary) | [`render_report@1`](../roadmap/traceability.md#visualization.render_report-v1)<br>[`create_dashboard@1`](../roadmap/traceability.md#visualization.create_dashboard-v1) | 组合器仅在获准任务内使用待核组件，消息正文另走 `renderBody` | 报告与正文分别冻结。附件通过后改一句正文仍要按新清单复核 |
+| [VIS-05 文件适配与检查](../services/visualization/capabilities/export.md#boundary) | [`export@1`](../roadmap/traceability.md#visualization.export-v1) | 格式适配与成品检查覆盖真实字节、原值与显示 | 分转元多乘一次或导出丢失单位，阻断该文件。源报告的审核不覆盖新文件 |
+| [VIS-06 产物与访问](../services/visualization/capabilities/artifact-access.md#boundary) | 内部协作 | 冻结、受控读取与失效处置均经产物入口，交付另查批准 | 旧链接在撤权后失效。已送达副本转逐目标处置，不能只删索引 |
+
+</details>
+
+<details>
+<summary>quality · 检查事实 → 可核查的使用依据</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [QUALITY-01 检查集选择](../services/quality/capabilities/requirements.md#boundary) | 内部协作 | 按对象、用途和风险合并强制要求，返回检查计划 | 新增受众要求时只复用覆盖该范围的检查，禁止由调用方下调阈值 |
+| [QUALITY-02 来源就绪](../services/quality/capabilities/readiness.md#boundary) | [`check_readiness@1`](../roadmap/traceability.md#quality.check_readiness-v1) | 对实际快照核对水位、清单、分区及闭合证据 | 支付快照 41 水位合格仍缺一组，不能交付。通知补数后复查 42 |
+| [QUALITY-03 结构、键和覆盖](../services/quality/capabilities/dataset-validation.md#boundary) | [`validate_dataset@1`](../roadmap/traceability.md#quality.validate_dataset-v1) | 核对真实键、角色、单位和独立控制量 | 门店样本行数未变但一键替另一键时要列缺键和重键。来源通过不能替代此项 |
+| [QUALITY-04 独立复算与对账](../services/quality/capabilities/reconciliation.md#boundary) | [`validate_calculation@1`](../roadmap/traceability.md#quality.validate_calculation-v1)<br>[`reconcile_metrics@1`](../roadmap/traceability.md#quality.reconcile_metrics-v1) | 复算精确分析或数据集，保留独立基准与可验证范围 | 只给自己输出的合计不能证明来源。金额差符号颠倒应在入稿前被拦截 |
+| [QUALITY-05 成品证据与受众](../services/quality/capabilities/evidence-review.md#boundary) | [`verify_evidence@1`](../roadmap/traceability.md#quality.verify_evidence-v1) | 冻结后复核每处主张、组件、渠道呈现与实际受众 | 同一内容换群或消息被裁剪，旧复核不足。通知交付方停发 |
+| [QUALITY-06 判定、适用性与撤销](../services/quality/capabilities/validity.md#boundary) | 内部协作 | 只签发或失效检查事实，CP02 在消费时核对用途和例外 | 撤销先于索引同步到达，旧 PASS 不得复活。补检应另留版本 |
+
+</details>
+
+<details>
+<summary>rule · 政策定义 → 正式判定</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [RUL-01 政策编译与静态检查](../services/rule/capabilities/compiler.md#boundary) | 内部协作 | 编译器冻结条款顺序、事实类型与运算符版本 | 重排覆盖条款令后项不可达，候选不能沿用原评测 |
+| [RUL-02 版本解析](../services/rule/capabilities/version-selection.md#boundary) | [`get@1`](../roadmap/traceability.md#rule.get-v1) | 按政策、时点、适用范围和用途选中唯一版本 | 回放时不得取当前默认政策。多个同优先级匹配无法消歧就停止 |
+| [RUL-03 事实核验与绑定](../services/rule/capabilities/fact-binding.md#boundary) | 内部协作 | 事实绑定核实主体、区间和来源范围，保留缺项 | 没有领券记录但查询只覆盖一个渠道时，不能判定全域未领取 |
+| [RUL-04 条款求值与裁决](../services/rule/capabilities/evaluation.md#boundary) | [`match@1`](../roadmap/traceability.md#rule.match-v1)<br>[`evaluate@1`](../roadmap/traceability.md#rule.evaluate-v1) | 匹配给出轨迹，正式求值另留裁决、模式与证据 | 可能推翻结论的例外事实未知时不能确认符合，也不能自动批准 |
+| [RUL-05 评分与约束交付](../services/rule/capabilities/scoring.md#boundary) | [`calculate_score@1`](../roadmap/traceability.md#rule.calculate_score-v1) | 按原精度输出分项或约束，决策端只消费核准条件 | 页面四舍五入跨过阈值仍按原值计算。评分不生成执行意图 |
+| [RUL-06 试算、回放与差异报告](../services/rule/capabilities/replay.md#boundary) | [`validate@1`](../roadmap/traceability.md#rule.validate-v1) | 试算和回放使用隔离样本，结果交审核与差异分析 | 对照样本缺一侧，拒绝完整差异矩阵。试算禁止进入正式外发 |
+
+</details>
+
+<details>
+<summary>monitoring · 业务窗口 → 事故与订阅</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [MON-01 定义与窗口](../services/monitoring/capabilities/window.md#boundary) | [`create_monitor@1`](../roadmap/traceability.md#monitoring.create_monitor-v1)<br>[`disable_monitor@1`](../roadmap/traceability.md#monitoring.disable_monitor-v1) | 业务日历与对象范围产生监控窗口，CP04 管计划触发 | 换班次日历后先查重叠和空档，同一业务窗不因调度换版重复判定 |
+| [MON-02 观测与完整性](../services/monitoring/capabilities/observation.md#boundary) | [`get_metric_status@1`](../roadmap/traceability.md#monitoring.get_metric_status-v1) | 观测器绑定快照、质量与窗口，区分来源缺失和经营结果 | 截止时尚未补数，状态只报数据问题，不能用后来观测改写当时答复 |
+| [MON-03 检测与分级](../services/monitoring/capabilities/detection.md#boundary) | [`detect_anomaly@1`](../roadmap/traceability.md#monitoring.detect_anomaly-v1)<br>[`detect_change_point@1`](../roadmap/traceability.md#monitoring.detect_change_point-v1) | 检测器提供统计信号，按正式规则裁决核实分级 | 百分点改比率，平方损失和惩罚都除以 10,000。仅换残差会漏报 |
+| [MON-04 事故与恢复](../services/monitoring/capabilities/incident.md#boundary) | [`get_alerts@1`](../roadmap/traceability.md#monitoring.get_alerts-v1) | 事故流按前一修订推进，保留值班人接手证据 | P11 只关闭来源事故。旧修订的升级通知不得覆盖已接手状态 |
+| [MON-05 订阅与路由](../services/monitoring/capabilities/subscription.md#boundary) | [`subscribe_event@1`](../roadmap/traceability.md#monitoring.subscribe_event-v1) | 匹配订阅生成派发候选，ACT-02 重核交付意图 | 同号异文隔离。停订后到达的旧候选不得靠旧授权发送 |
+| [MON-06 补数与更正](../services/monitoring/capabilities/corrections.md#boundary) | 内部协作 | 更正器按受影响窗口重算并比较事故代次 | 重算期间事故已更新，先重读后裁决。更正已发消息另建操作 |
+
+</details>
+
+<details>
+<summary>knowledge · 可见原文 → 引用与团队发布</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [KNOW-01 来源同步](../services/knowledge/capabilities/source-sync.md#boundary) | 内部协作 | 来源同步单独跟踪内容进度与权限修订 | 内容队列积压时收紧权限仍要立即生效，不能继续命中旧缓存 |
+| [KNOW-02 内容解析与索引](../services/knowledge/capabilities/indexing.md#boundary) | 内部协作 | 按原文和权限版本隔离构建索引批次 | 必需检索通道未齐不切换，旧版已撤权则停止对应读取 |
+| [KNOW-03 可见候选检索](../services/knowledge/capabilities/retrieval.md#boundary) | [`search@1`](../roadmap/traceability.md#knowledge.search-v1) | 只检索获准候选，附覆盖与截断说明 | 返回零条不能直接推断没有改版。缺原文或覆盖证明需保留限制 |
+| [KNOW-04 引用解析](../services/knowledge/capabilities/citations.md#boundary) | [`retrieve_document@1`](../roadmap/traceability.md#knowledge.retrieve_document-v1) | 定位器复核精确原文、选择器与整次引用额度 | 原文被替换或多次切片累计超限，不得返回可拼接的新片段 |
+| [KNOW-05 事实与事件](../services/knowledge/capabilities/timeline.md#boundary) | [`get_business_context@1`](../roadmap/traceability.md#knowledge.get_business_context-v1)<br>[`get_event_history@1`](../roadmap/traceability.md#knowledge.get_event_history-v1) | 按可知时点先解析修订，再判业务时间 | 后补的发布记录不进入原时点答复。计划日期不能证明当时已上线 |
+| [KNOW-06 案例发布与撤回](../services/knowledge/capabilities/publication.md#boundary) | [`publish_case@1`](../roadmap/traceability.md#knowledge.publish_case-v1) | 以候选摘要、受众、有效期和发布批准登记团队知识 | 候选撤回时查索引、在途发布和副本，不能让迟到完成事件重新上架 |
+
+</details>
+
+<details>
+<summary>decision · 经营约束 → 候选与复核</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [DEC-01 问题登记和绑定](../services/decision/capabilities/problem.md#boundary) | 内部协作 | 经授权绑定问题模板和台账版本，CP05 只管计算资源 | 若既有占用不能原子替换，不可将占用额加回可用余额 |
+| [DEC-02 约束与判定](../services/decision/capabilities/constraints.md#boundary) | 内部协作 | 按候选构造事实并校验约束，正式执行重取规则裁决 | 账户版本变化时试算仍可存档，旧判定禁止用于新目标 |
+| [DEC-03 情景计算](../services/decision/capabilities/simulation.md#boundary) | [`simulate@1`](../roadmap/traceability.md#decision.simulate-v1) | 对固定候选与环境逐项模拟，保留情景与原请求键的对应 | 数值相同可复用计算，仍要能逐项解释，不漏回一个请求 |
+| [DEC-04 候选生成与优化](../services/decision/capabilities/optimization.md#boundary) | [`optimize@1`](../roadmap/traceability.md#decision.optimize-v1) | 求解器记录搜索域、排除依据和最优性证明 | 只遍历候选子集或提前耗尽预算，不能承诺全局最优 |
+| [DEC-05 财务、风险与比较](../services/decision/capabilities/assessment.md#boundary) | [`evaluate_roi@1`](../roadmap/traceability.md#decision.evaluate_roi-v1)<br>[`evaluate_risk@1`](../roadmap/traceability.md#decision.evaluate_risk-v1)<br>[`compare_strategies@1`](../roadmap/traceability.md#decision.compare_strategies-v1) | 财务、风险和比较核同一问题下的对照与口径 | 多项风险同时发生按样本并集计。缺共同对照不输出确定排名 |
+| [DEC-06 方案登记与复核](../services/decision/capabilities/decision-record.md#boundary) | 内部协作 | 方案登记保存前版、获选项、核验与限制，执行需新意图 | 两次选案竞争只接受一个预期前版。推荐完成不能记为已生效 |
+
+</details>
+
+<details>
+<summary>action · 交付意图 → 真实外部效果</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [ACT-01 目标能力目录](../services/action/capabilities/target-registry.md#boundary) | 内部协作 | 按渠道和成功目标解析目标能力，隔离适配器凭证 | 目标只能证实接收却要求送达，不启用该承诺。链接内容也要可核查 |
+| [ACT-02 意图与授权核验](../services/action/capabilities/command-validation.md#boundary) | 内部协作 | 核对冻结内容、目标、受众和批准，CP02 提供准入依据 | 受众版本或内容摘要变化，旧命令停止在登记或临发复核前 |
+| [ACT-03 操作登记与并发](../services/action/capabilities/operation-ledger.md#boundary) | 内部协作 | 双键登记命令，确认唯一占用后另行原子登记操作、分项及待发项 | 同一业务换技术键拒绝，换宿主同键要重验读取权。批准占用回复丢失不能二次消费 |
+| [ACT-04 目标提交](../services/action/capabilities/dispatch.md#boundary) | [`send_message@1`](../roadmap/traceability.md#action.send_message-v1)<br>[`publish_report@1`](../roadmap/traceability.md#action.publish_report-v1)<br>[`create_ticket@1`](../roadmap/traceability.md#action.create_ticket-v1)<br>[`create_task@1`](../roadmap/traceability.md#action.create_task-v1)<br>[`update_document@1`](../roadmap/traceability.md#action.update_document-v1)<br>[`trigger_workflow@1`](../roadmap/traceability.md#action.trigger_workflow-v1) | 同一执行权下向目标条件提交，保存尝试和原生回执 | 双渠道整组变更不能拆成两次提交。超时按原键查实 |
+| [ACT-05 回执与对账](../services/action/capabilities/reconciliation.md#boundary) | [`get_task_status@1`](../roadmap/traceability.md#action.get_task_status-v1) | 按原操作和目标核实回调与轮询，分别更新分项与总状态 | P24 只证实受理。P25 确认送达后才完成，不能推断已读 |
+| [ACT-06 撤权与补救](../services/action/capabilities/remediation.md#boundary) | 内部协作 | 按纠错版本和目标登记冻结、查证与补救建议 | 撤权不抹去既有外部事实。补发或反向动作须有独立授权和意图 |
+
+</details>
+
+<details>
+<summary>memory · 许可 → 复盘、反馈和候选</summary>
+
+| 主责模块 | 本域操作 | 交接点 | 拆开部署后要验证什么 |
+| --- | --- | --- | --- |
+| [MEM-01 留存与复用许可](../services/memory/capabilities/retention.md#boundary) | 内部协作 | 按字段、用途和来源计算保留与复用范围 | 可查看不代表可留存。多个来源取最早适用截止，缺许可不落长期记忆 |
+| [MEM-02 摘要与显式偏好](../services/memory/capabilities/context.md#boundary) | [`save_context@1`](../roadmap/traceability.md#memory.save_context-v1) | 按字段版本保存经许可的偏好或摘要，保留预期前版 | 客户端重试先查原请求。并发更新不能覆盖另一字段 |
+| [MEM-03 召回与历史索引](../services/memory/capabilities/recall.md#boundary) | [`retrieve_context@1`](../roadmap/traceability.md#memory.retrieve_context-v1)<br>[`get_analysis_history@1`](../roadmap/traceability.md#memory.get_analysis_history-v1)<br>[`get_user_preference@1`](../roadmap/traceability.md#memory.get_user_preference-v1) | 历史召回同时核对当时可知与当前可见范围 | 翻页间撤权必须重新过滤，旧游标不得恢复敏感记录 |
+| [MEM-04 反馈与处置](../services/memory/capabilities/feedback.md#boundary) | [`record_feedback@1`](../roadmap/traceability.md#memory.record_feedback-v1) | 登记反馈并分派给原责任域，通知另走交付意图 | 多人指出同一数字时可合并核查，各自反馈独立追踪。不得直接修改权威结论 |
+| [MEM-05 措施复盘](../services/memory/capabilities/outcome.md#boundary) | [`track_outcome@1`](../roadmap/traceability.md#memory.track_outcome-v1) | 按操作、实际生效范围和观察期登记复盘 | 归属新客不能直接减模型增量当误差。未成熟结果保留限制 |
+| [MEM-06 候选与撤回](../services/memory/capabilities/case-governance.md#boundary) | [`save_verified_case@1`](../roadmap/traceability.md#memory.save_verified_case-v1) | 审核脱敏候选与复用许可，交 KNOW-06 另行决定发布 | 已保存的候选尚不可全员检索。撤回逐目标收回执，不以发出事件结案 |
+
+</details>
 
 <a id="month"></a>
 
@@ -128,7 +304,7 @@ services/semantic/
 | SEMANTIC-05 `mappings/` | 比对可见资产契约，要求客户键、首付月与下单入口 | `CandidateSet` 列等价候选及拒绝理由 |
 | SEMANTIC-06 `plans/` | 组合有类型的逻辑计划，由应用层请数据服务绑定 | `LogicalPlan` 与返回的 `QueryReceipt` |
 
-**两条写入路径**　管理端审核发版，写 `semantic_release` 等定义表。取数用例只读已发布版本，另存 `semantic_plan`。本体、分析、推理与映射共用一个语义发布单位。
+**定义发布与运行选版**　[SEMANTIC-01](../services/semantic/capabilities/definition-registry.md#boundary) 在语义域内提交 `semantic_release` 和完整的激活清单。CP01 维护哪组精确修订可由哪个环境、主体和任务使用。前者就绪不自动开通调用，后者不能代写语义激活表。规划时先按可知时间定位激活代次，再核业务日和平台准入清单，取交集中的唯一有效版本。无解、歧义或精确引用冲突时停止。`semantic_plan` 固定这次解析的结果。
 
 **断线怎么办**　先保存 `logical_plan_ref`、分支、共同范围摘要和参数，再请求绑定。若回复丢失，按同一身份查原绑定。数据服务持有 `data_plan`，语义只保存对应引用及期限。
 
@@ -155,7 +331,7 @@ services/data/
 | 能力与位置 | 它决定什么 | 月报中的工程检查 |
 | --- | --- | --- |
 | DATA-01 `catalog/` | 版本、字段、粒度、资产认证与来源能力 | 可见的客户日汇总保留统一客户键与首付月 |
-| DATA-02 `planning/` | 等价性、物理绑定与成本。方言适配器编译参数化 SQL | 不把华东筛选提前到全域首付推导。绑定后不暗换表 |
+| DATA-02 `planning/` | 在语义等价候选内核实引擎表达能力、物理绑定与成本。方言适配器编译参数化 SQL | 不把华东筛选提前到全域首付推导。绑定后不暗换表 |
 | DATA-03 `execution/` | 预留、提交、取消、确认终态和实际快照 | 两次查询逐项核对输入清单。失联先反查后端 |
 | DATA-04 `files/` | 登记文件的受限解析、抽样与截断 | 月报不走此分支。预览不得用作完整样本 |
 | DATA-05 `datasets/` | 版本、存放方式、使用限制、读取租约与回收 | 交付 2 行与 4 行两份版本。`READY` 只说明技术上已完整登记 |
@@ -166,6 +342,28 @@ services/data/
 **何时登记**　对外交付的正式 `data.query` 结果有版本。内部聚合中间量不逐步建 Dataset。优先用可精确重读的版本，来源无法稳定重读且须复用时，在授权与预算内物化。无法保证一致性就停止跨表比较。
 
 [算子、IR 与物理编译](../services/data/capabilities/query-planner.md#compute)归数据服务承载。语义服务提供已经解析的度量、分组和角色，数据加工服务定义衍生粒度、关联、清洗和控制量。允许两者复用同一计算端口。没有额外样本变换时省略加工步骤，禁止出现“数据服务再发起同一次口径解析”的回调循环。
+
+<a id="registration"></a>
+
+## 跨服务交付一份或一组 Dataset
+
+[DATA-05](../services/data/capabilities/dataset.md#boundary) 是数据集版本与读取租约的唯一登记方。产生数据的服务持有业务证据和提交清单。派生表已写完、生产方已提交、获准用于分析，是三个可单独失败的事实。
+
+| 生产路径 | 生产方先持久化 | 交给数据服务的登记身份 | 何时允许进入下一步 |
+| --- | --- | --- | --- |
+| 查询或文件解析 | DATA-03/04 的执行、实读版本、列、页及结束依据 | 数据域内按原执行和输出槽位登记 | 完整版本才可送检。预览、限行或截断结果不能充当完整表 |
+| 加工自动登记 | PROCESSING-05 写入 `transform_ref`、输入、控制量和输出摘要 | `transform:tr_order_7d@1`、`main` | 补齐变换与目录回执，交独立检查后再按用途消费 |
+| 财务显式保存 | PROCESSING-05 先冻结母本、目标空间、策略、期限，再分配独立保存号 | `save:save_order_7d_01`、`main` | 生成新逻辑版本，单独核验范围及期限，血缘仍可回查原变换 |
+| 预测、分群和预算候选 | ANA-06 或 DEC-06 先固定计划、输入、算法、获准执行代次和输出角色 | 生产方按相应计划与代次派生请求键，每个角色占一个槽位 | 全部必需引用同批且对应同一有效执行，生产方才一次提交结果清单。候选表不授予执行资格 |
+
+### 提交协议和故障点
+
+1. **准备**　生产方用本地事务保存待登记清单，写入目标键、摘要、暂存引用和待处理记录。经受信适配器调用 DATA-05，提供方协议放在 `contracts/internal/data/`。只传受限引用，网络调用在事务外。
+2. **登记与查询**　数据服务按租户、生产方、请求键、输出槽位唯一登记并比较清单摘要。同键同内容查原版本，异内容冲突。应答丢失先查该键，不以路径是否存在推断成功。保存操作的稳定身份取自[写入契约](contracts.md#mutations)。
+3. **采纳**　生产方拿齐回执，复核有效执行代次、实读快照和权限，在本域事务提交不可变清单、依赖和待投记录。CP03 只采纳该清单。目录即使先显示 `READY`，缺生产方提交依据仍只允许受限核查。提交结果丢失按原步骤取回，禁止重复发布。
+4. **清理**　失效或孤立的登记项先隔离，核实后端已终止、无已提交引用、无有效占用和合法持有，再由 DATA-05 对精确副本代次回收。不能用本地超时直接删对象或退还 CP05 预留。
+
+**两个回放**　[财务保存](../services/processing/capabilities/result-registration.md#boundary)在登记成功、回执丢失后仍只有一个母本和一个复核版。同键改期限应冲突。[预测结果](../services/analytics/capabilities/evidence.md#boundary)只登记预测表、未登记回测表即中断时，同一有效生产代次可查原槽位续办。新生产代次不得拼旧结果，未齐时不返回成功的 `analytics.forecast` 结果。
 
 <a id="analytics"></a>
 
@@ -256,11 +454,11 @@ sequenceDiagram
     end
 ```
 
-以 `run_east_07` 示范 P1 的平台托管月报。S01 组织取数，S03 安排比较，S07 选分解。CP03 持有本次流程的步骤、等待与恢复权。对话宿主提交需求后无须一直在线。
+以 `run_east_07` 示范 P1 的平台托管月报。S01 组织取数，S03 安排比较，S07 选分解。CP03 持有本次流程的步骤、等待与恢复权。运行时按已编译步骤调用领域用例，S01、S03、S07 说明方法来源，不另行启动三个调度器。对话宿主提交需求后无须一直在线。
 
 **若由外部 Agent 自行组合**　各次操作独立校验权限。需要共同快照时仍须有平台可核实的分支绑定。外部宿主没有可用的绑定方式，可申请核准的具名流程，不能凭数字相近合并。
 
-一次 `run_east_07` 的[14 次公开操作及样例入参](contracts.md#month)按 8 个操作名计数。受信端口、检查权限、登记记录都不另算公开调用。工作流怎样处理并行、部分结果与撤权见[月报汇合条件](workflow.md#month)。
+一次 `run_east_07` 的[14 次公开操作及样例入参](contracts.md#month)按 8 个操作名计数。这里计数的是业务操作。托管时由 Worker 受控分派，不能据此再由 Agent 发 14 次 MCP 请求。受信端口、检查权限、登记记录都不另算公开调用。工作流怎样处理并行、部分结果与撤权见[月报汇合条件](workflow.md#month)。
 
 <a id="finance"></a>
 
@@ -315,7 +513,7 @@ sequenceDiagram
 
 **等待时间不占数据库事务**　短调用在剩余期限内执行，确定可重试才有限退避。耗时任务先选托管方式，CP03 持久化步骤，`hi-worker` 驱动受控操作。缺分区可等待新快照，超时结果不以临时 `job_id` 冒充完整的 `dataset_ref`。
 
-消息重投、批准占用和结构迁移见[迁移不变条件](README.md#migration)。领域服务是作业真相的所有者。CP03 只采纳可核实的结果，进程断线不会自行改变真实现业的状态。
+消息重投、批准占用和结构迁移见[迁移不变条件](README.md#migration)。领域服务是作业真相的所有者。CP03 只采纳可核实的结果，进程断线不会自行改变后端作业的状态。
 
 <a id="deployment"></a>
 
@@ -343,9 +541,11 @@ C　三域独立         hi-api  →  hi-semantic、hi-data、hi-analytics
 
 **合并时**　`compare_periods.py` 依赖本域 `SampleReader`。`apps/api/` 注入本地桥接器，将请求转交数据的 `public/consumption.py`。照样执行输入输出、使用条件、限时与错误检查，各自建立事务，不互传连接或可变对象。
 
-**拆分后**　`apps/service-host/` 为分析注入 HTTP 适配器。数据端仍由相同入口受理。两边都限制请求大小、剩余时间和并发。B 阶段内部读取路由与对外分派分开，保留独立资源，避免入口等分析、分析又排队等同一批入口线程。
+**拆分后**　`apps/service-host/` 为分析注入 HTTP 适配器。数据端仍由相同入口受理。两边都限制请求大小、剩余时间和并发。
 
 **隔离的限度**　B、C 仍共用对外入口与部分平台能力。域能独立部署不代表所有故障都可隔离。对流量、连接池、计算资源和控制面另设保护。
+
+**B 阶段的回调风险**　`hi-api` 将比较请求发往 `hi-analytics`，后者还须向合并端取得数据。分析端只调用限定的 `OpenDataset` 和 `ReadBinding` 等受限入口，不回到启动比较的公开路由。为内部读取单独限流并预留连接和执行容量。外层等待期间不持数据库锁、事务或对方所需的全部执行槽。用满负荷比较加一次普通读取演练，容量不足时应有界排队或拒绝，不能双方一直互等。
 
 <a id="split"></a>
 

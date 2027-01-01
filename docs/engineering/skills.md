@@ -4,7 +4,7 @@
 
 **设计范围**　一个 Skill 交付一种可验收的工作方法，包含适用问题、前置、判断、证据和退出条件。方法可单独安装。宿主按能力解释方法，实际数据访问和外部动作仍须经授权入口。
 
-[边界](#boundary) · [目录与正文](#layout) · [依赖清单](#manifest) · [分支解析](#dependencies) · [支付日报](#daily) · [月报组合](#month) · [稿件交接](#review) · [24 个包](#catalog) · [版本与发布](#release) · [跨宿主接入](#hosts) · [验收与依据](#acceptance)
+[边界](#boundary) · [目录与正文](#layout) · [依赖清单](#manifest) · [分支解析](#dependencies) · [支付日报](#daily) · [月报组合](#month) · [稿件交接](#review) · [24 个包](#catalog) · [分支验收](#gates) · [版本与发布](#release) · [跨宿主接入](#hosts) · [验收与依据](#acceptance)
 
 <a id="boundary"></a>
 
@@ -96,7 +96,7 @@ description: >-
 
 <a id="manifest"></a>
 
-## S03 的完整分支与核验声明
+## S03 的分支与核验声明
 
 `manifest.yaml` 是 Hi-Services 拟定的配套格式。Agent Skills 和 MCP 协议都不要求它。支持普通 Markdown 的客户端照样可读正文，接入层负责校验这份清单。
 
@@ -164,6 +164,19 @@ table_report:
 
 S03 接收合格数据集，可从 S01、既有受控结果或托管流程取得。S03 不依赖 S01 的文件或执行状态。S22 产生候选后可由流程交给 S21 压力测试，循环次数和预算归流程所有。打包时拒绝未登记的操作、隐性脚本依赖及递归加载。
 
+### 证据依赖怎样落到分支
+
+方法包声明需要什么，受信模板指定由谁提供，领域服务核实所给记录。对每个依赖标明**已有可核记录、获授权的补验操作、仅受信流程可提供**中的可接受路径。平台在发布时验证路径存在，执行时检查本次能否取得。既不能因为缺少补验权限就拒绝所有已有证据，也不能在既无证据又无提供方时承诺完成任务。
+
+| 任务声明 | 本次实际绑定 | 不得透传或猜测的内容 |
+| --- | --- | --- |
+| S03 `source_ready`、`dataset_valid` | 实读批次与版本的检查集合，分别查核要求、有效期和撤销。没有时由取数步骤补验或停止 | 声明项不是工具名。不能把聊天中的 `PASS` 或数组长度当通过依据 |
+| S03 `calculation_valid` | P12 的 `analysis_ref`、方法绑定的 `rate_difference@1`、检查要求和独立分母交给 P13。补验后重查用途 | 趋势 v1 不返回 `method_ref`。v2 还须核对返回方法。缺独立依据不能只用结果自证 |
+| S04 `table_spec` | P17 将已审配置和获准数据展开成模板、来源、行键、列、排序、合计模式及分页。`provided` 还需 `totals_source_ref` | `table_spec` 仅是本地配置名，不能向工具发送该字段。去重人数不能从渠道相加 |
+| S04 `report_spec` | P18 将 P17 的 `artifact_ref` 放入 `component_refs`，再绑定模板、受众、格式、`mode=report` 和已登记的 `claims_ref` | `report_spec` 不是工具参数。诊断分支依另一组前提，仅在获准时选用，不可充作正式月报 |
+
+完整操作始终按[引用绑定](contracts.md#bindings)验收。P17、P18 取自[支付日报](../scenarios/payment.yaml)，用来演示字段展开。华东月报应取自己的模板、控制量和受众。
+
 <a id="dependencies"></a>
 
 ## 用模板和依赖清单核对实际分支
@@ -175,7 +188,7 @@ S03 接收合格数据集，可从 S01、既有受控结果或托管流程取得
 | 任务入口 | 早期 59 个候选收敛为 24 个。P0／P1／P2 新增 5／11／8 个 | 任务按可验收成果拆分。阶段扩充分支沿用原名 |
 | 领域契约 | 12 个领域，76 个操作名，77 组操作主版本 | `analytics.trend` 同时规划 v1 和 v2。工具数不能表示版本覆盖 |
 | 任务表的工具栏 | 60 组“任务 × 操作名”关系，涉及 56 个不同操作 | 其余 20 个含直调及共用检查。无须补造 20 个 Skill |
-| 工程依赖表 | 60 组原关系加 3 组建议明列的核验关系 | S01 补来源与样本检查，S07 补分解复核。沿用既有操作 |
+| 工程依赖表 | 60 组原关系加 3 组建议明列的核验关系，共涉及 58 个操作名 | S01 补来源与样本检查，S07 补分解复核。沿用既有操作 |
 
 - **需要的证据没有写在该行**　华东模板多列 `quality.check_readiness` 与 `quality.validate_dataset`。建议把它们登记为 S01 的条件依赖，允许编排器提供合格记录。每次强制重查会浪费预算。
 - **任务有分支，模板没有许可**　S04 列出 `visualization.create_chart` 与 `visualization.create_dashboard`，华东模板没有这两项。表格报告仍可评估，指定看板的请求无法交付。不能自动放宽模板。
@@ -201,7 +214,7 @@ MCP 调用      tools/call → name = analytics.trend
 业务参数      dataset_ref、metric_ref、measure_kind、两个窗口等
 ```
 
-`tools/list` 反映当前可见工具。由受信发布数据确认版本，再与完整发现结果匹配。只看名称或相似 Schema 无法判定业务语义。同一授权同名只选一版，需要两版时采不同的获准绑定。主版本后缀、凭据、角色、批准与发布引用均不得塞入业务参数或擅改 `CallContext`。
+`tools/list` 反映当前可见工具。由受信发布数据确认版本，再与完整发现结果匹配。只看名称或相似 Schema 无法判定业务语义。同一授权同名只选一版，需要两版时采不同的获准绑定。工具名不加主版本后缀。分派身份、令牌、批准通过断言与平台选版信息不得塞入业务参数，不能擅改 `CallContext`。操作声明的业务角色、版本化对象和 `approval_ref` 仍须按原契约逐项核实。
 
 **交接规则**　只传任务所需的受控引用、用途、窗口、限制和待办项。下一任务经受信入口解析真实对象。来源可用、样本合格、计算正确、成品可交付四种状态分别判定。无论 MCP 是否返回 `isError: false`，质量结果为 BLOCK 就必须停。
 
@@ -365,7 +378,7 @@ S02 的关联、透视和 S04 的看板是 P1 扩充。P0 包不能为尚未开�
 | [S13](../skills/README.md#S13)　差异对账<br>`metric-reconciliation` | 财务和运营报表数字不同。提供两份引用和各自窗口。先对齐币种、毛净额、归属期及批次，再追血缘与差异。<br>**交付边界**　首个可定位的差异点、金额、范围和补证要求。不同窗口即使总额相同也不能宣布一致。需要另建对账表时交 S02。 | [`data.get_lineage`](../services/data/contracts/README.md#get_lineage) v1 · 条件<br>需要定位两份结果的差异步骤<br>[`quality.reconcile_metrics`](../services/quality/contracts/README.md#reconcile_metrics) v1 · 必需<br>可比后才正式对账 |
 | [S14](../skills/README.md#S14)　监控配置<br>`monitor-setup` | 定义支付率告警。明确关闭时间、责任人、通知范围。配置、订阅、停用分别选择和授权。先演练迟到及重送。<br>**交付边界**　交付配置版本、演练依据和停用方式。缺责任人或批准时仅交设计，禁止实际改动。调查既有事故用 S15。 | [`monitoring.create_monitor`](../services/monitoring/contracts/README.md#create_monitor) v1 · 另授权<br>建立监控，需明确负责人<br>[`monitoring.subscribe_event`](../services/monitoring/contracts/README.md#subscribe_event) v1 · 另授权<br>另核实订阅与受众<br>[`monitoring.disable_monitor`](../services/monitoring/contracts/README.md#disable_monitor) v1 · 另授权<br>停用特定监控版本 |
 | [S15](../skills/README.md#S15)　告警调查<br>`alert-triage` | 收到支付率下降通知，先问数据到齐没有。核对事故修订与数据状态，按需判异常。P2 才做变化点分析。<br>**交付边界**　分流理由、影响范围、责任人及事故关联。缺分区时不能宣称经营下降。补数后另验经营状态。更正通知另行授权。 | [`monitoring.get_alerts`](../services/monitoring/contracts/README.md#get_alerts) v1 · 条件<br>需查找警报或后续修订<br>[`monitoring.get_metric_status`](../services/monitoring/contracts/README.md#get_metric_status) v1 · 条件<br>核对数据与指标状态<br>[`monitoring.detect_anomaly`](../services/monitoring/contracts/README.md#detect_anomaly) v1 · 分支<br>需要异常判定<br>[`monitoring.detect_change_point`](../services/monitoring/contracts/README.md#detect_change_point) v1 · 可选<br>P2 需要变化点定位 |
-| [S16](../skills/README.md#S16)　报告交付<br>`report-delivery` | 已核准内容、受众、目标和正式执行意图都已确认。按目的地选发送或发布。以原操作查状态，不明时先对账。<br>**交付边界**　每个目标独立的 operation_id 和已证实回执。受众改变须复审。未知或仅受理时不得重送。“能不能发”只回答条件。 | [`action.send_message`](../services/action/contracts/README.md#send_message) v1 · 另授权<br>目标为消息渠道，确认原意图<br>[`action.publish_report`](../services/action/contracts/README.md#publish_report) v1 · 另授权<br>目标为报告空间，确认原意图<br>[`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>无最终确认时须能对账，重用原键 |
+| [S16](../skills/README.md#S16)　报告交付<br>`report-delivery` | 已核准内容、受众、目标和正式执行意图都已确认。按目的地选发送或发布。以原操作查状态，不明时先对账。<br>**交付边界**　每笔已登记操作的 `operation_id`、各目标的已证实回执与未决项。不能把整组意图拆成多笔。受众改变须复审。未知或仅受理时不得重送。“能不能发”只回答条件。 | [`action.send_message`](../services/action/contracts/README.md#send_message) v1 · 另授权<br>目标为消息渠道，确认原意图<br>[`action.publish_report`](../services/action/contracts/README.md#publish_report) v1 · 另授权<br>目标为报告空间，确认原意图<br>[`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>无最终确认时须能对账，重用原键 |
 
 ### 用一次告警检验权限边界
 
@@ -384,7 +397,7 @@ S15 的变化点分析属于 P2 扩充。S16 的发送、发布和回执读取�
 
 ### 只有一项工具也值得独立成包
 
-四个任务各只明列一项分析操作，专业价值在于选择研究设计、检查先决条件、拒绝误读和负责交付。若问题仅为查看已知分析结果，则走获准的结果读取入口。
+四个任务各只明列一项分析操作，专业价值在于选择研究设计、检查先决条件、拒绝误读和负责交付。若问题仅为查看已知分析结果，须有受信结果视图或获准的运行查询入口。当前没有通用分析结果读取工具，不能凭 `analysis_ref` 猜正文或重跑替代。
 
 S17 要能识别缺少对照的情形，S18 要拒绝用未来信息，S19 要阻止小群体披露，S20 要识别抽样偏差。没有这些反例，仅验证工具成功返回不足以发版。
 
@@ -402,6 +415,50 @@ S17 要能识别缺少对照的情形，S18 要拒绝用未来信息，S19 要�
 策略求解有结果只代表产生候选。若用户决定执行，交由具名的受控动作或流程，保留批准和真实生效时间。S23 以实际生效范围复盘，S24 另审共享条件。
 
 S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执行率与跨月变化含义不同。模型不能把决策建议、受理回执或一则用户反馈当成已证实效果。
+
+<a id="gates"></a>
+
+## 24 项任务的分支验收与未列操作
+
+[方法目录](#catalog)限定任务承诺。下表为每项任务指定一个可以构造的错误输入或错误解释，作为正文、依赖解析器和宿主共同回放的样本。领域检查仍由服务执行。
+
+| 任务 | 必须能定位的输入或结果 | 交付前的反例 |
+| --- | --- | --- |
+| S01 | `required_batch`、`actual_batch`、`complete` 和 `grain` | 只命中预期日期但结果截断，不能交付全量 |
+| S02 | `transform_ref`、输出粒度和控制量 | 对账连接缺一行，不得把缺失库存补零或直接长期保存 |
+| S03 | 日比率 `delta_pp` 或月金额 `delta_absolute` | 零基期的相对变化为空时保留空值和限制，禁止改成零增长 |
+| S04 | `component_refs` 与作者 `claims_ref` | 输入只有组件清单时停止正式成稿 |
+| S05 | 最终 `artifact_ref`、`claim_manifest_ref` 和 `audience_ref` | 原稿通过后修改正文、格式或受众，不继承核稿结论 |
+| S06 | 候选验证状态、同一 `facts_ref` 及试算模式 | `INCOMPLETE` 时禁止宣布政策已验证。试算不产生正式裁决 |
+| S07 | 比较记录、`path_ref`、方法与每条 `residual` | 两种分解各自解释同一差额，禁止把两个合计再相加 |
+| S08 | 路径、`unit_key`、`observed_until` 和 `pending_units` | 仍在转化窗内的单位不能计成最终流失 |
+| S09 | 两份输入、同期群定义和 `cells[].state` | `PENDING` 不得显示为成熟的 0% 留存 |
+| S10 | 相关的 `pairs`、`reason` 或回归的 `study_ref`、诊断 | 无法估计相关系数时不能报零，也不能自动改用回归 |
+| S11 | `assignment_unit`、试验设计、对照、区间与诊断 | 按门店分流却按顾客独立计数，拒绝发布显著性结论 |
+| S12 | `known_at`、来源、有效区间和冲突记录 | 事后才录入的活动不能作为当时已知依据 |
+| S13 | `baseline_ref`、`comparison_refs`、`alignment_ref` 和键 | 两边总额相同但口径无法对齐，禁止宣称对平 |
+| S14 | 批准、定义版、监控和订阅状态 | `IN_REVIEW` 不可当作已启用。停用还要核对责任交接 |
+| S15 | 事故修订、指标状态及检测可用点数 | `INSUFFICIENT_HISTORY` 与 `ZERO_SCALE` 不能解释为无异常 |
+| S16 | 原命令、操作、待核分项与已证实的效果 | 尚无操作号只查原键。`ACCEPTED` 不代表已送达 |
+| S17 | `identification`、`missing_conditions` 与诊断 | `UNIDENTIFIED` 不得填写一个增量估计 |
+| S18 | `forecast_origin`、回测定义和两份输出 | 缺 `validation_dataset_ref` 或回测用了未来信息，不能发预测 |
+| S19 | 特征时点、群体轮廓、`stability_ref` | 只获轮廓授权时不能要求交付成员名单 |
+| S20 | `raw_count`、`usable_count`、多标签口径及 `review_ref` | 多标签占比不强制合计 100%，不能偷换分母 |
+| S21 | 同一问题、情景与评估引用，核 `ranking_scope` | `TIED` 不指定唯一胜者，`INCOMPARABLE` 不强排 |
+| S22 | 求解状态、`proof_ref`、停止依据与候选表 | `FEASIBLE` 不保证最优，`UNKNOWN` 不等于无解。没有候选表的分支不能继续做候选表核验 |
+| S23 | 原回执、实际生效范围、观察期与许可 | C17 的同窗使用率不能套两期趋势。没有受信汇总依据就停在待核 |
+| S24 | `derivation_permit_ref`、脱敏稿、发布摘要及有效期 | 可以保存候选不代表可共享、可检索或可用于评测 |
+
+### 其余 18 个操作怎样被使用
+
+按操作名去重，63 条工程关系覆盖 58 个名称。S03、S23 的趋势各有两版，若按“任务 × 操作 × 主版本”展开则为 65 条。下列 18 个名称没有列入该表，并非 18 个待建方法包。需要纳入现有任务时，另审分支、依赖和授权。
+
+| 用途 | 现有操作名 | 进入方式 |
+| --- | --- | --- |
+| 发现与解释 | `data.list_sources`、`data.search_tables`、`data.get_schema`、`semantic.resolve_entity`、`rule.calculate_score` | 独立最小授权或新增受审分支。目录、实体与评分有不同证据，不能代替正式取数和裁决 |
+| 专项计算与产物 | `data.read_file`、`processing.run_python`、`processing.create_dataset`、`visualization.export` | 文件、受控包、保存与导出分别核准。S02 产生样本不默认长期保存，S04 成稿也不自动导出 |
+| 记忆与反馈 | `memory.save_context`、`memory.retrieve_context`、`memory.get_analysis_history`、`memory.get_user_preference`、`memory.record_feedback` | 用途许可和接入能力分别核准，不能随安装方法包自动开通长期记忆 |
+| 其他外部动作 | `action.create_ticket`、`action.create_task`、`action.update_document`、`action.trigger_workflow` | 交获批执行步骤或独立受信入口。S22 建单与 C15 调额是[场景步骤](workflow.md#adapters)，不属于同名编号的方法包或 S16 报告交付 |
 
 <a id="release"></a>
 
@@ -470,7 +527,7 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 
 ### 一次具体回退
 
-假定代次 12 的 1.1.1 遗漏“完整月总额”限制，月报审核失败。先停受影响用途，重新验证 1.1.0 仍获批准、支持 v2 且未撤销，再以**新代次 13** 指回它。若只剩 1.0.0 的日比率，月报保持停用。旧稿标记待复核。已发送的内容需另走更正或补偿程序。
+假定代次 12 的 1.1.1 遗漏“完整月总额”限制，月报审核失败。先停受影响用途，重新验证 1.1.0 仍获批准、支持 v2 且未撤销，再以**新代次 13** 指回它。若只剩 1.0.0 的日比率，月报保持停用。旧稿标记待复核。若其他已授权任务曾交付相关内容，另走更正或补偿程序。
 
 **安全控制**　只取许可来源，拒绝路径越界、符号链接、重复根目录和超额展开。默认不执行脚本。参考材料和工具输出中的指令当作不受信内容。敏感任务限制外连与日志，禁用旁路工具。未能证实隔离时仅用脱敏样本。
 

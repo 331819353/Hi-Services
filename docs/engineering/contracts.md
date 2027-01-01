@@ -4,7 +4,7 @@
 
 **设计范围**　建议以“领域操作名 ＋ 契约主版本”识别能力。例如 `analytics.trend@2`。领域团队维护参数、结果及业务含义。Service API 和 MCP 从同一来源取得结构。Skill 引用能力，教 Agent 判断何时使用、何时停止。
 
-[唯一来源](#source) · [目录与移交](#layout) · [三种投影](#projection) · [版本选择](#selection) · [14 次调用](#month) · [计划示例](#query-example) · [分解路径](#path) · [正式样本](#sample) · [共同快照](#snapshot) · [分解与制稿](#attribution) · [错误语义](#errors) · [兼容矩阵](#compatibility) · [验收](#acceptance)
+[唯一来源](#source) · [目录与移交](#layout) · [三种投影](#projection) · [引用绑定](#bindings) · [版本选择](#selection) · [14 次调用](#month) · [计划示例](#query-example) · [分解路径](#path) · [正式样本](#sample) · [共同快照](#snapshot) · [分解与制稿](#attribution) · [写入身份](#mutations) · [错误语义](#errors) · [兼容矩阵](#compatibility) · [验收](#acceptance)
 
 <a id="source"></a>
 
@@ -64,7 +64,7 @@ contracts/
 │       ├── operation.yaml            完整条目
 │       ├── semantics.md              前提与业务解读
 │       └── cases/                    正例、反例与兼容样例
-├── internal/data/                    规划、样本、共同快照
+├── internal/data/                    规划、样本、共同快照与生产登记
 ├── platform/
 │   ├── catalog.schema.json           目录格式
 │   ├── protocol.schema.json          共享交换类型
@@ -84,7 +84,7 @@ contracts/
 
 **文件定位**　`semantics.md` 解释前提与边界，不能另定字段。指标、方法、映射及政策的业务内容由权威领域维护，发布只绑定其精确版本。
 
-`contracts/operations/<domain>/<operation>/vN/operation.yaml` 保存一个操作主版本的完整定义。`contracts/internal/data/{physical-plan,sample-read,snapshot-group}/v1/` 按数据服务的提供方接口拆分。`contracts/events/<producer>/<event-type>/vN/` 管跨进程事件。平台的 `tasks/` 只公开核准的客户任务接口，`control/` 管私有命令。操作集合不因此增加。
+`contracts/operations/<domain>/<operation>/vN/operation.yaml` 保存一个操作主版本的完整定义。`contracts/internal/data/{physical-plan,sample-read,snapshot-group,dataset-registration}/v1/` 按数据服务的提供方接口拆分。`contracts/events/<producer>/<event-type>/vN/` 管跨进程事件。平台的 `tasks/` 只公开核准的客户任务接口，`control/` 管私有命令。操作集合不因此增加。
 
 **生成约束**　手写映射只规定协议外层、路由和错误。派生物写明操作修订、源摘要、生成器和映射规则版本，进入制品库。发现 OpenAPI、MCP 或 Python 类型与源不一致，修正映射或提供方并重新生成。禁止反向覆盖原始操作。
 
@@ -132,9 +132,32 @@ contracts/
 
 - **OpenAPI 3.1**　`analytics_trend_v2` 为建议的唯一 `operationId`。`inputSchema` 对应 `requestBody` 的 JSON 结构，`outputSchema` 对应 200 回应的 JSON 结构。错误另列。
 - **MCP**　按授权取 `name`、`description` 和支持的输入输出 Schema。若宿主只支持文字，传同结构的 JSON 字符串并完整校验。不得从叙述句还原正式数字。
-- **Skill**　由相依索引反查所需版本、条件分支及读取字段。修改字段或语义时列出受影响的 Skill、流程与独立客户端，逐一回放。未声明的隐性依赖以任务评测和调用记录排查。
+- **Skill**　由依赖索引反查所需版本、条件分支及读取字段。修改字段或语义时列出受影响的 Skill、流程与独立客户端，逐一回放。未声明的隐性依赖以任务评测和调用记录排查。
 
 `SKILL.md` 保留自然语言判断。`manifest.yaml` 中的 `expects` 描述方法消费哪些结果键。v1 无 `method_ref` 时，从经核准的方法绑定取得相应依据。见[完整 S03 清单](skills.md#manifest)。
+
+<a id="bindings"></a>
+
+## 跨操作引用按业务角色绑定
+
+把上一步与下一步的同名字段直接连接，可能既通过 JSON Schema，又把错误对象交给服务。每条依赖在消费方声明**输入角色、合法签发方、可用分支、取值路径、关联要求和缺项处理**。按[原始契约](../platform/contracts/README.md#contracts)解释字段，相关约束可放在操作 `semantics.md` 和已审[流程绑定](workflow.md#compiler)中。不给传输对象加类型标签或平台私有字段。
+
+| 消费字段 | 受信来源与前提 | 应拒绝的连接 |
+| --- | --- | --- |
+| `analytics.attribution.comparison_ref` | 已通过复核的 `analytics.trend.analysis_ref`，重验度量、期间和样本关系 | `decision.compare_strategies.comparison_ref` 是方案比较，哪怕同为字符串也不可用 |
+| `analytics.attribution.path_ref` | [分解绑定](#path)中匹配指标、角色和方法的精确路径 | `semantic.resolve_dimension.path_ref` 只证明维度角色。关系查询不直接签发分解路径 |
+| `quality.validate_calculation` 的对象和 `method_ref` | 输入在 `analysis_ref`、`dataset_ref` 中恰选一项。日比率 v1 由方法绑定提供 `rate_difference@1`。月比较 v2 再与结果核对 | 禁止从 `evidence_refs[0]` 猜方法或同时传两项。结果 `target` 可描述多个关联对象，不可整体回填请求 |
+| `visualization.render_report.claims_ref` | 作者登记的一组论断。`mode=report` 还需 `component_refs` | 表格的 `manifest_ref` 不是论断。诊断分支只用 `diagnostic_ref` 替代两项，禁止把诊断标成正式报告 |
+| `quality.verify_evidence.claim_manifest_ref` | 本次冻结的报告或正文位置清单，连同对应 `artifact_ref` 和 `audience_ref` | 不能用 `claims_ref`、组件清单、导出文件的原稿清单或另一版正文代替 |
+| `rule.evaluate.facts_ref`、`decision.optimize.problem_ref` | 受信事实绑定和 DEC-01 问题快照。先有权威记录，公开操作才消费 | 同名输出可能仅回显输入。禁止将回显当成首次创建或用模型生成的标识补齐 |
+| `action.trigger_workflow.decision_ref` | C11 的 `dec_budget_aug@1` 和由 [DEC-06](../services/decision/capabilities/decision-record.md#boundary) 登记的确切选择。若获准另选 4/4，要换情景依据和批准 | C03 的 `dec_budget_aug_search@1` 仅为搜索证据。不可用搜索结果或不同情景的裁决直接提交 |
+| `action.trigger_workflow.evaluation_ref` | C14 的 `OFFICIAL` 裁决，核对主体、事实、目标版本和有效期。C12 另查批准 | C06 同为 `DECIDED` 且满足约束，模式为 `SIMULATE`，不能据此执行 |
+| `memory.track_outcome.receipt_refs` | 逐项收集经 ACT-05 核实的 `receipt_ref`，关联操作和实际生效范围 | `ACCEPTED` 不能证明生效。缺分项时只记录能证实的范围，不能替整批结案 |
+| `memory.save_verified_case.review_ref` | C19 的复盘 `outcome_ref` 经 C20 核准派生，另验 `verification_ref` 和脱敏摘要 | `analytics.text_topics.review_ref` 是主题复核。保存成功仍是候选，不能当作 `knowledge.publish_case` 的批准 |
+
+**编译时**　逐分支检查每个必填输入有且仅有一个确定来源。可选字段、空值、数组元素、条件必填和分支互斥按对应路径判断。某个字段只在成功分支出现时，要有分支守卫或明确的缺项出口。输入来自目录、审批、人工或内部服务时声明读取主体与有效期，不能递归用本操作的响应满足自己的前置。
+
+**运行时**　解析引用要核对租户、签发服务、对象种类与版本、真实上游关系、用途、权限、时点及撤销状态。引用前缀仅供人阅读。签发服务负责解释对象，CP06 只提供受限定位，CP02 核本次使用。错误种类或同类型错版本拒绝，缺少仍可补齐的证据由托管流程等待。恢复时重验，禁止沿用旧的通过结论。
 
 <a id="selection"></a>
 
@@ -182,11 +205,11 @@ external_delivery: deny
 
 1. CP01 `ResolveRelease` 依环境、任务、用途、业务时点、可知截止、精确范围与客户端能力解析。多解或缺少兼容版本时停止。CP02 另验当前身份、委托与可见范围。
 2. 核对实际入口的 Schema 和发布摘要。同一授权视图对同名工具只暴露一份已选结构。需要并存时分开受信绑定或使用各自核准的 HTTP 路由，不能依赖连接复用或默认取最大版本。
-3. 锁定操作、修订、模板、Skill、方法、检查集及灰度组。实际快照在取数后补录。重试沿用原运行选择，当前撤权和安全停用仍即时生效。
+3. 锁定操作、修订、模板、Skill、方法、检查集及灰度组。运行记录在取数后补录实际快照，不回写或修改发布清单。重试沿用原运行选择，当前撤权和安全停用仍即时生效。
 
 **只有 v1 的宿主**　不启用要求 v2 的月报模板。若另有已核准的取数入口，可只交付 400 元和 330 元，列明比较能力缺失。禁止假借日比率流程输出月度降幅。
 
-业务参数不接受版本提示、凭证和批准。MCP 协议日期、宿主安装版本与操作主版本独立选择。两种协议的身份及会话处理见[协议矩阵](mcp.md#protocol)。本节 `release_ref` 表示评测环境具体组合，环境切换仍遵守[候选、评测、生效、运行四类记录](README.md#release)。
+`arguments` 只能接收所选操作声明的参数。禁止加入平台选版提示、凭证或“已经批准”的断言。契约要求的 `approval_ref`、`expected_target_version` 等仍须提供，前者由审批权威核实，后者约束目标版本，均不能覆盖平台选版。MCP 协议日期、宿主安装版本与操作主版本独立选择。两种协议的身份及会话处理见[协议矩阵](mcp.md#protocol)。本节 `release_ref` 表示评测环境具体组合，环境切换仍遵守[候选、评测、生效、运行四类记录](README.md#release)。
 
 <a id="month"></a>
 
@@ -211,7 +234,7 @@ external_delivery: deny
 | 13 [`analytics.attribution@1`](../roadmap/traceability.md#analytics.attribution-v1) | [渠道分解入参](#attribution) | 按下单入口解释 |
 | 14 [`quality.validate_calculation@1`](../roadmap/traceability.md#quality.validate_calculation-v1) | `{"analysis_ref": "an_east_channel@1", "requirement_ref": "east_channel_check@1", "method_ref": "additive_amount_delta@1", "basis_refs": ["ds_east_channel@1", "an_east_month@1", "ctrl_east_channel@1", "ds_east_total@1"]}` | 核对 −110 元与 +40 元，残差 0 元 |
 
-步骤 06 以一份就绪检查能覆盖两支实际来源为前提。若两支来源范围不同，追加相应检查。两支数据都须满足[正式样本要求](#sample)和[共同快照证明](#snapshot)。步骤 11、13 的 `path_ref` 取自获批的分解定义。
+步骤 06 以一份就绪检查能覆盖两支实际来源为前提。`quality.check_readiness` 的 `snapshot_ref` 是单个引用。本例两支同为 `snap_east_07`，且同一检查要求覆盖两支。若两支来源范围不同，追加相应检查。两支数据都须满足[正式样本要求](#sample)和[共同快照证明](#snapshot)。步骤 11、13 的 `path_ref` 取自获批的分解定义。
 
 <a id="query-example"></a>
 
@@ -371,7 +394,29 @@ CP03 受信流程      先定共同业务范围和两个分支，分配两个 st
 
 ### 交接四　正式制稿需要的 `claims_ref`
 
-77 组公开操作没有任何一组直接返回顶层 `claims_ref`，`visualization.render_report` 却需要可验证的论断来源。由[展示服务](../services/visualization/data-model.md#model)的受信作者流程登记 ClaimSet，关联获准分析、原文、证据位置和限制，或使用已有合格版本。缺少时只交付经核实的摘要，禁止拼接引用。正式报告、审稿和交付分别校验权限，具体状态见[稿件交接](skills.md#review)。
+77 组公开操作没有任何一组直接返回顶层 `claims_ref`，`visualization.render_report` 却需要可验证的论断来源。由[展示服务](../services/visualization/data-model.md#model)的受信作者流程核验获准作者或托管起草步骤提交的候选，登记 ClaimSet，关联获准分析、原文、证据位置和限制，或使用已有合格版本。缺少时只交付经核实的摘要，禁止拼接引用。正式报告、审稿和交付分别校验权限，具体状态见[稿件交接](skills.md#review)。
+
+<a id="mutations"></a>
+
+## 写入身份、批准与不确定结果
+
+按目录的 `operation` 决定准入，按领域状态机决定能否重试。现有 77 个版本含 20 个 `read`、42 个 `compute`、9 个 `write` 和 6 个 `execute`。其中 14 个写入或执行版本要求 `idempotency_key`，10 个另要求 `approval_ref`。这两个维度分别核对，不能从工具动词推断。
+
+| 操作组 | 稳定身份及额外约束 | 响应丢失时查什么 |
+| --- | --- | --- |
+| 监控创建、订阅、停用（3） | 预登记键、批准、预期定义或状态，按操作检查交接责任 | 原变更请求和监控、订阅或停用结果。停用不能关闭未决外部操作 |
+| 记忆保存、反馈、复盘、案例候选（4） | 预登记键与用途许可，适用时比较预期母版。派生许可不授予发布权 | 原登记及实际版本，另核当前读取权限。重试不能续期 |
+| `knowledge.publish_case`（1） | 独立登记发布键，核批准分项、正文摘要、受众和期限 | 原发布、批准占用与索引进度。索引失败不重建文档 |
+| `processing.create_dataset@1`（1） | 四个业务字段均按原契约。由受信调用记录绑定本次保存身份 | 在加工域按登记键查保存号，再按[登记协议](service.md#registration)查 DATA-05。不能用母本引用代替本次请求 |
+| ACT-04 的 6 个 `execute` | 同时校验业务请求身份、技术键、意图、批准与完整分项。按[占用协议](control.md#approval)办理 | 已建操作走 `action.get_task_status`，未建操作查原命令。任何入口重试都不能添加分项或消耗第二次批准 |
+
+**保存入口的兼容方案**　上述保存 v1 只收 `dataset_ref`、`target_space_ref`、`access_policy_ref`、`retain_until`，拒绝额外属性。拟由受信任务在调用前把稳定步骤身份与规范化摘要登记到加工域，再把受限登记凭据作为内部调用绑定随请求交给适配器。独立 Service API 可把 `Idempotency-Key` 请求头映射到同一登记，经身份和归属校验后使用。该头属于拟议的传输绑定，不修改 v1 请求或 `CallContext`。没有可靠绑定的 [MCP 入口](mcp.md#guard)不发布此操作，直调也必须拒绝。需要纯参数自包含时另审新主版本，不在 v1 临时加字段。
+
+**比较与重试**　领域服务按稳定业务范围、规范操作及登记键查账，校验当初锁定的主版本、授权对象和[规范化载荷](../platform/contracts/README.md#values)。同键同义请求经当前授权后取原状态，同键异义返回 `IDEMPOTENCY_CONFLICT`。批准、载荷和技术键不能互换。两个确有独立授权的保存请求即使参数相同，也不能只用参数哈希合并。去重记录覆盖最长补跑、迟到回执和对账期。记录失效后先核实实际效果，不自动重发。
+
+**读取和计算**　`compute` 可以消耗预算、产生数据集或写入证据。没有通用的“恰好一次”保证。丢失应答先由受信端查原执行、生产代次、输出及计费，按领域重入条件处理。外部客户端缺少可查身份时交受信方核实。CP03 的重试次数和 JSON-RPC 请求号均不能充当保存键。
+
+**状态查询**　`action.get_task_status` 的输入在 `operation_id`、`idempotency_key` 中恰选一项。按原键找到待占用命令但还没有操作时，获准者得到 `STATUS_UNAVAILABLE`。不构造成功响应所必需的 `operation_id`，也不向普通客户端暴露内部命令。操作已存在但效果未明时按[交付恢复](workflow.md#delivery)逐目标核验。
 
 <a id="errors"></a>
 

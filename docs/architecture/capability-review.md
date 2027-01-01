@@ -1,6 +1,6 @@
 # 80 项通用能力逐项评审与复核清单
 
-[文档首页](../README.md) · [总体架构](README.md) · [架构决策与风险](review.md) · [业务场景](../scenarios/README.md) · [核验记录](../roadmap/verification.md#module-audit) · [领域包映射](../engineering/service.md#layout) · [控制端口](../engineering/control.md#ports)
+[文档首页](../README.md) · [总体架构](README.md) · [架构决策与风险](review.md) · [业务场景](../scenarios/README.md) · [核验记录](../roadmap/verification.md#module-audit) · [八份工程设计评审](../engineering/README.md#review) · [领域包映射](../engineering/service.md#layout) · [逐模块交接](../engineering/service.md#handoffs) · [控制写权](../engineering/control.md#scopes) · [控制端口](../engineering/control.md#ports)
 
 **结论**　保留 12 个领域服务的 72 个模块和 8 个平台模块。本轮最影响业务的缺口集中在服务交接处。即使每一步都返回成功，仍可能把错组的金额交给财务、让过期批准触发发送，或把未决回执记成经营成果。修订把业务含义、可使用范围和外部效果分别落到可查的责任记录上，沿用 24 个任务型 Skill 和 76 个 MCP 工具名称。
 

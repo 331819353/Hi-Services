@@ -10,16 +10,35 @@
 
 ## 工程设计与现有规格的静态核对
 
-[工程总体设计](../engineering/README.md#topics)及七篇专题描述拟议的工程边界。下表记录文档和样本之间的核对口径。运行时保障需按[工程验收清单](../engineering/README.md#checks)另行验证。
+[八份工程设计的评审结论](../engineering/README.md#review)按责任方列出业务风险与投产前提。下表记录文档和样本之间的核对口径。运行时保障需按[工程验收清单](../engineering/README.md#checks)另行验证。
 
 | 设计材料 | 核对方法与范围 |
 | --- | --- |
-| [Service](../engineering/service.md#layout) 和 [Control](../engineering/control.md#ports) | 从领域包回查 12 个服务的 72 个模块，从 8 个控制包回查 29 个内部端口。32 类控制记录按归属列出，其中 9 类运行记录见[工作流](../engineering/workflow.md#execution) |
+| [Service](../engineering/service.md#layout) 和 [Control](../engineering/control.md#ports) | 将[72 个领域模块](../engineering/service.md#handoffs)及[8 个控制模块](../engineering/control.md#scopes)逐项对应原评审与边界。77 个操作版本逐一回查主责与阶段，47 个领域模块有主责操作，25 个仅内部协作。8 个控制包共 29 个内部端口。32 类控制记录按归属列出，其中 9 类运行记录见[工作流](../engineering/workflow.md#execution) |
 | [契约调用](../engineering/contracts.md#month)和 [MCP 报文](../engineering/mcp.md#call) | 用现有目录的名称和主版本核对月报 14 次调用。比较工具参数、结构化结果和领域示例。协议版本与领域主版本分开判断 |
-| [方法包](../engineering/skills.md#catalog)和[宿主映射](../engineering/deerflow.md#mapping) | 按 S01–S24 对照现有分支，另列三处建议增补。核对支付助手的候选范围、只读绑定和平台运行号，保留原始追踪口径 |
-| [托管工作流](../engineering/workflow.md#segment) | 在支付与门店样本中核对两组六步操作、字段和先决条件。分清原始联调步骤、工程扩展示例与待执行的故障演练 |
+| [方法包](../engineering/skills.md#catalog)和[宿主映射](../engineering/deerflow.md#mapping) | 按 S01–S24 核对 60 项既有关系和 3 项条件核验。分别按名称、任务与名称、任务与主版本计为 58、63、65。另核 18 个未列操作的去向。支付助手 11 项候选收窄至 6 项计算，无业务执行权 |
+| [托管工作流](../engineering/workflow.md#segment) | 支付、门店和投放合计 82 步。59 次调用覆盖 36 个操作版本，核对两组六步片段。[23 个内部步骤](../engineering/workflow.md#adapters)按 13 个名称逐一匹配。P05、S13 和 S17 的 `event` 分别符合等待、使用判断和事件结构 |
 
-**静态验证结果**　按 [MCP 两版协议](../engineering/mcp.md#protocol)分别核验 77 组工具描述、请求、结果和 6 种发现清单。月报 14 次调用的业务参数逐项通过领域输入校验。第 09 步的 [MCP 请求](../engineering/mcp.md#call)、[Service API 正文和结果](../engineering/contracts.md#projection)、[控制上下文](../engineering/control.md#context)能按同一操作和运行对照。金额差额、人数与人均贡献、渠道贡献均与[月报复算](../services/semantic/architecture.md#walkthrough)一致。尚需实机验证 SDK 兼容性、宿主权限、并发恢复及外部回执。
+**静态验证结果**　按 [MCP 两版协议](../engineering/mcp.md#protocol)分别核验 77 组工具描述、请求、结果和 6 种发现清单。月报 14 次调用的业务参数逐项通过领域输入校验。第 09 步的 [MCP 请求](../engineering/mcp.md#call)、[Service API 正文和结果](../engineering/contracts.md#projection)、[控制上下文](../engineering/control.md#context)使用同一操作及模拟数据对照。相同示例运行号不表示两个入口应重复执行。金额差额、人数与人均贡献、渠道贡献均与[月报复算](../services/semantic/architecture.md#walkthrough)一致。尚需实机验证 SDK 兼容性、宿主权限、并发恢复及外部回执。
+
+### 结构会挡住什么，业务核对还要挡住什么
+
+以 [77 个版本](traceability.md)的 `example` 为基准，154 个请求与结果通过对应结构检查。逐个添加未声明的顶层字段，154 个反例均被拒绝。另按必填字段逐项删除，检查 873 个缺项反例。9 个写入、6 个执行中，14 个要求显式幂等键，10 个要求批准引用。保存 v1 的例外见[写入身份](../engineering/contracts.md#mutations)。
+
+**可重放的结构反例**　给 `processing.create_dataset@1` 加 `idempotency_key`，给 P13 多传 `dataset_ref`，给 P24 同时传两个定位字段，给 P18 正式报告加 `diagnostic_ref`，均无法通过输入校验。把 S25 整份摘要作为 `UseDecision`，或把 S17 的 `domain_event` 当作 `DomainEvent`，均不符合[公共协议](../platform/contracts/protocol.schema.json)。
+
+**结构正确的六组错接**　从下表左列取原请求，保持其余字段不变，只用中列的真实引用替换同名或同类型输入。六组替换均通过原有 JSON Schema。右列给出按业务设计必须拒绝的原因，留给未来的服务及跨入口联调。这里没有执行线上拒绝测试。
+
+| 原请求及字段 | 替换成 | 校验责任及拒绝理由 |
+| --- | --- | --- |
+| [月报渠道分解](../engineering/contracts.md#attribution) `comparison_ref` | [投放 C11](../scenarios/campaign.yaml) 的 `cmp_budget_aug@1` | 分析服务要比较分析记录，方案排序不能作为变化基准 |
+| 同一分解的 `path_ref` | [维度解析示例](../services/semantic/contracts/semantic.yaml) 的 `payment_ship_area@2` | 语义与分析核对路径用途，地区维度路径不能分解金额 |
+| C15 `decision_ref` | C03 的 `dec_budget_aug_search@1` | 执行服务核对已选建议及选择记录。求解过程只提供搜索证据 |
+| C15 `evaluation_ref` | C06 的 `eval_budget_aug_01` | 规则和执行服务核实 `OFFICIAL` 与当前事实。两次都满足约束，C06 仍是试算 |
+| C21 `review_ref` | [主题分析示例](../services/analytics/contracts/analytics.yaml) 的 `review_feedback@1` | 记忆服务要有授权的复盘来源和派生许可，主题复核不证明经营效果 |
+| [支付 P19](../scenarios/payment.yaml) `claim_manifest_ref` | P17 的 `mf_paid_table_42` | 质量服务要核对 P18 最终报告上的论断位置。组件清单不覆盖报告全文 |
+
+**复核入口**　对照[引用绑定](../engineering/contracts.md#bindings)及三份[业务样本](../scenarios/README.md#read)。发布前还要在同进程、跨服务、Service API 和 MCP 下核对同一拒绝结果，验证没有产生新效果或泄漏另一对象。
 
 <a id="host-review"></a>
 
