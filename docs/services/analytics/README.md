@@ -1,6 +1,6 @@
 # 分析服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/analytics.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/analytics.yaml) · [本服务逐项评审](../../architecture/capability-review.md#analytics)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 分析服务](../../architecture/README.md#analytics)。面向业务负责人、分析师、数据工程师、RDE 和 Agent 接入方。文中数字用于手算和契约评审，均为模拟样例。尚无生产模型训练、实盘预测或线上实验结果。
 

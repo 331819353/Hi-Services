@@ -39,7 +39,7 @@ flowchart TB
 
 | 对象与标识 | 最少需要保存的内容 | 变更或责任归属 |
 | --- | --- | --- |
-| `source_id` | 连接器、方言、能力、网络区域、凭据引用、只读范围、源负责人 | 平台维护连接，凭据只在受控执行环境解析 |
+| `source_id`、`source_ref` | 来源标识及精确版本，登记连接器、方言、能力、网络区域、凭据引用、只读范围、源负责人 | 平台维护连接，凭据只在受控执行环境解析 |
 | `object_ref` | 库表或文件版本、字段及类型、分区、键、结构版本、时间精度 | 元数据平台同步，结构漂移触发映射复核 |
 | `asset_ref` | 资产 ID 和版本、可用实现、粒度、范围、更新承诺、认证状态、负责人、语义引用 | 数据负责人批准可替换的物理实现 |
 | `query_ref` | 口径、计划、映射与编译版本、参数类型和值、输出结构、预计成本、授权限制及有效期 | 语义入口由 [`semantic.generate_query`](../semantic/contracts/README.md#generate_query) 返回，物理取数模板由受信宿主发起。数据运行时负责绑定，变更范围或来源需重新规划 |
@@ -60,14 +60,16 @@ flowchart TB
 
 | 逻辑表 | 逻辑主键、内容 | 约束或访问索引 |
 | --- | --- | --- |
-| <a id="table-data-asset"></a><a id="table-data-source"></a>`data_source`、`data_asset`<br>[DATA-01](capabilities/catalog.md) · [DATA-02](capabilities/query-planner.md) · [DATA-04](capabilities/file-reader.md) | `source_ref`、`asset_ref`，连接器版本、物理对象标识、能力、结构、粒度、分类和所有者 | 同一来源的原生对象和结构版本唯一。授权目录按来源、域、类型和登记名称过滤 |
+| <a id="table-data-asset"></a><a id="table-data-source"></a>`data_source`、`data_asset`<br>[DATA-01](capabilities/catalog.md) · [DATA-02](capabilities/query-planner.md) · [DATA-04](capabilities/file-reader.md) | `source_ref`、`asset_ref`，连接器版本、物理对象标识、能力、结构、粒度、分类和所有者 | 按来源、域、类型和登记名称过滤。一个对象可经不同批准路径绑定多份资产 |
+| <a id="table-data-object-version"></a><a id="table-data-asset-binding"></a>`data_object_version`、`data_asset_binding`<br>[DATA-01](capabilities/catalog.md) | `object_ref` 与 `(asset_ref, object_ref, binding_role)`，含原生对象键、创建代次、结构修订、投影、行限制及承诺证明 | 同一来源、原生对象键、创建代次与结构修订组合唯一。按对象反查全部资产及待重验的计划 |
 | <a id="table-data-plan"></a>`data_plan`<br>[DATA-02](capabilities/query-planner.md) | `bound_plan_ref`，逻辑计划、模板或变换依据、候选映射、参数摘要、编译环境、授权范围、资源及期限 | 对外 `query_ref` 在有值时唯一。按逻辑计划版本与结构版本反向查找，可单独吊销 |
 | <a id="table-data-snapshot-item"></a><a id="table-data-snapshot"></a>`data_snapshot`、`data_snapshot_item`<br>[DATA-03](capabilities/query-executor.md) · [DATA-06](capabilities/lineage.md) | `snapshot_ref` 和 `(snapshot_ref, source_ref, asset_ref, slice_id)`，原生版本、分区、可见截止、水位、清单摘要、重放能力 | 同一项只允许一个已确认版本。按资产和受影响分区查反向依赖 |
 | <a id="table-data-snapshot-group"></a>`data_snapshot_group`<br>[DATA-03](capabilities/query-executor.md) | `snapshot_group_ref`，应满足的资产集与共享版本约束、锁定版本、状态 | 按修订号比较并更新。后续步骤只能确认同一组已固定的数据范围，不能重选最新批次 |
 | <a id="table-data-attempt"></a><a id="table-data-execution"></a>`data_execution`、`data_attempt`<br>[DATA-03](capabilities/query-executor.md) · [DATA-04](capabilities/file-reader.md) | `execution_id` 和 `(execution_id, attempt_id)`，操作标识、请求摘要、后端令牌、任务号、资源账本引用、状态、终态凭据 | 获准的操作标识在主体与用途范围内唯一。按来源和后端任务号对账，按运行状态、租约到期查待恢复任务 |
-| <a id="table-data-copy"></a><a id="table-data-dataset"></a>`data_dataset`、`data_copy`<br>[DATA-04](capabilities/file-reader.md) · [DATA-05](capabilities/dataset.md) | `dataset_ref` 和 `(dataset_ref, copy_id)`，生产方、结构、口径、范围、上游、状态、期限、内容清单、副本位置 | `(dataset_id, version)` 与 `(producer, request_key, output_slot)` 分别唯一。按保留策略、状态和到期时间回收 |
+| <a id="table-data-result-page"></a>`data_result_page`<br>[DATA-03](capabilities/query-executor.md) | `(execution_id, result_revision, page_no)`，实际批次、输入游标摘要、受保护的续读引用、覆盖键、内容摘要、行数与结束证据 | 同一结果修订的输入游标摘要唯一。只在本页清单确认后推进续读点，冲突版本隔离 |
+| <a id="table-data-copy"></a><a id="table-data-dataset"></a>`data_dataset`、`data_copy`<br>[DATA-04](capabilities/file-reader.md) · [DATA-05](capabilities/dataset.md) | `dataset_ref` 和 `(dataset_ref, copy_id)`，生产方、结构、口径、范围、上游、状态、期限、内容清单、副本位置、原生对象代次、读取开关、目录修订号及清理代次 | `(dataset_id, version)` 与 `(producer, request_key, output_slot)` 分别唯一。按保留策略、状态和到期时间回收 |
 | <a id="table-data-read-lease"></a>`data_read_lease`<br>[DATA-05](capabilities/dataset.md) | `lease_ref`，对象、目的、允许列、消费者、策略版本、有效期与释放记录 | 按数据集和未终止租约检索。租约只保护读取一致性，不替代现行授权 |
-| <a id="table-data-lineage-edge"></a>`data_lineage_edge`<br>[DATA-06](capabilities/lineage.md) | `(child_ref, parent_ref, edge_kind, field_path, scope_key)`，生产步骤、可见级别、覆盖区间 | 父到子、子到父两个索引。对象级边用明确的全对象标识，避免空字段破坏唯一约束 |
+| <a id="table-data-lineage-edge"></a>`data_lineage_edge`<br>[DATA-06](capabilities/lineage.md) | `(child_ref, parent_ref, edge_kind, field_path, scope_key)`，生产步骤、可见级别、覆盖区间及筛选和未命中依赖 | 父到子、子到父两个索引。对象级边用明确的全对象标识，避免空字段破坏唯一约束 |
 
 **领域记录与平台索引。** [DATA-06](capabilities/lineage.md) 保留本域权威的读取、字段、快照与变换依赖，生产服务仍是自身内容和方法的责任方。通过 [CP06 的 `RegisterEdges`](../../platform/capabilities/lineage.md#lineage) 发布对象关系，由公共索引支持跨域查找。[`data.get_lineage`](contracts/README.md#get_lineage) 结合索引与权威记录按当前权限返回结果。质量、审批等旁证经 `cp_attestation` 关联，不作为数据自身的上游内容，避免循环。
 

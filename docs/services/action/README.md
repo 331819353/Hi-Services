@@ -1,6 +1,6 @@
 # 交付与执行服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/action.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/action.yaml) · [本服务逐项评审](../../architecture/capability-review.md#action)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 交付与执行服务](../../architecture/README.md#action)。面向运营、业务审批人、财务、值班团队和 RDE。本文使用虚构审批、操作和回执说明设计，未发送消息、创建任务或变更预算。
 

@@ -27,7 +27,7 @@
 | T03 | 同一客户在当地 5 月 31 日 23:59:59 与 6 月 1 日 00:00:00 各成功支付一次，前者为首笔 | 两笔分属两月，只有前者计入新客金额。7 月 1 日零点的流水不进入本期 |
 | T04 | 城市于 6 月调整大区，或同一支付时点同时命中两条区划 | 按各支付时点分配。重叠时阻断，不能让金额翻倍 |
 | T05 | 仅有渠道去重人数或日去重人数 | 拒绝相加得到整体月人数。能合法取得客户键时重算，否则返回不可计算 |
-| T06 | P07 两笔退款，P09 无退款 | 满足成熟与完整条件时两笔支付七日净额合计 120 元。若退款分区缺失则阻断净额，毛额仍按独立依赖检查 |
+| T06 | 按数据服务附录补入退款记录，P07 两笔成功，P09 仅有失败退款 | 满足成熟与完整条件时两笔支付七日净额合计 120 元。若退款分区缺失则阻断净额，毛额仍按独立依赖检查 |
 | T07 | 人数为零、环比基期为零或依赖循环 | 人均金额或相对变化返回空值和原因，保留有定义的绝对变化。拒绝发布循环公式 |
 | T08 | 数据水位达标但小程序分区缺失，或分区齐全但水位落后 | [`quality.check_readiness`](../quality/contracts/README.md#check_readiness) 分别给出时效和完整性结果，任一必需项失败均阻断复盘 |
 | T09 | 只有区域汇总权限的 Agent 获取内部计划引用，或执行前权限被撤销 | 数据服务重新鉴权并拒绝越权请求，拒绝信息不得泄露客户或表结构 |
@@ -51,7 +51,7 @@
 | <a id="check-s04"></a>S04　P0 两类比率<br>[SEMANTIC-04](capabilities/measure-planning.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 支付访客和营业在售对均按互斥组求和 | 两种请求都保留各自分子、分母。库存样例两日分别为 4/100 和 8/100，缺量不能满足来源证明 |
 | <a id="check-s05"></a>S05　P1 度量<br>[SEMANTIC-04](capabilities/measure-planning.md) · [SEMANTIC-05](capabilities/mapping.md) | 华东 6 月 App 和小程序各有 2 位新客，C5 跨入口 | 不按渠道相加得 4 人。用同版付款人键得整体 3 人，月支付 330 元 |
 | <a id="check-s06"></a>S06　P1 时点<br>[SEMANTIC-01](capabilities/definition-registry.md) · [SEMANTIC-03](capabilities/inference.md) | 7 月 9 日补入 4 月首付，回放 7 月 8 日复盘 | 原时点不可见的更正不参与原版。修订回算另建版本并标明影响月份 |
-| <a id="check-s07"></a>S07　P1 并发<br>[SEMANTIC-05](capabilities/mapping.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 同一组两次查询命中同名批次的不同分区版本 | 不提交合并贡献。获准后按一致快照重建受影响查询 |
+| <a id="check-s07"></a>S07　P1 并发<br>[SEMANTIC-05](capabilities/mapping.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 两次查询命中同名批次的不同分区版本，再测试同快照但仅渠道计划限制 App | 前者按一致快照重建受影响查询，后者先纠正筛选范围。任一不符都不得合并计算 |
 | <a id="check-s08"></a>S08　P2 跨域<br>[SEMANTIC-03](capabilities/inference.md) · [SEMANTIC-04](capabilities/measure-planning.md) · [SEMANTIC-05](capabilities/mapping.md) | 单笔支付覆盖多单，缺少分配事实，或按天汇总月末库存 | 两者均拒绝不合法上卷。增加经批准的分配依据或期末时点定义后重新验证 |
 
 指标负责人签收正反例和跨版本处理，数仓负责人确认来源等价性，RDE 比较两种宿主解析的一致性与拒绝原因。验收记录保留请求、精确发布包、预期路径、实际路径、差异及审批依据。

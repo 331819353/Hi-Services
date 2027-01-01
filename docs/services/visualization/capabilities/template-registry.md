@@ -32,12 +32,20 @@ template:
   language: zh-CN
   time_zone: Asia/Shanghai
   measure_kind: rate
+  allowed_metrics: [stockout_rate@1]
+  allowed_rules: [stockout_high@1]
   heading: 试点门店日末缺货排查
   slots:
     - {id: baseline, source: comparison, field: baseline, unit: ratio, decimals: 1}
     - {id: current, source: comparison, field: current, unit: ratio, decimals: 1}
     - {id: change, source: comparison, field: delta_pp, unit: pp, decimals: 1}
-    - {id: relative, source: comparison, field: relative_change, unit: ratio, decimals: 1}
+    - id: relative
+      source: comparison
+      field: relative_change
+      unit: ratio
+      decimals: 1
+      when_undefined:
+        ZERO_BASELINE: 基期缺货率为零，相对变化不适用
     - {id: risk, source: evaluation, field: outcome, expected: WARNING}
   required_sections: [scope, periods, counts, comparison, risk, next_check, limitations]
   next_check: 请核对在售清单、库存同步与可售数量，确认缺货原因
@@ -55,6 +63,14 @@ binding:
 ```
 
 `period_controls` 是读取分析记录中已核验的两期分子、分母的内部角色。门店与 SKU 的有序组合记为一对，计数单位为 `pair`。图表与表格的 `kind=count` 指显示整数，`unit` 保留原始单位。访客数使用 `person`，门店组合数使用 `pair`，两者都不保留小数。公开趋势结果无需增字段。`comparison`、`evaluation` 等别名在生成时展开为不可变引用。若控制量不可用，退回补证，不从模板中的百分数反推人数或对数。只有正式评估与事件范围、口径、时点一致，才可填入预警结果。
+
+<a id="boundary"></a>
+
+### 必填槽位遇到未定义的变化
+
+模板发布时逐项校验值及其允许的空值原因。绑定时先核实指标、政策和统计对象，再取[分析记录](../../analytics/capabilities/descriptive.md)的原值与原因。`relative` 槽位按绑定字段从受控记录解析原因，无权从自由文本或任意一条 `limitations` 推断。仅当值为空且原因在允许清单内，才用对应文案填满这个槽位。缺字段、原因不明或数值与原因矛盾都退回补证。
+
+另取一组完整数据，基期 0/100、当期 8/100。分析给出增加 8 个百分点、相对变化为空且原因为 `ZERO_BASELINE`。[缺货规则](../../rule/capabilities/compiler.md)仍能按当期值和百分点差判为 `WARNING`。正文同时保留预警与相对变化不适用的说明。若改成基期 0/0，分母不足以计算基期率，不能套用前述说明生成预警工单。
 
 ## 验收方法
 

@@ -1,6 +1,6 @@
 # 质量服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/quality.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/quality.yaml) · [本服务逐项评审](../../architecture/capability-review.md#quality)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 质量服务](../../architecture/README.md#quality)。面向业务负责人、分析师、数据治理与平台工程师、RDE 和 Agent 接入方。数据、阈值、检查记录和接口报文均为设计示例。
 

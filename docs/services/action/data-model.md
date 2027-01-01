@@ -14,8 +14,8 @@
 | 载荷清单 | 确切 `artifact_ref` 或 `decision_ref`、正文与附件、链接目标、参数、模板版本、内容摘要、证据 | 提交内容从清单解析，禁止临时生成和替换 |
 | 受众快照 `audience_ref` | 组织、群或空间稳定 ID、成员或权限快照、数据分级、查看与下载策略、有效期 | 群名、展示名和任意链接不足以证明接收范围 |
 | 审批 `approval_ref` | 意图与清单摘要、授权主体、审批人、允许的动作和渠道、目标、金额、有效期、限制和撤销状态 | 平台签发与核验，调用者不得自报“已批准” |
-| 操作 `operation_id` | 意图、绑定审批、业务幂等键、动作、目标及分项、当前状态、期限、责任人 | 在任何可能的外部调用之前登记，重试和对账共用 |
-| 尝试 | 操作、分项、尝试序号、执行权、调用时刻、目标幂等键、外部请求 ID 与结果 | 每一次可能产生外部效果的提交均可追踪，查询尝试单列 |
+| 操作 `operation_id` | 意图、绑定审批、业务幂等键、动作、目标及分项、当前状态、期限、责任人 | 在任何可能产生外部业务效果的提交之前登记，重试和对账共用 |
+| 尝试 | 操作、提交单元、尝试序号、执行权、调用时刻、目标幂等键、外部请求 ID 与结果 | 每一次可能产生外部效果的提交均可追踪，查询尝试单列 |
 | 回执 `receipt_ref` | 来源、目标对象、外部事件 ID、时间、原始状态、实际范围、证据强度与校验信息 | 逐条追加、允许迟到，状态变化由受信适配器根据有效证据更新 |
 | 补救与更正 | 原意图、原操作、受影响目标、补救类型、理由、新意图和新证据 | 既有事实不删除，不将补救覆盖成原操作从未发生 |
 
@@ -30,9 +30,11 @@
 | 表 | 逻辑主键 | 唯一性及常用索引 | 维护规则 |
 | --- | --- | --- | --- |
 | <a id="table-action-target-version"></a>`action_target_version`<br>[ACT-01](capabilities/target-registry.md) · [ACT-02](capabilities/command-validation.md) · [ACT-04](capabilities/dispatch.md) | 目标 ID、能力版本 | 环境、适配器和允许动作可检索 | 绑定授权方式、回执语义和查询限额。旧操作仍按登记时的成功条件核实 |
-| <a id="table-action-command"></a>`action_command`<br>[ACT-02](capabilities/command-validation.md) · [ACT-03](capabilities/operation-ledger.md) | 命令 ID | `intent_ref`、动作、逻辑目标及分项范围唯一。按授权、产物、事件和方案反查 | 冻结命令规范化内容摘要、受众、预期旧版、批准和证据关联。禁止覆盖 |
-| <a id="table-action-operation"></a>`action_operation`<br>[ACT-03](capabilities/operation-ledger.md) · [ACT-05](capabilities/reconciliation.md) | `operation_id` | 环境、授权域、业务请求、动作、逻辑目标和用途唯一。另一唯一索引约束授权域内的 `idempotency_key` | 保存状态、已核实范围、待处理数、到期、下次核对和行版本 |
-| <a id="table-action-item"></a>`action_item`<br>[ACT-03](capabilities/operation-ledger.md) · [ACT-04](capabilities/dispatch.md) · [ACT-05](capabilities/reconciliation.md) · [ACT-06](capabilities/remediation.md) | 操作、目标分项键 | 外部账户、动作、目标幂等键唯一。按未决状态及检查时刻索引 | 每个独立效果单独记账。同一群会话通常只有一项，不能虚构成员级确认 |
-| <a id="table-action-attempt"></a>`action_attempt`<br>[ACT-04](capabilities/dispatch.md) | 操作、分项、尝试序号 | 索引执行租约、渠道请求 ID、提交时间 | 发送前持久化尝试，提交、查证和取消分开。过时工作进程不能领取下一次提交 |
-| <a id="table-action-receipt"></a>`action_receipt`<br>[ACT-05](capabilities/reconciliation.md) · [ACT-06](capabilities/remediation.md) | `receipt_ref` | 渠道、账户、外部事件 ID 唯一。无事件编号时使用认证的对象版本和证据摘要去重 | 追加原始状态、归一化证据及影响范围，原始凭证按权限隔离 |
-| <a id="table-action-remedy"></a>`action_remedy`<br>[ACT-06](capabilities/remediation.md) | 补救请求 ID | 原操作、目标分项、纠错依据、补救类型及请求序号唯一 | 保存实际影响和新意图。多次通知同一纠错事件只产生一项待办 |
+| <a id="table-action-command"></a>`action_command`<br>[ACT-02](capabilities/command-validation.md) · [ACT-03](capabilities/operation-ledger.md) | 命令 ID | 环境、授权域、业务请求、动作、逻辑目标和用途唯一。环境与授权域内的 `idempotency_key` 单独唯一 | 先冻结意图、分项、内容摘要、受众、条件和批准。按原键恢复待占用命令，单独追加权威占用依据 |
+| <a id="table-action-operation"></a>`action_operation`<br>[ACT-03](capabilities/operation-ledger.md) · [ACT-05](capabilities/reconciliation.md) | `operation_id` | 命令 ID 唯一。两类请求键经命令反查，不能为同一命令另开操作 | 确认占用后与分项及待发记录同时建立。保存状态、已核实范围、待处理数、到期、下次核对和行版本 |
+| <a id="table-action-item"></a>`action_item`<br>[ACT-03](capabilities/operation-ledger.md) · [ACT-04](capabilities/dispatch.md) · [ACT-05](capabilities/reconciliation.md) · [ACT-06](capabilities/remediation.md) | 操作、目标分项键 | 每项归入唯一提交单元。按未决状态及检查时刻索引 | 每个独立核验的效果单独记账。同一群会话通常只有一项，不能虚构成员级确认 |
+| <a id="table-action-submission"></a>`action_submission`<br>[ACT-04](capabilities/dispatch.md) | 操作、提交单元 | 按目标实际防重域唯一约束外部幂等键，本例为环境、目标账户、动作与外部键 | 冻结成员分项、预期前版、执行代次和目标键。普通消息一项一组，预算原子切换两项一组 |
+| <a id="table-action-attempt"></a>`action_attempt`<br>[ACT-04](capabilities/dispatch.md) | 操作、提交单元、尝试序号 | 索引执行租约、渠道请求 ID、提交时间 | 发送前持久化尝试，提交、查证和取消分开，单项查证另记目标分项。过时工作进程不能领取下一次提交 |
+| <a id="table-action-receipt"></a>`action_receipt`<br>[ACT-05](capabilities/reconciliation.md) · [ACT-06](capabilities/remediation.md) | `receipt_ref` | 环境、渠道、账户、外部事件 ID 唯一。同号异载荷隔离。无事件编号时使用认证的目标对象、版本、证据类别和摘要去重 | 追加原始状态、归一化证据及影响范围，原始凭证按权限隔离 |
+| <a id="table-action-receipt-item"></a>`action_receipt_item`<br>[ACT-05](capabilities/reconciliation.md) | 回执、操作、分项 | 按分项反查已核实的来源和版本。约束分项属于该回执匹配的操作 | 记录证据位置、实际金额与效果。原始回执只存一份，按覆盖范围分别关联 |
+| <a id="table-action-remedy"></a>`action_remedy`<br>[ACT-06](capabilities/remediation.md) | 补救请求 ID | 原操作、目标分项、纠错依据版本、补救类型唯一。按原分项和补救类型核对当前提案修订 | 保存实际影响和新意图。多次通知同一纠错事件只产生一项待办 |

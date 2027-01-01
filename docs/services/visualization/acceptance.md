@@ -46,7 +46,7 @@
 | <a id="check-vis-t01"></a>VIS-T01　P0<br>[VIS-01](capabilities/template-registry.md) · [VIS-02](capabilities/evidence-binding.md) | 支付与缺货都为 8%，交换来源绑定或把百分点送入比例格式 | 正常分别为 −2 和 +4 个百分点。交换引用、单位或证据范围时阻断，不靠数值相等通过 |
 | <a id="check-vis-t02"></a>VIS-T02　P0<br>[VIS-03](capabilities/components.md) | 两个周一的支付人数柱图和渠道表，按不同页大小重复读取 | 每组人数与原始行一致，完整合计为 1,000 与 800，图形不补点。行键无重漏。去掉 `provided` 的总计来源拒绝 |
 | <a id="check-vis-t03"></a>VIS-T03　P0<br>[VIS-02](capabilities/evidence-binding.md) · [VIS-03](capabilities/components.md) | 零分子、零分母、无行、未到齐、受限，另让总计可反推出受限值 | 分别显示真实零、不适用、已核实无记录、待补、受限。合计无法安全显示时连同替代文本与下载一起限制 |
-| <a id="check-vis-t04"></a>VIS-T04　P0<br>[VIS-01](capabilities/template-registry.md) · [VIS-02](capabilities/evidence-binding.md) · [VIS-04](capabilities/composition.md) | 正文仅支持人数变化，作者写入“改版导致下降”。缺少证据时另申请诊断稿 | 退还无依据的因果论断。诊断稿仅列获准问题和缺项，不能混入业务组件或导出 |
+| <a id="check-vis-t04"></a>VIS-T04　P0<br>[VIS-01](capabilities/template-registry.md) · [VIS-02](capabilities/evidence-binding.md) · [VIS-04](capabilities/composition.md) | 渠道表在同一隔离任务内嵌入整稿，尝试用整稿通过记录单独预览该表。作者另写“改版导致下降”。缺少证据时另申请诊断稿 | 整稿须覆盖嵌入表格的全部位置，表格独立预览仍等待单独复核。退还无依据的因果论断。诊断稿仅列获准问题和缺项，不能混入业务组件或导出 |
 | <a id="check-vis-t05"></a>VIS-T05　P0<br>[VIS-01](capabilities/template-registry.md) · [VIS-03](capabilities/components.md) · [VIS-05](capabilities/export.md) | 窄屏、灰度、高倍率、键盘与屏幕阅读器检查同一报告 | 标题、方向、单位、时间、样本及限制可读。正文对比度至少 4.5∶1，关键图形至少 3∶1，颜色以外另有标记 |
 | <a id="check-vis-t06"></a>VIS-T06　P0<br>[VIS-06](capabilities/artifact-access.md) | 两个工作进程争抢任务，冻结后回包丢失，复核事件重复 | 仅一份同任务产物及完整清单，旧租约不能覆盖，复核不会因重复消费产生新内容 |
 | <a id="check-vis-t07"></a>VIS-T07　P1<br>[VIS-04](capabilities/composition.md) | 旧批次比新批次晚返回，一个组件超时，筛选器请求未核验的分母 | 不回滚视图，不拼批次，原版失效则下线。新范围转上游核验 |

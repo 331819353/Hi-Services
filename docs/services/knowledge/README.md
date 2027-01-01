@@ -1,6 +1,6 @@
 # 知识服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/knowledge.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/knowledge.yaml) · [本服务逐项评审](../../architecture/capability-review.md#knowledge)
 
 > **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#knowledge)。面向业务知识负责人、分析师、资料管理员与 RDE。下列发布记录、时间与访问范围均为虚构示例。
 

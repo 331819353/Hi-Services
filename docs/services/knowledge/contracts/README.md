@@ -81,6 +81,8 @@ P2 v1 · 写 · [KNOW-06 案例发布与撤回](../capabilities/publication.md) 
 
 `ACCESS_DENIED` 与不可披露引用按[共同错误规则](../../../platform/contracts/README.md#errors)处理。配置阈值示例为每路最多 100 个召回候选、合并后最多 20 个片段深读，超过预算按页继续或停止并标注覆盖。需要完整时间线的任务不能将检索前 20 条当作全部事件，应走结构化事件索引逐页处理。
 
+检索结果中的 `coverage.through` 只说明已确认的来源水位，截断、召回限制和原文核实各有独立依据。引用接口遇不可安全截取的必要上下文时使用 [`CONTEXT_INCOMPLETE`](../capabilities/citations.md#boundary)。案例登记成功也可能尚未可查，索引进度不能替代[当前发布资格](../capabilities/publication.md#boundary)。
+
 ## 业务调用与返回示例
 
 `kind` 约定为 `document`（一般资料）、`methodology`（方法）或 `case`（已审核案例）。已有知识库的审核案例可在 P1 只读接入。P2 才从本平台的案例候选发起受控发布。相同资源按类型过滤可以共用检索，时间线问题需要事件修订与区间相交，不能用文档排序代替。

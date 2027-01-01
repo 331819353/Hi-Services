@@ -66,7 +66,7 @@ P1 v1 · 算 · [RUL-04 条款求值与裁决](../capabilities/evaluation.md) ·
 | 输出 | `evaluation_ref`、状态、业务结果、最终条款、覆盖依据、证据和失效条件 |
 | 必须拦截或转换的情况 | 不接受外部伪造的正式模式或审批。输入未知和冲突分别处理，拒绝覆盖历史判定 |
 | 调用场景 | 直接询问资格、受信监控分级、[`strategy-optimization`](../../../skills/README.md#S22) 核对约束 |
-| 解释或停止条件 | 调用 [RUL-02](../capabilities/version-selection.md)、[RUL-03](../capabilities/fact-binding.md) 和实际裁决器。读取状态、模式和业务值三项，需独立验证当前动作授权 |
+| 解释或停止条件 | 单项读取状态、模式和业务值。批量按 `item_results_ref` 逐项取状态和业务值，不给全批单一结论。两种路径均须独立验证当前动作授权 |
 
 <a id="calculate_score"></a>
 
@@ -86,7 +86,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 
 **传输与服务端校验**　`rule.match` 的 `trace_ref` 指向可核验的条款输入、证据、真值和未求值原因。命中、不满足和未知三个集合不重叠。受限投影与求值短路都不能被下游误解为不存在该条件。`rule.evaluate` 的单项输入可用登记的 `campaign` 或 `scenario` 标明适用场景，两者互斥。批量时提供获准主体集合引用，结果以受限集合记录替代逐行传输。`evaluation_ref` 可索引每个分片的主体、条款、理由和输出。按政策直接取得约束时返回 `CONSTRAINTS` 和 `constraint_set_ref`。对具体候选的约束判定返回 `SATISFIED` 或 `VIOLATED`，并附理由。无论使用哪种入口，都不能将自动执行许可写入业务输出。
 
-`rule.validate` 的 `VALID` 表示本次检查范围已完整执行且未发现违反定义的结果。数据确实未知仍可按政策产生 `UNKNOWN`。例如[领券试算](../architecture.md#case)中两版都可核实的 7 人有 2 人改变资格，另 1 人两版都未知。`matrix_ref` 按主体归入唯一的旧、新判定组合，`changed_count` 只计两边都已确定且业务值改变的对象，`unresolved_count` 计任一侧未确定的对象。关联规则判断异常或与必测预期不符时为 `INVALID`，缺分片或缺预期对照时为 `INCOMPLETE`。
+`rule.validate` 的 `VALID` 表示本次检查范围已完整执行且未发现违反定义的结果。数据确实未知仍可按政策产生 `UNKNOWN`。例如[领券试算](../architecture.md#case)中两版都可核实的 7 人有 2 人改变资格，另 1 人两版都未知。`matrix_ref` 按主体归入唯一的旧、新判定组合，`changed_count` 只计两边都已确定且业务值改变的对象，`unresolved_count` 计任一侧未确定的对象。关联规则判断异常或与必测预期不符时为 `INVALID`，缺分片或缺预期对照时为 `INCOMPLETE`。仅完整有效的 `COMPARE` 响应携带 `diff`。其他状态查 `diagnostics` 与获准的验证记录，不能将半份矩阵当成可用结论。
 
 | 建议错误码 | 应对措施 |
 | --- | --- |
@@ -164,7 +164,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 | 情况 | 返回与恢复方式 |
 | --- | --- |
 | 只有 U08 的领取信息未知 | 调用成功，`status=UNKNOWN`，`outcome=null`，保留缺失原因，重新取得事实后产生新判定 |
-| 两条同优先级政策互相矛盾 | 调用成功，`status=CONFLICT`。冻结自动裁决，通知政策负责人 |
+| 已绑定组合内的同优先级条款互相矛盾 | 调用成功，`status=CONFLICT`。冻结自动裁决，通知政策负责人 |
 | 来源质量检查阻断 | 工作流停止相关判定。若绕过宿主直接请求，服务端返回 `QUALITY_BLOCKED` |
 | 试算引用被传入正式执行 | 拒绝 `EVALUATION_MODE_MISMATCH`。必须重新获得适用的正式判定和审批 |
 | 版本已撤销或事实不再新鲜 | 拒绝新动作，重新解析已批准版本和事实，留存前后依据 |

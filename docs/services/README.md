@@ -1,6 +1,6 @@
 # 领域服务与通用能力索引
 
-[文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
+[文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [逐项评审清单](../architecture/capability-review.md#modules)
 
 > **工程规格 v0.1**　配套[总架构 v0.3](../architecture/README.md)、[业务服务详设](../README.md)与[专家 Agent 组合](../agents/README.md)。面向需要把通用能力拆为研发任务、配置和验收用例的 RDE、分析师、服务开发及平台团队。本套材料只交付设计，示例数据和回执均为模拟。
 

@@ -645,7 +645,7 @@ tools:
         validation_dataset_ref: {type: string, minLength: 1}
         interval_level: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
         interval_kind: {type: string, const: prediction}
-        horizon: {type: integer, minimum: 1}
+        horizon: {type: integer, minimum: 1, maximum: 366}
         unit: {type: string, minLength: 1}
         diagnostics_ref: {type: string, minLength: 1}
         limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
@@ -674,7 +674,7 @@ tools:
         diagnostics_ref: diag_forecast@1
         limitations: []
         evidence_refs: [ds_stock_demand_history@1, baseline_stock@2, backtest_stock_rolling@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, FEATURE_LEAKAGE, OUT_OF_SUPPORT, MODEL_NOT_CONVERGED]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, FEATURE_LEAKAGE, OUT_OF_SUPPORT, MODEL_NOT_CONVERGED, WINDOW_MISMATCH]
   - name: analytics.segment
     version: 1
     phase: P2
@@ -705,7 +705,7 @@ tools:
         method_ref: {type: string, minLength: 1}
         model_ref: {type: string, minLength: 1}
         profile_dataset_ref: {type: string, minLength: 1}
-        selected_count: {type: integer, minimum: 2}
+        selected_count: {type: integer, minimum: 2, maximum: 128}
         stability_ref: {type: string, minLength: 1}
         diagnostics_ref: {type: string, minLength: 1}
         limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}

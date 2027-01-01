@@ -15,15 +15,24 @@
 | 调用方及输入类型 | 取数、语义、质量读取 `DiscoveryRequest`，接入管理员登记 `SourceProfile`、`AssetVersion` |
 | 输出与验收责任 | `VisibleCatalogPage`、`SchemaDescriptor`、`SourceCapabilities`。标明结构、能力、限制、登记约束与实测来源 |
 | 主要隔离边界 | 可发现、可内部计算、可投影、可导出分别授权。目录不返回连接串或凭据 |
-| 核对记录 | [`data_source`](../data-model.md#table-data-source) · [`data_asset`](../data-model.md#table-data-asset) |
+| 核对记录 | [`data_source`](../data-model.md#table-data-source) · [`data_asset`](../data-model.md#table-data-asset) · [`data_object_version`](../data-model.md#table-data-object-version) · [`data_asset_binding`](../data-model.md#table-data-asset-binding) |
 | 协作模块 | [SEMANTIC-05 映射匹配](../../semantic/capabilities/mapping.md) · [DATA-02 物理规划与编译](query-planner.md) |
 | 主责入口 | [`data.list_sources`](../contracts/README.md#list_sources) · [`data.search_tables`](../contracts/README.md#search_tables) · [`data.get_schema`](../contracts/README.md#get_schema) |
+
+<a id="boundary"></a>
+
+## 同一物理对象如何支撑多项资产
+
+来源负责人将 `source_ref`、原生对象键、创建代次和结构修订绑定为 `object_ref`。同一对象可以同时支撑财务逐笔资产与经营汇总资产。每份绑定分别记录字段投影、必须执行的行限制、认证范围和用途。用户同时可发现两份资产，仍须选用一条完整获准的路径，不能从一份取得客户列、从另一份取得更宽的业务范围。`data.get_schema` 只返回当前上下文内可共同披露的内容，隐藏列涉及的复合键也一并隐藏，不把其余列误报为唯一键。
+
+若源端删除后按原名重建，原生对象键或创建代次变化即生成新对象版本。连接器无法辨认重建时，先暂停受影响的绑定，由来源负责人核对对象履历。新对象须分别重验各资产承诺，[数据规划器](query-planner.md)不得通过同名查找替换旧绑定。可重放的历史快照按原身份独立核验。
 
 ## 资产登记示例
 
 ```yaml
 asset_ref: asset_payment_success@3
 source_id: DS001
+source_ref: DS001@1
 object_ref: trade_dw.dwd_payment_success@5
 owner: 交易数仓团队
 grain: [payment_id]
@@ -39,7 +48,7 @@ classification: customer_level
 access_policy_ref: policy_trade_read@2
 ```
 
-成功事件表仍可能包含测试支付。`guarantees` 表明来源已保证的条件，`required_filters` 提醒规划器落实剩余条件。正式谓词以语义定义为准。若无法证明源端已应用某项条件，又缺少现场判断需要的字段，应淘汰该来源。
+`source_id` 是企业数仓的稳定标识，`source_ref` 是绑定这份资产时使用的来源版本。成功事件表仍可能包含测试支付。`guarantees` 表明来源已保证的条件，`required_filters` 提醒规划器落实剩余条件。正式谓词以语义定义为准。若无法证明源端已应用某项条件，又缺少现场判断需要的字段，应淘汰该来源。
 
 ## 给不同来源提供一致的读取契约
 
@@ -104,5 +113,7 @@ limits:
 ## 验收方法
 
 给甲开放库存汇总，乙另有明细权限。两人同词搜索，甲的总数和下一页均不得暴露明细。撤销乙权限后，旧游标也不能取回明细。
+
+再以同名同列的库存视图替换原视图，唯一差异是新视图只覆盖城市店。旧计划不能读入新对象，返回 `SCHEMA_CHANGED`。新对象在城市范围认证通过后，仍不能满足全试点的供给承诺。
 
 **关联检查**　[D01](../acceptance.md#check-d01) · [D08](../acceptance.md#check-d08)

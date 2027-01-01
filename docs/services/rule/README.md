@@ -1,6 +1,6 @@
 # 规则服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/rule.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/rule.yaml) · [本服务逐项评审](../../architecture/capability-review.md#rule)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 规则服务](../../architecture/README.md#rule)。面向活动运营、财务、值班负责人、分析师和 RDE。本文的政策、时间、样本、审批及工具报文用于设计评审，未发布生产规则或执行活动。
 

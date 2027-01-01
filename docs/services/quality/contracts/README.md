@@ -79,11 +79,15 @@ P1 v1 · 算 · [QUALITY-04 独立复算与对账](../capabilities/reconciliatio
 
 ## 跨入口约束与错误处理
 
-全部入口都经过 [QUALITY-01](../capabilities/requirements.md) 选择检查集、[QUALITY-06](../capabilities/validity.md) 聚合和登记。检查记录通过[平台凭据索引](../../../platform/capabilities/lineage.md#lineage)关联冻结对象。平台 [`CheckUse`](../../../platform/capabilities/authorization.md#checks-and-approval) 在消费时综合核验结果、受众、审批等，给出 `ALLOW`、`WAIT` 或 `DENY`。两套状态分别表示流程许可与质量结论。已知目标时可按权限直调。强制检查由宿主安排，Agent 无权跳过。工具版本固定时，`requirement_ref` 标识服务端批准的最低要求，附加 `basis_refs`、`control_refs` 或 `tolerance_ref` 只能补充依据，不能替代或放宽检查集。
+全部入口都经过 [QUALITY-01](../capabilities/requirements.md) 选择检查集、[QUALITY-06](../capabilities/validity.md) 聚合和登记。检查记录通过[平台凭据索引](../../../platform/capabilities/lineage.md#lineage)关联冻结对象。平台 [`CheckUse`](../../../platform/capabilities/authorization.md#checks-and-approval) 只对消费所需的质量记录、用途和受众匹配情况给出 `ALLOW`、`WAIT` 或 `DENY`。该决定不能证明已获访问权或业务批准。授权与批准按[分项条件](../../../platform/capabilities/authorization.md#boundary)单独核实。已知目标时可按权限直调。强制检查由宿主安排，Agent 无权跳过。工具版本固定时，`requirement_ref` 标识服务端批准的最低要求，附加 `basis_refs`、`control_refs` 或 `tolerance_ref` 只能补充依据，不能替代或放宽检查集。
 
 `quality.validate_dataset` 未传 `expected_grain` 时按登记要求确定粒度。显式 `[]` 表示全局聚合，须验证至多一行及空集合的约定，不能当作未提供。非空数组声明要核对的完整分组键。
 
-`quality.validate_calculation` 请求只指定一个待核验目标。响应中的 `target` 可以同时出现 `analysis_ref` 和 `dataset_ref`，后者用来说明前者实际依赖的输入。`difference_ref` 绑定来源对、归属期、比较粒度、差额分区与权限，`detail=partitions` 不授予读取客户明细的资格。
+`quality.validate_calculation` 请求只指定一个待核验目标。响应中的 `target` 可以同时出现 `analysis_ref` 和 `dataset_ref`，后者用来说明前者实际依赖的输入。
+
+`quality.reconcile_metrics` 返回的 `difference_ref` 绑定来源对、归属期、比较粒度、差额分区与权限，`detail=partitions` 不授予读取客户明细的资格。
+
+**值与引用复核**　结构校验后仍要核对 `checks` 的业务键、必需覆盖和数值。重复位置、虚构水位、等量错组、基准自比及过期凭据均不能通过。v1 缺少可表达的水位时见[来源就绪](../capabilities/readiness.md#boundary)。不得为满足 Schema 编造读数。
 
 | 工具错误 | 处置 |
 | --- | --- |

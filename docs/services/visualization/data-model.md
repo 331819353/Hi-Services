@@ -10,7 +10,7 @@
 
 | 对象 | 必要内容 | 变化如何处理 |
 | --- | --- | --- |
-| 展示约定 | 字段引用、类型、单位、显示精度、时区、类别顺序、空值原因、允许的图形 | 模板版本校验不通过时退回安全表格，不能猜测单位 |
+| 展示约定 | 字段引用、类型、单位、显示精度、时区、类别顺序、空值原因、允许的图形 | 模板不兼容时拒绝，调用方可另选适用的表格模板，不能猜测单位 |
 | 内容块 | 稳定块标识、标题和替代文本、数据或分析版本、行列选择、证据定位 | 图、表、段落可以复用。对来源重新鉴权 |
 | 论断 | 句子标识、原文、类型、引用、支持的范围、假设和限制 | 数字、比较、推断、建议按各自标准审查 |
 | 产物 `artifact_ref` | 类型、内容版本、父版本、模板、依赖、内容摘要、预期受众、敏感级别、到期时间 | 改标题、文字、图形、筛选、格式或内容受众形成新对象或版本 |
@@ -44,10 +44,12 @@
 | 逻辑表 | 主键与唯一性 | 读取和更新约束 |
 | --- | --- | --- |
 | <a id="table-visualization-template"></a>`visualization_template`<br>[VIS-01](capabilities/template-registry.md) | 主键 `template_id, version`，同环境、逻辑名和生效范围内不得有重叠的活动版本 | 发布时固定内容摘要和渲染依赖。已提交的修订另起版本，撤销保留历史指向 |
-| <a id="table-visualization-job"></a>`visualization_job`<br>[VIS-01](capabilities/template-registry.md) · [VIS-03](capabilities/components.md) · [VIS-05](capabilities/export.md) | 主键 `job_ref`，唯一 `run_id, step_id, input_digest` | 按状态和租约到期索引。摘要覆盖用途、调用主体和授权范围、受众、政策、来源、参数、模板、渲染依赖与批次 |
-| <a id="table-visualization-artifact"></a>`visualization_artifact`<br>[VIS-02](capabilities/evidence-binding.md) · [VIS-05](capabilities/export.md) · [VIS-06](capabilities/artifact-access.md) | 主键 `artifact_ref`，唯一 `artifact_id, revision` 和 `job_ref, output_role` | 记录类型、父版、内容摘要、清单位置、模板、受众、冻结时间及失效期。按父版与受众查变更影响 |
+| <a id="table-visualization-job"></a>`visualization_job`<br>[VIS-01](capabilities/template-registry.md) · [VIS-03](capabilities/components.md) · [VIS-05](capabilities/export.md) | 主键 `job_ref`，唯一 `run_id, step_id`，保存 `input_digest` 做冲突检测 | 按状态和租约到期索引。摘要覆盖用途、调用主体和授权范围、受众、政策、来源、参数、模板、渲染依赖与批次 |
+| <a id="table-visualization-artifact"></a>`visualization_artifact`<br>[VIS-02](capabilities/evidence-binding.md) · [VIS-05](capabilities/export.md) · [VIS-06](capabilities/artifact-access.md) | 主键 `artifact_ref`，唯一 `artifact_id, revision` 和 `job_ref, output_role` | 记录类型、父版、内容摘要、清单位置、模板、受众、冻结时间及失效期。按父版、清单依赖和受众反查变更影响 |
 | <a id="table-visualization-binding"></a>`visualization_binding`<br>[VIS-02](capabilities/evidence-binding.md) · [VIS-03](capabilities/components.md) · [VIS-04](capabilities/composition.md) | 主键 `artifact_ref, location_id, binding_id` | 按 `source_ref, field_ref` 和 `artifact_ref, claim_id` 索引。敏感值只留受控指针或受保护快照，日志不存正文与明细 |
 | <a id="table-visualization-view"></a>`visualization_view`<br>[VIS-04](capabilities/composition.md) | 主键 `definition_ref, batch_ref, selection_digest, scope_digest`，`artifact_ref` 唯一 | 刷新批次、筛选及权限投影共同确定版本。每个范围的默认视图另记在 `visualization_head`，按定义、范围和选择唯一并检查修订号 |
-| <a id="table-visualization-access-event"></a>`visualization_access_event`<br>[VIS-06](capabilities/artifact-access.md) | 主键 `artifact_ref, event_seq`，来源事件 `producer, event_id` 唯一 | 追加质量引用、撤销和访问决议。按对象和生效时间查，授权以平台当前决议为准 |
+| <a id="table-visualization-access-event"></a>`visualization_access_event`<br>[VIS-06](capabilities/artifact-access.md) | 主键 `artifact_ref, event_seq`，来源事件的处置按 `producer, event_id, artifact_ref, scope_digest, effect_type` 唯一 | 追加质量引用、撤销和访问决议。按对象和生效时间查，授权以平台当前决议为准 |
+
+事件接收按 `producer, event_id` 在租户内去重，撤回处置按受影响对象分别去重。接收记录持久化目标、代次、处理进度与完成状态，重放未完成事件时继续遍历。不能在首个对象处理完成时就标记整条事件完成。
 
 组件、正文和文件各自有独立的产物行。清单可加密存为受控对象，内容摘要用于核验字节，不能单凭相同摘要跨租户或跨人共享。正式报告可以引用同一范围内的多个组件，禁止依赖环。删除按保留期、法定留存与来源政策执行，到期移除受控字节与缓存，审计仅保留获准的摘要和失效信息。

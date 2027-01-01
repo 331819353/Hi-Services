@@ -1,6 +1,6 @@
 # 展示服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/visualization.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/visualization.yaml) · [本服务逐项评审](../../architecture/capability-review.md#visualization)
 
 > **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#visualization)。面向运营负责人、分析师、报告审核人和 RDE。沿用澄川零售的虚构数据，所有版本号均为评审示例。
 

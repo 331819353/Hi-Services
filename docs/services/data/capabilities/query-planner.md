@@ -131,8 +131,9 @@ nodes:
     kind: inner
     "on": [refund.payment_id, target.payment_id]
     cardinality: many_to_one
+    before_filter_assertions:
+      - {rule: required_not_before, field: refund.refunded_at, lower_bound: target.paid_at}
     predicates:
-      - {op: gte, left: {field: refund.refunded_at}, right: {field: target.paid_at}}
       - {op: lt, left: {field: refund.refunded_at}, right: {param: end_ts}}
     select: [refund.payment_id, refund.refund_id, refund.refund_fen, target.amount_fen]
     grain: [refund_id]
@@ -156,6 +157,10 @@ nodes:
     grain: [payment_id]
 output: payment_with_refund
 ```
+
+<a id="boundary"></a>
+
+**校验和过滤有先后顺序**　`before_filter_assertions` 对已匹配目标支付的成功退款先检查时间非空且不早于支付，再按右开截止筛选。早于原支付的成功退款属于时间冲突，等于截止点则是正常的窗口外退款。编译器可采用同一快照的独立异常检查，或在条件聚合中保留异常标记。若下推会使检查读不到原行，且没有同范围的权威证明，就禁止这次下推。外部来源缺少支付键或无法定位原支付的情况，由获授权的来源核验另行区分，不由目标支付的内关联推断。
 
 `assertions` 要求每笔退款为正且非空，按支付键汇总后不超过其唯一的原支付金额。违反条件时保留失败证据并阻断净额交付，不能过滤问题行继续报数。最后一个节点的键仍为 `payment_id`。后续节点再按 `payer_id` 和该客户唯一的 `first_paid_at` 汇总，计算净额。完整逻辑见[附录 A](../architecture.md#fixture)。每个节点供其他节点引用，只有独立交付的结果才需要 Dataset。
 
@@ -185,7 +190,7 @@ output: payment_with_refund
 
 ## 规划器怎样选择实现
 
-1. **验证请求类型。** 对语义指标或受控明细模板只接收 `query_ref`。语义服务已在生成阶段提交逻辑约束。加工服务持已授权的数据集与新变换计划进入内部编译接口。两条路径都不接受任意 SQL、外部路径或调用者指定凭据。
+1. **验证请求类型。** 语义指标或受控明细模板在生成阶段提交逻辑约束，绑定成功才签出 `query_ref`。执行入口只接受该引用和可收紧的上限。加工服务持已授权的数据集与新变换计划进入内部编译接口。两条路径都不接受任意 SQL、外部路径或调用者指定凭据。
 2. **检查逻辑图。** 依赖顺序、字段类型、键、时区、单位、空值、可加性和输出粒度逐节点传递。先检查左关联保留侧和去重范围，再做列裁剪与过滤下推。不能把退款时间限制下推为左关联后的全局筛选，不能把“华东”筛选放在全企业首付推导之前。
 3. **裁剪候选。** 先以语义批准的候选为界，逐项检查限读字段、目的、区域驻留、源能力、批次可见性和重放条件。比较获准路径的预估扫描、移动、排队、物化和最晚完成时间。没有合规路径时停止，不能默认全量下载后本地拼接。
 4. **绑定与编译。** 逻辑字段绑定到指定版本的资产列，标识符由目录解析，值交驱动参数绑定。固定小数或整数分、日历、时间转换和空值等价性。缺少等价表达式则拒绝该后端。记录被拒路径和理由，外部只披露允许内容。
@@ -194,5 +199,7 @@ output: payment_with_refund
 ## 验收方法
 
 分别提交“全企业首次支付后取华东”和“先筛华东再算首次支付”。后者丢失外区历史，不能作为前者的等价优化。
+
+把附录中 R2 的成功时间改成早于 P07 一秒。必须能查到冲突，C5 的退款和净额不得作为有效金额返回。若改成恰好等于截止时刻，则 R2 合法排除，C5 净额为 `18,000 − 2,000 = 16,000` 分。两者不能编译成相同的排除行为。
 
 **关联检查**　[D02](../acceptance.md#check-d02) · [D05](../acceptance.md#check-d05) · [D08](../acceptance.md#check-d08)

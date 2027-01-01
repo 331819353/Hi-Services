@@ -1,6 +1,6 @@
 # 数据服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/data.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/data.yaml) · [本服务逐项评审](../../architecture/capability-review.md#data)
 
 > **版本**　v0.2 设计提案，配套 [Hi-Services 架构设计 v0.3 · 数据服务](../../architecture/README.md#data) 和 [语义服务详细设计](../semantic/README.md)。面向分析师、RDE、数仓工程师、数据治理人员和 Agent 接入方。企业、数据、批次、配置和接口报文均为示例。附录可在 SQLite 独立复算，生产接入和权限策略需另行验证。
 

@@ -345,6 +345,8 @@ external_effects: []
 }
 ```
 
+**消费端反例**　若一次使用实际需要两个检查集，把第二个名称加入 `required_checks`，仍只传 `qr_stock_calc_08` 并声称 `missing=[]`，对象可能符合结构。消费方须回查权威记录究竟覆盖哪些要求。若只覆盖首项，拒绝这份使用决定，由 [CP02](../capabilities/authorization.md#boundary) 重算。可补证则等待，到期不得放行。一个记录可以覆盖多个要求，多个记录也可能只覆盖同一要求。
+
 <a id="values"></a>
 
 ## 十二个服务共用的字段规则

@@ -15,7 +15,7 @@
 | 谁调用，内部端口 | 求解和比较流程调用 `recordDecision` |
 | 输入 → 输出 | 搜索证据、候选、排除项、独立核验、限制 → `decision_ref` |
 | 退出条件 | 结果版本、权限和前提均有效时方可提出建议。对外生效须另行审批 |
-| 核对记录 | [`decision_record`](../data-model.md#table-decision-record) · [`decision_dependency`](../data-model.md#table-decision-dependency) · [`decision_assessment`](../data-model.md#table-decision-assessment) |
+| 核对记录 | [`decision_record`](../data-model.md#table-decision-record) · [`decision_dependency`](../data-model.md#table-decision-dependency) · [`decision_assessment`](../data-model.md#table-decision-assessment) · [`decision_choice`](../data-model.md#table-decision-choice) |
 | 协作模块 | [ACT-02 意图与授权核验](../../action/capabilities/command-validation.md) · [MEM-05 措施复盘](../../memory/capabilities/outcome.md) |
 | 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
 
@@ -39,13 +39,14 @@ question:
   metric_ref: new_paying_customer_count@1
   effect: incremental_vs_no_campaign
   objective: maximize_base_incremental_people
-  tie_break: [higher_stress_people, lower_total_cost, retain_ties]
+  tie_break: [higher_stress_people, lower_allocated_amount, retain_ties]
   scope: enterprise
 policy:
   rule_ref: acq_budget@1
   evaluation_ref: eval_budget_aug_01
   mode: SIMULATE
-  facts_ref: facts_budget_aug_plan@1
+  planning_facts_ref: facts_budget_aug_plan@1
+  facts_ref: facts_budget_aug_candidates@1
   currency: CNY
   total_cap_fen: 8000000
   channel_step_fen: 1000000
@@ -81,7 +82,10 @@ limitations:
   - FULL_SPEND_AND_CONSTANT_MARGIN_ASSUMED
 evidence_refs:
   - facts_budget_aug_plan@1
+  - facts_budget_aug_candidates@1
   - ds_budget_aug_candidates@1
+  - dec_budget_aug_search@1
+  - proof_budget_aug@1
   - an_demand_aug@1
   - an_response_aug@1
   - acq_budget@1
@@ -97,8 +101,18 @@ evidence_refs:
 1. 对齐业务月、全域去重口径、金额单位、账户、基线和当时可见资料。根据 `analysis_ref` 找到响应表、地区覆盖、适用档位、识别依据、限制和失效时间。
 2. 对需要独立复核的底稿，决策服务负责内容，由[数据集管理器](../../data/capabilities/dataset.md#dataset)登记候选结果 `ds_budget_aug_candidates@1`。本例每个 S、F 档位组合一行，分别记录模型估计、约束余量、成本和排除原因。超额项可省略估计，但必须保留违反的约束。
 3. 核实输入和底稿的来源。[`quality.validate_dataset`](../../quality/contracts/README.md#validate_dataset) 检查 25 行及 S、F 档位组合键的唯一性和全量覆盖。[计算复核](../../quality/capabilities/dataset-validation.md#calculation)中，[`quality.validate_calculation`](../../quality/contracts/README.md#validate_calculation) 按确切 `dataset_ref` 与独立依据重建允许的动作集合，核对 25 个组合、额度及承压排除数量，复算目标、差距、成本和净贡献。对于需要正式推荐的高影响方案，关键数据和计算检查需取得 `PASS`。
-4. 用 [`rule.evaluate`](../../rule/contracts/README.md#evaluate) 逐项核查候选，确认所需条款均有明确判定。求解结果与权威规则不一致时，阻止交付，检查遗漏约束或精度转换。登记建议后，[`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence) 按 `artifact_ref` 检查冻结后的建议书。数字核对通过后仍需业务方确认模型假设和风险。
+4. 将 `qr_budget_candidates_01`、`qr_budget_solver_01` 关联至核验过的候选事实。按同一政策投影复核全域，另用 [`rule.evaluate`](../../rule/contracts/README.md#evaluate) 对推荐项取得单项试算判定。无法准确下推的条款必须回到规则服务按候选核查，可用[批量复核](constraints.md)减少往返。求解结果与权威规则不一致时，阻止交付，检查遗漏约束或精度转换。登记建议后，[`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence) 按 `artifact_ref` 检查冻结后的建议书。数字核对通过后仍需业务方确认模型假设和风险。
 5. 出现新的预算占用、政策变更、响应失准或授权撤回时，标记受影响建议不可继续执行。历史回放按原版本和[规则回放约定](../../rule/capabilities/version-selection.md#versions)处理，使用新条件重新求解须生成新记录。
+
+<a id="boundary"></a>
+
+### 选择备选时如何避免沿用推荐项的审批
+
+`dec_budget_aug_search@1` 是搜索证据，`dec_budget_aug@1` 是比较后的建议。冻结建议时保存可选范围、推荐项以及允许人工另选的条件。业务选择由获权人员通过受信流程单独登记，保存选择记录、原建议、选中的精确 `scenario_ref`、理由、目标账户、有效期和前一选择代次。选择既不修改历史推荐，也不直接向渠道下发。
+
+若政策授权在可行集合内优先保留风险余量，负责人可选择 4 / 4，记录放弃基准 30 人以增加 26 人承压余量。须对 `sc_budget_aug_s4_f4@1` 另取单项判定，不能引用 5 / 3 的 `eval_budget_aug_01`。若硬性要求执行最优推荐，就必须按新目标重新求解。
+
+对同一账户、业务期和变更单，并发选择 5 / 3 与 4 / 4 时用预期代次条件写入，只接受一个有效选择。后一项需重读并明确替代。已经送审的意图暂停，原 5 / 3 的批准不能绑定 4 / 4。若旧操作已提交但效果未明，先完成[交付对账](../../action/capabilities/reconciliation.md#reconciliation)，不得启动冲突的新操作。
 
 ## 并发、重算和权限
 

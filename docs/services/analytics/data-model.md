@@ -28,8 +28,8 @@
 | <a id="table-analysis-method"></a>`analysis_method`<br>[ANA-01](capabilities/method-registry.md) | `(method_id, revision)`，已发布内容不可改 | 按工具、版本、类型、适用期及状态解析，发布事务校验覆盖冲突 |
 | <a id="table-analysis-plan"></a>`analysis_plan`<br>[ANA-02](capabilities/sample-binding.md) · [ANA-03](capabilities/descriptive.md) · [ANA-04](capabilities/inference.md) | `plan_id`，同一运行步骤及已冻结输入修订只生成一个有效计划 | 按 `run_id, step_id` 查恢复点，保存方法、绑定和设计摘要 |
 | <a id="table-analysis-job"></a>`analysis_job`<br>[ANA-04](capabilities/inference.md) · [ANA-05](capabilities/model-execution.md) · [ANA-06](capabilities/evidence.md) | `job_id`，同一 `plan_id` 只允许一个可提交的执行代次 | 按状态、租约到期和资源档查待恢复工作，追加尝试记录 |
-| <a id="table-analysis-record"></a>`analysis_record`<br>[ANA-03](capabilities/descriptive.md) · [ANA-04](capabilities/inference.md) · [ANA-06](capabilities/evidence.md) | `analysis_ref`，同一计划的同一结果角色只允许一份已提交记录 | 按方法、指标、时间范围和输入摘要找复用候选，复用前再鉴权 |
-| <a id="table-analysis-dependency"></a>`analysis_dependency`<br>[ANA-02](capabilities/sample-binding.md) · [ANA-05](capabilities/model-execution.md) · [ANA-06](capabilities/evidence.md) | `(analysis_ref, input_role, upstream_ref)` | 反向索引来源版本，供补数、撤回和失效传播 |
+| <a id="table-analysis-record"></a>`analysis_record`<br>[ANA-03](capabilities/descriptive.md) · [ANA-04](capabilities/inference.md) · [ANA-06](capabilities/evidence.md) | `analysis_ref`，同一计划的同一结果角色只允许一份已提交记录。一次复合输出绑定唯一提交清单和执行代次，清单内每个明细角色只对应一个版本 | 按方法、指标、时间范围和输入摘要找复用候选，复用前再鉴权 |
+| <a id="table-analysis-dependency"></a>`analysis_dependency`<br>[ANA-02](capabilities/sample-binding.md) · [ANA-05](capabilities/model-execution.md) · [ANA-06](capabilities/evidence.md) | `(analysis_ref, input_role, upstream_type, upstream_ref)`，区分同名的样本、模型、设计和方法引用 | 反向索引来源版本，供补数、撤回和失效传播 |
 | <a id="table-analysis-model-release"></a>`analysis_model_release`<br>[ANA-01](capabilities/method-registry.md) · [ANA-05](capabilities/model-execution.md) | `(model_id, revision)`，每版绑定训练与验证依据 | 按适用范围和有效期解析，训练完成不可直接用于生产评分 |
 
 结果记录、输入依赖和待通知事项在同一本地事务内提交。跨服务产生的大表先写入隔离位置并由数据集管理器确认为完整版本。提交前再次检查执行代次与授权。若大表已登记而本地提交失败，按原步骤查询登记结果，合法时续接，否则标记待回收，禁止把无归属临时表交给用户。

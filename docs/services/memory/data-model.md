@@ -30,11 +30,11 @@
 | <a id="table-mem-record"></a>`mem_record`<br>[MEM-02](capabilities/context.md) · [MEM-03](capabilities/recall.md) | `memory_ref`，稳定记录、版本、类型、项目、受限摘要或偏好、来源、许可、创建及可知时间、到期、状态 | 稳定记录和版本唯一。按归属、用途、类型、到期和可知时点查询 |
 | <a id="table-mem-current"></a>`mem_current`<br>[MEM-02](capabilities/context.md) · [MEM-03](capabilities/recall.md) | 主体、项目、用途、记录种类和业务键，当前引用与行版本 | 一项偏好一个字段一条当前指针。首次写只可创建，已有则必须匹配预期前版 |
 | <a id="table-mem-history-entry"></a>`mem_history_entry`<br>[MEM-03](capabilities/recall.md) | 记录版本、历史运行及分析引用、业务对象、方法版本、证据状态、时间、来源关系 | 仅为获准的记录建索引。按项目、对象、时间、稳定 ID 分页 |
-| <a id="table-mem-feedback"></a>`mem_feedback`<br>[MEM-04](capabilities/feedback.md) | 受理号、主体、原运行、目标版本、位置、反馈类型、原说法引用、建议、证据、处理人、状态、行版本 | 受理请求键与正文摘要防重。相反意见不覆盖。按目标、类型和待处理时长查询 |
+| <a id="table-mem-feedback"></a>`mem_feedback`<br>[MEM-04](capabilities/feedback.md) | 受理号、受限核查任务引用、主体、原运行、目标版本、位置、反馈类型、原说法引用、建议、证据、处理人、状态、行版本 | 受理请求键与正文摘要防重。相反意见不覆盖。按目标、类型和待处理时长查询 |
 | <a id="table-mem-disposition"></a>`mem_disposition`<br>[MEM-04](capabilities/feedback.md) | 受理号、事件序号、核实、处理、复核人、修订引用、关闭依据 | 顺序只增，重复事件防重。关闭后补证走关联复核记录 |
 | <a id="table-mem-outcome"></a>`mem_outcome`<br>[MEM-05](capabilities/outcome.md) | `outcome_ref`，决策或措施、操作、实际范围、观察类型、周期、方法、上一版、证据清单、许可 | 同业务对象、实际分项、观察窗、评价目标和修订唯一。变更比较预期前版 |
-| <a id="table-mem-finding"></a>`mem_finding`<br>[MEM-05](capabilities/outcome.md) | 复盘版本、分项和评价项目，状态、原因、来源、可显示值、单位、成熟时点 | 同一版本和评价项只写一次。保持未识别、未成熟和真实零的区别 |
+| <a id="table-mem-finding"></a>`mem_finding`<br>[MEM-05](capabilities/outcome.md) | 复盘版本、分项和评价项目，状态、原因、来源、可显示值、单位、成熟时点 | 同一版本的评价项标识唯一，实施明细随受限结果引用保存。保持未识别、未成熟和真实零的区别 |
 | <a id="table-mem-case-candidate"></a>`mem_case_candidate`<br>[MEM-06](capabilities/case-governance.md) | `case_ref`，来源集合、派生许可、脱敏正文引用及摘要、事实复核、适用与排除条件、拟受众、截止、状态 | 仅同版候选可提交审核。任何正文或范围变更派生新版 |
-| <a id="table-mem-erasure-item"></a>`mem_erasure_item`<br>[MEM-01](capabilities/retention.md) · [MEM-06](capabilities/case-governance.md) | 撤回请求、目标、位置、失效代次、负责系统、状态、例外依据、确认时间 | 每个目标和副本有处置结论。按未确认项、到期和例外复查日查询 |
+| <a id="table-mem-erasure-item"></a>`mem_erasure_item`<br>[MEM-01](capabilities/retention.md) · [MEM-06](capabilities/case-governance.md) | 撤回请求、目标、位置、失效代次、负责系统、状态、例外依据、确认时间 | 按撤回请求、目标版本、副本位置和处置代次唯一。按未确认项、到期和例外复查日查询 |
 
-通用写入记录以操作、请求键、授权边界和规范化载荷摘要防重。受理原子写入受限记录、依赖与待投事件，索引异步更新。请求超时先按原键查状态。若授权已撤销，允许核查处置状态的受信人员也不能据此重看原正文。
+通用写入记录按租户、受信发起方、授权作用域、操作和请求键唯一，另存规范化载荷摘要校验冲突。摘要不参与唯一键，避免同键异文被当成新请求。受理原子写入受限记录、依赖与待投事件，索引异步更新。请求超时先按原键查状态。若授权已撤销，允许核查处置状态的受信人员也不能据此重看原正文。

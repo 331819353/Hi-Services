@@ -186,7 +186,7 @@ policy:
 | A　确认经营前提 | 预测专家仅获准读历史汇总，按 [S18](../skills/README.md#S18) 核查需求、回测与外推边界 | `an_demand_aug@1`、误差、适用市场和样本截止 | 预测未完成时说明容量约束未验证。若它是本轮必需前提，停止推荐 |
 | B　核对政策与风险 | 风险专家读取 `acq_budget@1`、获批的约束解释，按需用 [S06](../skills/README.md#S06) 做独立边界试算 | 政策生效期、步长、限额、承压口径及边界样例。此时尚无本轮候选判定 | 试算不明或有冲突则退回责任人。历史政策不能替代将来适用版本 |
 | C　验证投放响应 | 研究专家核实 `an_response_aug@1` 的对照与适用域，需要新研究时另选 [S11](../skills/README.md#S11) 或 [S17](../skills/README.md#S17) | 各档投入的预期增量、承压情景和交互假设 | 只有相关性时允许明确的假设试算。拒绝声称已证明增量 |
-| D　合并与求解 | A、B、C 可独立核验。锁定相容输入，[S21](../skills/README.md#S21) 与 [S22](../skills/README.md#S22) 组织候选事实，按 [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) 逐项核实约束，再比较合格项 | 候选表 `ds_budget_aug_candidates@1`、试算 `eval_budget_aug_01`、可行性、敏感性及 `dec_budget_aug@1` | 只有可行且有最优性证明、已复核的方案方可称为最优。部分求解保留已知范围 |
+| D　合并与求解 | A、B、C 可独立核验。锁定相容输入，[S21](../skills/README.md#S21) 与 [S22](../skills/README.md#S22) 组织候选事实，按 [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) 核实所选候选的约束，再比较有依据的方案 | 候选表 `ds_budget_aug_candidates@1`、单项试算 `eval_budget_aug_01`、独立核实的全域可行性、敏感性及 `dec_budget_aug@1` | 只有可行且有最优性证明、已复核的方案方可称为最优。部分求解保留已知范围 |
 | E　成稿与核查 | 报告专家 [S04](../skills/README.md#S04) 只取已审核的汇总和限制。复核者 [S05](../skills/README.md#S05) 独立检查逻辑和展示 | 带证据的内部草稿与审稿意见 | 缺关键依据时退回责任分支。未核验稿禁止进入发布流程 |
 
 **怎样分配资源**　父运行在提交子任务前预留预算和截止余量。例如 100 个计算额度中，A、B、C 分别最多使用 25、10、25 个，D 保留 25 个，E 保留 15 个。额度是演算单位，真实运行分别限制扫描、执行时间和模型费用。对同一预算的再分配先核销已用和未决占用，不能把未结束分支的余额再次授权。

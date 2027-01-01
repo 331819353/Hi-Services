@@ -20,11 +20,11 @@ P0 v1 · 算 · [PROCESSING-02 单表转换与去重](../capabilities/transform.
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | 单个数据集，带类型的 `steps`，每步失败策略 |
+| 关键输入 | 单个数据集，带类型的 `steps`，每步失败策略。`deduplicate` 即使通过结构检查也须核实 P1 能力已开放 |
 | 独立验收重点 | 逐步行数、类型、异常、合法排除和派生字段，拒绝未授权步骤与静默丢行 |
 | 入口模块和调用链 | [PROCESSING-02](../capabilities/transform.md) 经 01 校验、05 登记 |
 | Skill 或直调 | [`dataset-preparation`](../../../skills/README.md#S02)。目标明确的单表步骤可直调，窗口去重需 P1 能力 |
-| 重点返回 | `transform_ref`、输出引用、合法排除、隔离、折叠与控制量 |
+| 重点返回 | `transform_ref`、输出引用与控制量。输入行数须等于输出、合法排除、隔离和折叠四项之和 |
 
 <a id="aggregate"></a>
 
@@ -48,7 +48,7 @@ P1 v1 · 算 · [PROCESSING-03 关系匹配](../capabilities/join.md) · [工作
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | 两个输入、关联键与类型、基数、保留侧、匹配策略、目标投影 |
+| 关键输入 | 两个输入、关联键与类型、基数、保留侧、匹配策略、目标投影。历史维度须传 `time_condition_ref` 并按事实时点检查唯一性 |
 | 独立验收重点 | 每侧未命中与匹配次数、行数和金额变化。违反声明的关联基数时不交付 |
 | 入口模块和调用链 | [PROCESSING-03](../capabilities/join.md) 经 01、05 |
 | Skill 或直调 | [`metric-reconciliation`](../../../skills/README.md#S13)、[`experiment-evaluation`](../../../skills/README.md#S11)、[`retention-analysis`](../../../skills/README.md#S09) 通过样本准备调用 |
@@ -77,7 +77,7 @@ P1 v1 · 写 · [PROCESSING-05 控制量、提交与保存](../capabilities/resu
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 关键输入 | 派生母本、获准用途、访问范围、保留期、目标空间 |
-| 独立验收重点 | 新的保存版本、母本关系、实际存储与期限。无保存权限、超期或用途不兼容时拒绝 |
+| 独立验收重点 | 按独立保存身份核实新版本、母本关系、实际存储与期限。无保存权限、超期或用途不兼容时拒绝 |
 | 入口模块和调用链 | [PROCESSING-05](../capabilities/result-registration.md) 复核母本并向 [DATA-05](../../data/capabilities/dataset.md) 提交 |
 | Skill 或直调 | 单独授权的保存直调，取数或查询成功不自动触发 |
 | 重点返回 | 新保存版本、母本、原变换与稳定保存操作、获准期限 |
@@ -90,7 +90,7 @@ P2 v1 · 算 · [PROCESSING-06 受控代码转换](../capabilities/sandbox.md) �
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | 已审核代码包、输入、参数、环境与配额引用、预期结构 |
+| 关键输入 | 已审核代码包、有序输入引用、可选参数集引用、环境引用、资源上限与输出契约引用 |
 | 独立验收重点 | 派生结果、执行环境和控制证据。审核失效、资源超限或输出越界时隔离 |
 | 入口模块和调用链 | [PROCESSING-06](../capabilities/sandbox.md) 经 01、05 |
 | Skill 或直调 | 受信且显式获权的转换直调，不默认加入外部 Agent |

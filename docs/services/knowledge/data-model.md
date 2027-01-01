@@ -39,15 +39,15 @@ flowchart TB
 
 | 逻辑表 | 主键、字段和约束 | 用途或索引 |
 | --- | --- | --- |
-| <a id="table-know-source"></a>`know_source`<br>[KNOW-01](capabilities/source-sync.md) | 来源版本，适用对象、可证明的事实、ACL 解析方式、使用许可、撤回方式、内容及权限水位 | 按来源及有效期选择同步政策。水位更新使用预期代次 |
+| <a id="table-know-source"></a>`know_source`<br>[KNOW-01](capabilities/source-sync.md) | 来源版本，适用对象、可证明的事实、ACL 解析方式、使用许可、撤回方式、内容与权限各自的连续位置、待核缺口和当前撤销代次 | 按来源及有效期选择同步政策。水位更新使用预期代次 |
 | <a id="table-know-document"></a>`know_document`<br>[KNOW-01](capabilities/source-sync.md) | 稳定文档 ID，来源与原主键唯一，类别、所属域和责任人 | 按来源主键合并重复和迟到通知 |
 | <a id="table-know-edition"></a>`know_edition`<br>[KNOW-01](capabilities/source-sync.md) · [KNOW-02](capabilities/indexing.md) · [KNOW-04](capabilities/citations.md) · [KNOW-06](capabilities/publication.md) | `document_ref`，原修订号、摘要、内容引用、索引可查时间、访问策略、替代关系、状态 | 文档和原修订唯一。相同原修订内容异常变化时隔离。按文档及可知时间检索 |
-| <a id="table-know-passage"></a>`know_passage`<br>[KNOW-02](capabilities/indexing.md) · [KNOW-03](capabilities/retrieval.md) · [KNOW-04](capabilities/citations.md) | `citation_ref`，文档版本、结构路径、原文偏移、表头与脚注、校验摘要、权限段 | 同一版和定位条件唯一，索引不改变引用身份。跨权限边界分段记录 |
+| <a id="table-know-passage"></a>`know_passage`<br>[KNOW-02](capabilities/indexing.md) · [KNOW-03](capabilities/retrieval.md) · [KNOW-04](capabilities/citations.md) | `citation_ref`，文档版本、结构路径、原文偏移、规范化版本与区间映射、表头与脚注、校验摘要、权限段 | 同一版和定位条件唯一，索引不改变引用身份。跨权限边界分段记录 |
 | <a id="table-know-fact"></a>`know_fact`<br>[KNOW-05](capabilities/timeline.md) | `fact_ref`，对象、字段、证据类型、结构化值、单位、适用范围、时间精度、出处、原始来源链 | 按对象、类型和有效期及可知期检索。转载不增加独立证据数量 |
 | <a id="table-know-event-revision"></a>`know_event_revision`<br>[KNOW-05](capabilities/timeline.md) | `source_event_ref`，来源稳定事件键、修订号、事件大类与子类、范围、发生或持续区间、可知期、引用 | 来源、稳定键及修订唯一。相同事件同一时点至多一条可用修订 |
 | <a id="table-know-conflict"></a>`know_conflict`<br>[KNOW-05](capabilities/timeline.md) | 冲突组及修订，比较对象、相交范围、字段、各方引用、状态、裁决依据及时间 | 反查参与的事实，当前读者不可见的冲突不能靠返回元数据泄露 |
-| <a id="table-know-index-batch"></a>`know_index_batch`<br>[KNOW-02](capabilities/indexing.md) · [KNOW-03](capabilities/retrieval.md) | 来源、索引代次、解析与排序版本、水位、清单摘要、失败清单、发布状态 | 分片就绪并验权后条件切换，旧批次保留到游标或回放时限 |
-| <a id="table-know-publication"></a>`know_publication`<br>[KNOW-06](capabilities/publication.md) | 发布标识、候选、内容摘要、批准、受众、有效期、文档版本、独立来源关系、索引状态 | 授权范围内请求键唯一，案例版本与同一发布范围防重复。按依赖与截止查撤回 |
+| <a id="table-know-index-batch"></a>`know_index_batch`<br>[KNOW-02](capabilities/indexing.md) · [KNOW-03](capabilities/retrieval.md) | 来源、索引代次、解析与排序版本、水位、清单摘要、失败清单、发布状态 | 逐通道保存必需性和精确批次，分片就绪并验权后条件切换，旧批次保留到游标或回放时限 |
+| <a id="table-know-publication"></a>`know_publication`<br>[KNOW-06](capabilities/publication.md) | 发布标识、候选、内容摘要、批准、受众、有效期、文档版本、独立来源关系、发布资格与撤销代次、索引状态、请求与批准占用引用 | 授权范围内请求键唯一，案例版本与同一发布范围防重复。按依赖与截止查撤回 |
 | <a id="table-know-access-change"></a>`know_access_change`<br>[KNOW-01](capabilities/source-sync.md) · [KNOW-03](capabilities/retrieval.md) · [KNOW-06](capabilities/publication.md) | 事件 ID、对象、失效代次、待处理副本、确认时间、例外 | 按待清除位置和最晚时刻追踪。访问决定先于物理清理失效 |
 
 **时间与状态**　来源的版本号给出替代关系，可检索时间表示系统能证明的首次可见。历史批次今天才补录，不能只凭文件日期把 `known_from` 倒填到过去。晚到的旧修订如果已被取代，留存来源和登记记录，不切回现行版本。生产可见性按已发布的索引代次、当前权限、用途、撤销与可知期同时判定。

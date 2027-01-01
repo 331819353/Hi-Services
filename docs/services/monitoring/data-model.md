@@ -10,7 +10,7 @@
 
 | 对象 | 必须保存的字段 | 不变量 |
 | --- | --- | --- |
-| 监控定义 `monitor_ref` | 逻辑监控 ID、版本、所属租户、负责人、对象、度量、规则、周期、完整性和恢复策略、审批、生效范围 | 一版定义内容固定，同一逻辑监控对同一对象和业务窗只有一个正式负责版本 |
+| 监控定义 `monitor_ref` | 逻辑监控 ID、版本、所属租户、负责人、对象、度量、规则、日历修订、周期、完整性和恢复策略、审批、生效范围 | 一版定义内容固定，同一逻辑监控对同一对象和业务窗只有一个正式负责版本 |
 | 订阅 `subscription_ref` | 事件类型、对象范围、渠道、受众规则、模板、审批引用、有效期、暂停状态、负责人 | 单独授权和撤销，订阅登记本身不构成任意外发许可 |
 | 窗口登记 | 定义、业务对象键、起止时刻、时区、基期、截止时间、最晚追赶时刻、缺失范围 | 区分预计窗口与实际调度尝试，发现漏跑时能补上缺口 |
 | 观测 `observation_ref` | 窗口、输入修订、快照、数据与基线版本、质量记录、计算、检测及政策判定 | 新版本追加，记录前版、替代理由、业务时间和记录时间 |
@@ -33,12 +33,12 @@
 | <a id="table-monitor-definition"></a>`monitor_definition`<br>[MON-01](capabilities/window.md) | 逻辑监控 ID、版本 | `monitor_ref` 唯一。按对象范围、日历和生效窗检索 | 指标、取数模板、覆盖、算法、规则、事故节奏和责任人。平台登记审核与发布 |
 | <a id="table-monitor-subscription"></a>`monitor_subscription`<br>[MON-05](capabilities/subscription.md) | 逻辑订阅 ID、版本 | `subscription_ref` 唯一。索引监控、事件类型、生效范围及暂停状态 | 路由范围、模板、受众约束、目标与授权依据。分离配置权和订阅权 |
 | <a id="table-monitor-window"></a>`monitor_window`<br>[MON-01](capabilities/window.md) · [MON-02](capabilities/observation.md) | 逻辑监控、对象键、起止边界 | 同一窗口唯一正式负责版本。按下次检查、截止时刻和租约索引 | 负责版本、基期、应到来源、最新尝试、等待原因和下一次查证时间 |
-| <a id="table-monitor-observation"></a>`monitor_observation`<br>[MON-02](capabilities/observation.md) · [MON-03](capabilities/detection.md) | 窗口键、责任版本、输入修订 | 同一窗口与有效输入摘要唯一。按业务日和记录时间索引 | 快照、质量、计算、基线、检测、事实包、判定及替代关系。历史重放单独标识 |
+| <a id="table-monitor-observation"></a>`monitor_observation`<br>[MON-02](capabilities/observation.md) · [MON-03](capabilities/detection.md) | 窗口键、责任版本、分支、输入修订 | 同一窗口、责任版本和分支内有效输入摘要唯一。按业务日和记录时间索引 | 快照、质量、计算、基线、检测、事实包、判定及替代关系。历史重放单独标识 |
 | <a id="table-monitor-dependency"></a>`monitor_dependency`<br>[MON-02](capabilities/observation.md) · [MON-03](capabilities/detection.md) · [MON-06](capabilities/corrections.md) | 依赖引用、观测引用、角色 | 按输入反查受影响窗口 | 角色区分当期、基期、滚动训练、政策及质量 |
-| <a id="table-monitor-incident"></a>`monitor_incident`<br>[MON-04](capabilities/incident.md) | 稳定事故 ID | 对同一逻辑监控、对象、事故类型约束最多一个在途事故 | 当前修订号、阶段、首次和最近异常窗、连续计数、确认期限及接手人 |
+| <a id="table-monitor-incident"></a>`monitor_incident`<br>[MON-04](capabilities/incident.md) | 稳定事故 ID | 对同一逻辑监控、对象、事故类型约束最多一个在途事故 | 当前修订号、阶段、首次和最近异常窗、连续计数、确认轮次、确认期限、接手人和提交时刻 |
 | <a id="table-monitor-alert-revision"></a>`monitor_alert_revision`<br>[MON-04](capabilities/incident.md) · [MON-06](capabilities/corrections.md) | 事故 ID、修订号 | `alert_ref` 唯一。按观测、变更原因与业务时间查询 | 新旧状态、当前和峰值等级、触发依据、操作身份、必要的更正引用 |
 | <a id="table-monitor-event"></a>`monitor_event`<br>[MON-04](capabilities/incident.md) · [MON-05](capabilities/subscription.md) · [MON-06](capabilities/corrections.md) | `event_id` | 事故修订、事件类型、提醒轮次唯一。索引事故和发布进度 | 不可变事件正文与修订顺序。与平台待投记录在同一可靠提交中产生 |
-| <a id="table-monitor-route"></a>`monitor_route`<br>[MON-05](capabilities/subscription.md) | 事件 ID、逻辑订阅、目标分项、用途 | 联合主键防重复，按交付意图和待处理原因查找 | 本次选中的订阅版本、抑制依据、交付关联。权威操作及回执仍归交付服务 |
+| <a id="table-monitor-route"></a>`monitor_route`<br>[MON-05](capabilities/subscription.md) | 生产方、事件 ID、逻辑订阅、动作、目标分项、用途 | 联合主键防重复，核验事件摘要。按事故、处理范围、交付意图和待处理原因查找 | 本次选中的订阅版本、抑制依据、交付关联。权威操作及回执仍归交付服务 |
 
 ### 写入顺序
 

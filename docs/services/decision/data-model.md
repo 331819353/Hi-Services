@@ -21,7 +21,7 @@
 
 | 对象 | 字段与数据类型 | 核验原则 |
 | --- | --- | --- |
-| `ProblemSnapshot` | 模板版本、业务窗口与时区、主体范围、单位字典、变量数组、环境集合、目标序列、依赖版本、用途、截止与期限 | 区分模型参考对照、旧计划和可行替代项。实际事实和当时可见时间独立登记 |
+| `ProblemSnapshot` | 模板版本、业务窗口与时区、主体范围、账户版本、替换或追加范围、占用及可配置上限、单位字典、变量数组、环境集合、目标序列、依赖版本、用途、截止与期限 | 区分模型参考对照、旧计划和可行替代项。实际事实和当时可见时间独立登记 |
 | `VariableSpec` | 稳定键、单位、整数档位上下界、每档单位量、可选集合及适用条件 | 输入的档数乘单位量后进入同单位约束。授权范围只能缩小可选域。引用单位不得由调用者覆盖 |
 | `ConstraintSet` | 每项有 `constraint_id`、`rule_ref`、条款、比较运算、阈值、单位、依赖变量、适用环境与来源事实 | 硬约束按原精度验证，阈值必须带单位。顺序偏好或罚分不能替代硬约束 |
 | `ResponseBinding` | 响应版本、目标指标、干预与对照、输入单位、适用范围、交互结构、误差与校准限制 | 需求预测与干预效果分别绑定。仅有相关性时限制为明确假设的试算 |
@@ -38,10 +38,11 @@
 | --- | --- | --- |
 | <a id="table-decision-problem"></a>`decision_problem`<br>[DEC-01](capabilities/problem.md) · [DEC-02](capabilities/constraints.md) | `problem_ref`，创建请求键唯一，另存规范化摘要 | 按模板版本、用途、状态、到期时间查找。冻结时同事务登记变量、约束和依赖 |
 | <a id="table-decision-constraint"></a>`decision_constraint`<br>[DEC-02](capabilities/constraints.md) · [DEC-04](capabilities/optimization.md) | `(problem_ref, constraint_id)` | 按政策版本反查影响范围。保存单位、环境、运算类型与条款出处 |
-| <a id="table-decision-scenario"></a>`decision_scenario`<br>[DEC-03](capabilities/simulation.md) · [DEC-04](capabilities/optimization.md) · [DEC-05](capabilities/assessment.md) | `scenario_ref`，同问题、相同规范动作、模型与抽样版本唯一 | 按问题和动作摘要查询。内容冲突必须逐项比较，不能用请求数组下标作为身份 |
+| <a id="table-decision-scenario"></a>`decision_scenario`<br>[DEC-03](capabilities/simulation.md) · [DEC-04](capabilities/optimization.md) · [DEC-05](capabilities/assessment.md) | `scenario_ref`，同问题、规范动作、模型、环境与抽样版本唯一 | 按问题和动作摘要查询。内容冲突必须逐项比较，不能用请求数组下标作为身份 |
 | <a id="table-decision-search"></a>`decision_search`<br>[DEC-04](capabilities/optimization.md) | `search_id`，运行步骤和输入修订唯一 | 按执行状态及租约到期查找。分片记录搜索范围、已完成集合、可行界与求解环境 |
-| <a id="table-decision-assessment"></a>`decision_assessment`<br>[DEC-05](capabilities/assessment.md) · [DEC-06](capabilities/decision-record.md) | `assessment_ref`，同一评价请求与输入摘要仅提交一次 | 按问题、候选、对照、方法与评价口径查询，不同版本分开 |
+| <a id="table-decision-assessment"></a>`decision_assessment`<br>[DEC-05](capabilities/assessment.md) · [DEC-06](capabilities/decision-record.md) | `assessment_ref`，同授权范围内评价请求键唯一，同键异摘要拒绝 | 按问题、候选、对照、方法与评价口径查询，不同版本分开 |
 | <a id="table-decision-record"></a>`decision_record`<br>[DEC-06](capabilities/decision-record.md) | `decision_ref`，同一方案的修订号唯一 | 按问题、业务范围和有效期查询。历史内容只读，状态和停用原因单独追加 |
-| <a id="table-decision-dependency"></a>`decision_dependency`<br>[DEC-01](capabilities/problem.md) · [DEC-03](capabilities/simulation.md) · [DEC-06](capabilities/decision-record.md) | `(target_ref, role, upstream_ref)` | 对 `upstream_ref` 建反向索引。按受影响版本定位问题、候选、评价及建议 |
+| <a id="table-decision-choice"></a>`decision_choice`<br>[DEC-06](capabilities/decision-record.md) | 账户、业务期、变更单、选择代次唯一。另按选择请求键核对内容 | 锁定原建议、获选项、选择人及理由。按预期代次采用一个当前选择，保留替代沿革。意图、批准及操作仅存关联 |
+| <a id="table-decision-dependency"></a>`decision_dependency`<br>[DEC-01](capabilities/problem.md) · [DEC-03](capabilities/simulation.md) · [DEC-06](capabilities/decision-record.md) | `(target_type, target_ref, role, upstream_type, upstream_ref)` | 对 `upstream_ref` 建反向索引。按受影响版本定位问题、候选、评价及建议 |
 
 外部数据集的登记和本地方案提交分开。先按步骤键登记候选表及检查，确认完整版本和授权，再提交本地建议、依赖与待发事件。提交后响应丢失时查回原记录。临时表已生成而建议登记失败时，保留待恢复的受控引用，到期仍未接管则按数据生命周期清理。

@@ -54,7 +54,7 @@
 | <a id="check-dec-t01"></a>DEC-T01<br>[DEC-01](capabilities/problem.md) · [DEC-03](capabilities/simulation.md) | 同一方案单次、批量、打乱返回顺序，再加入超出支持范围的一项 | 按请求键关联，5 / 3 基准估计均为 1,250 人，不让失败项污染其他情景 |
 | <a id="check-dec-t02"></a>DEC-T02<br>[DEC-02](capabilities/constraints.md) · [DEC-04](capabilities/optimization.md) · [DEC-06](capabilities/decision-record.md) | 对 25 个档位组合移除一条不合格记录，仅校验最终推荐 | 全域证明不成立，核实遗漏组合前不可标最优 |
 | <a id="check-dec-t03"></a>DEC-T03<br>[DEC-02](capabilities/constraints.md) · [DEC-04](capabilities/optimization.md) | 承压门槛提高到 950、956、957 人 | 前两种改选 4 / 4，最后一种枚举完毕才可判无解。各建新问题版本 |
-| <a id="check-dec-t04"></a>DEC-T04<br>[DEC-04](capabilities/optimization.md) | 搜索超时且仅有一个可行解，另试没有找到可行解 | 分别报告已有可行结果但未证明最优、可行性未知，保留已探索范围 |
+| <a id="check-dec-t04"></a>DEC-T04<br>[DEC-04](capabilities/optimization.md) | 搜索超时且只找到一个已核验可行解，另试没有找到可行解 | 分别报告已有可行结果但未证明最优、可行性未知，保留已探索范围 |
 | <a id="check-dec-t05"></a>DEC-T05<br>[DEC-05](capabilities/assessment.md) | 两方案同额，基准预计净贡献相差 3,000 元 | 可比较净贡献和各自 ROI。差额投入为零时，差额回报率为空并给原因 |
 | <a id="check-dec-t06"></a>DEC-T06<br>[DEC-03](capabilities/simulation.md) · [DEC-05](capabilities/assessment.md) | 只有压力情景，无可用概率，或两个情景使用不同口径 | 前者只报范围与余量，后者先核对目标、窗口、对照与单位，不直接排名 |
 | <a id="check-dec-t07"></a>DEC-T07<br>[DEC-01](capabilities/problem.md) · [DEC-04](capabilities/optimization.md) | 排班场景在 9 组中切换目标函数 | 基准优先 2 / 2，承压优先 3 / 1。两目标保留各自版本和约束证据 |

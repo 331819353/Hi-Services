@@ -1,6 +1,6 @@
 # 记忆与反馈服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/memory.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/memory.yaml) · [本服务逐项评审](../../architecture/capability-review.md#memory)
 
 > **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#memory)。面向复盘负责人、分析师、数据治理人员和 RDE。文中的业务、权限和版本均为设计示例。
 

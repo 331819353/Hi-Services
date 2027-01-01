@@ -114,8 +114,7 @@ tools:
           else: {properties: {diagnostics: {items: {properties: {severity: {enum: [INFO, WARNING]}}}}}}
         - if: {properties: {scope: {const: COMPARE}, status: {const: VALID}}}
           then: {required: [diff]}
-        - if: {properties: {scope: {enum: [STRUCTURE, BOUNDARY]}}}
-          then: {properties: {diff: false}}
+          else: {properties: {diff: false}}
     example:
       arguments:
         candidate_rule_ref: coupon_repeat@2
@@ -321,6 +320,7 @@ tools:
         score: {type: [number, "null"]}
         parts:
           type: array
+          uniqueItems: true
           maxItems: 128
           items:
             type: object

@@ -9,6 +9,7 @@
 | 工作目标 | 从这里开始 |
 | --- | --- |
 | 了解团队分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) |
+| 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
 | 核对各服务共同依赖的机制 | [8 个平台模块](platform/README.md#modules) · [公共对象与调用协议](platform/contracts/README.md) · [故障演练](platform/acceptance.md) |
 | 把工作方法交给 Agent | [24 个任务型 Skill](skills/README.md#skills) · [15 种专家组合](agents/README.md#recipes) |

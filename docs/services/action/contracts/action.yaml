@@ -54,6 +54,9 @@ tools:
                 effect: false
                 confirmed_at: false
                 next_step: {const: WAIT}
+              if: {properties: {status: {const: REGISTERED}}}
+              then:
+                properties: {receipt_ref: {type: "null"}, workflow_instance_ref: false}
             - required: [receipt_ref]
               properties:
                 status: {const: ACCEPTED}

@@ -180,7 +180,10 @@ tools:
         evidence_refs: &evidence {type: array, items: *ref, minItems: 1, maxItems: 128, uniqueItems: true}
       if: {properties: {status: {const: ASSESSED}}}
       then: {required: [score, direction, band], properties: {usable_points: {minimum: 1}}}
-      else: {properties: {score: false, direction: false, band: false}}
+      else:
+        properties: {score: false, direction: false, band: false}
+        if: {properties: {status: {const: ZERO_SCALE}}}
+        then: {properties: {usable_points: {minimum: 1}}}
     example:
       arguments:
         dataset_ref: ds_paid_eight_mondays@1
@@ -313,10 +316,20 @@ tools:
       if: {properties: {window_status: {const: EVALUATED}}}
       then:
         required: [observation_ref, metric_ref, evaluation_ref, severity, evidence_refs]
-        properties: {severity: {type: string}}
+        properties:
+          severity: {type: string}
+          baseline: {type: number}
+          current: {type: number}
+          delta_pp: {type: number}
+        allOf:
+          - if: {required: [baseline], properties: {baseline: {const: 0}}}
+            then: {properties: {relative_change: {type: "null"}}}
+          - if: {required: [relative_change], properties: {relative_change: {type: "null"}}}
+            then: {required: [reason_code]}
       else:
         required: [reason_code]
         properties:
+          baseline: {type: "null"}
           current: {type: "null"}
           delta_pp: {type: "null"}
           relative_change: {type: "null"}
@@ -391,6 +404,7 @@ tools:
         properties: {change_date: false, before_level: false, after_level: false, before_days: false, after_days: false, level_difference: false, unit: false}
         if: {properties: {status: {const: INSUFFICIENT_HISTORY}}}
         then: {properties: {loss_reduction: false}}
+        else: {properties: {usable_points: {minimum: 2}}}
     example:
       arguments:
         dataset_ref: ds_paid_residual_16d@1

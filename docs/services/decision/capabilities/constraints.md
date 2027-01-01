@@ -32,6 +32,19 @@
 
 政策同时限制总预算和单个渠道。先检查范围、步长和上限，额度超限可以直接说明原因。满足额度仍需核对承压下限。不能靠给违规方案降低分数来替代硬约束。
 
+<a id="boundary"></a>
+
+### 先取得条款，再证明候选满足条款
+
+| 时点 | 事实和结果 | 消费方的校验 |
+| --- | --- | --- |
+| 绑定问题 | [预算场景 C01](../../../scenarios/campaign.yaml) 固定 `facts_budget_aug_plan@1` 与政策投影。若经规则单项试算取条款，须取得 `DECIDED / CONSTRAINTS` 及 `constraint_set_ref` | 只允许解析条款、单位和适用域。此时尚未判定具体候选的可行性 |
+| 候选复核 | 合并计划事实、`ds_budget_aug_candidates@1` 及其结构与计算复核凭据，派生 `facts_budget_aug_candidates@1`，以 `sc_budget_aug_s5_f3@1` 为单项取得 `eval_budget_aug_01` | 该项为 `SIMULATE`、`DECIDED / SATISFIED`，仅证实该组合在本次试算条件下达标，不能据此证明 25 项的排序 |
+| 可选批量复核 | 同一候选事实另用 `subject_set_ref` 指定 25 个组合，取得独立的 `eval_budget_aug_grid_01` | 按 `item_results_ref` 逐项核对键、状态、理由与余量。批次响应没有统一的 `outcome`，不得把批次完成视为逐项通过 |
+| 执行前 | 根据业务选择和最新账户事实 `facts_budget_aug_live@1` 取得单项 `eval_budget_aug_live_01` | 本例要求 `OFFICIAL`、`DECIDED / SATISFIED`、候选与批准内容完全相符，且具备进入执行审查的资格。仍须独立核验批准和执行权 |
+
+在政策允许短路且额度证据已足以判定时，超额候选保留 `VIOLATED` 和额度理由，其余无需计算的条款标为未求值，不能把缺失响应当成零。若对照结果把 6 / 2 错标为可行，复核应发现 `3 × 890 + 5 × 320 = 4,270`，比所需 4,500 低 230，对应少 46 人。中止建议登记并查明模型投影或规则版本差异，不能仅剔除该行继续发布。
+
 规则输出的 `status` 与业务字段 `outcome` 分开判断。`DECIDED` 表明规则已得出判定，仍需核查业务结果是否允许。`UNKNOWN`、`CONFLICT` 或必要政策为 `NOT_APPLICABLE` 时停止正式推荐，补事实或交政策负责人处理。`SIMULATE` 用于试算，`REPLAY` 用于回看历史，执行前另取 `OFFICIAL` 判定。
 
 ## 验收方法

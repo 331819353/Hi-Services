@@ -60,7 +60,7 @@ flowchart TB
 | 步骤 | 关联记录 | 通过条件 |
 | --- | --- | --- |
 | 提交建议 | `dec_budget_aug@1`、`sc_budget_aug_s5_f3@1`、`eval_budget_aug_01` | 试算依据、约束、风险与复核完整，展示建议及 4 / 4 备选 |
-| 业务选择 | `intent_ref = int_budget_aug@1` | 固定账户、业务期间、目标系统、S 50,000 元和 F 30,000 元、变更方式及预期旧版本 |
+| 业务选择 | 记录[获权人员选择](capabilities/decision-record.md#record)，再建立 `intent_ref = int_budget_aug@1` | 固定账户、业务期间、目标系统、S 50,000 元和 F 30,000 元、变更方式及预期旧版本 |
 | 独立审批 | `approval_ref = apr_budget_aug_01` | 审批主体与权限有效，方案、意图、金额、币种、渠道和期限精确匹配 |
 | 执行前重验 | `evaluation_ref = eval_budget_aug_live_01` | 使用生效政策、最新权威事实与 `OFFICIAL` 模式，核查剩余额度、风险条件、证据和授权 |
 | 受控提交 | `operation_id = op_budget_aug_01` | [交付服务](../action/architecture.md#budget)通过 [`action.trigger_workflow`](../action/contracts/README.md#trigger_workflow) 调用获准流程，按业务意图去重 |
@@ -125,7 +125,7 @@ flowchart TB
 
 对于 `budget_aug_plan@1`，按 `x, y ∈ {2,3,4,5,6}` 枚举得到 25 个组合，15 个在总额内，4 个满足全部约束。候选 `5 / 3` 在基准情景下，搜索和信息流分别贡献 800 与 450 人，合计 1,250 人。搜索响应降至 60% 时合计为 `0.6 × 800 + 450 = 930` 人，达标余量为 30 人。若按全部额度消耗、每人 30 天贡献 100 元估算，净贡献为 `1,250 × 100 − 80,000 = 45,000` 元，ROI 为 `45,000 / 80,000 = 56.25%`。这些是指定假设下的增量估计。若单独建立门槛 950 的假设，结果为 `4 / 4`。不得在原建议上改门槛并沿用执行批准。
 
-本例将完整候选表登记为 `ds_budget_aug_candidates@1`。按 [`quality.validate_dataset`](../quality/contracts/README.md#validate_dataset) 确认唯一组合键和 25 行覆盖，再用 [`quality.validate_calculation`](../quality/contracts/README.md#validate_calculation) 复核金额、响应与约束。详见[决策核验示例](../quality/capabilities/dataset-validation.md#calculation)。`eval_budget_aug_01` 是试算判定。经核验的建议 `dec_budget_aug@1` 选中 `sc_budget_aug_s5_f3@1`，另行取得精确意图、授权和执行前正式核验后才可配置额度。[复盘流程](#review)按实际结算计算使用率，仍需另有反事实才可评价投放增量。
+本例将完整候选表登记为 `ds_budget_aug_candidates@1`。按 [`quality.validate_dataset`](../quality/contracts/README.md#validate_dataset) 确认唯一组合键和 25 行覆盖，再用 [`quality.validate_calculation`](../quality/contracts/README.md#validate_calculation) 复核金额、响应与约束。详见[决策核验示例](../quality/capabilities/dataset-validation.md#calculation)。`eval_budget_aug_01` 是对 5 / 3 的试算判定。其输入绑定[候选事实](capabilities/constraints.md)和质量依据，不能替代完整搜索证明。经核验的建议 `dec_budget_aug@1` 选中 `sc_budget_aug_s5_f3@1`，另行取得精确意图、授权和执行前正式核验后才可配置额度。[复盘流程](#review)按实际结算计算使用率，仍需另有反事实才可评价投放增量。
 
 ### 客服排班
 

@@ -1,12 +1,14 @@
 # 架构评审、风险与决策
 
-[文档首页](../README.md)　　[总体架构](README.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
+[文档首页](../README.md)　　[总体架构](README.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [逐模块复核](capability-review.md)
 
 > **评审对象**　总架构 v0.2、语义与数据服务初稿、此前围绕通用能力平台的业务讨论，以及补全后的跨服务设计。**输出基线**　总架构 v0.3，语义和数据详设 v0.2，其他详设及配套方案 v0.1。本文是方案审查记录，不代表任何生产系统已经通过验收。
 
 [通用能力工程设计](../services/README.md) · [增补规格的静态验证、交叉评审与待核实项](../roadmap/verification.md)
 
 [结论](#conclusion) · [原设计复核](#foundation) · [跨服务问题](#risks) · [业务证据链](#trace) · [关键取舍](#decisions) · [已核验事项](#verification) · [实施前待决项](#open)
+
+**逐项复核**　从[六个高影响交接点](capability-review.md#gates)可以追到业务反例和各自的责任方。[80 项清单](capability-review.md#modules)按服务记录修订前的风险与验收条件。涉及工具接入时先看[契约约束和试点范围](capability-review.md#readiness)。
 
 <a id="conclusion"></a>
 

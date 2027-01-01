@@ -1,6 +1,6 @@
 # 平台共用能力与部署设计
 
-[文档首页](../README.md)　　[跨服务契约](contracts/README.md) · [平台验收](acceptance.md) · [领域服务](../services/README.md)
+[文档首页](../README.md)　　[跨服务契约](contracts/README.md) · [平台验收](acceptance.md) · [领域服务](../services/README.md) · [平台模块评审](../architecture/capability-review.md#platform)
 
 > **版本**　v0.1 设计提案，配套[总架构 v0.3](../architecture/README.md)。适用于同一个分析团队接入多个内部或外部 Agent 的场景。平台统一维护跨服务契约与故障处置规则。文中的状态、限额和标识均为设计示例，尚无生产运行数据。
 

@@ -1,6 +1,6 @@
 # 监控服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/monitoring.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/monitoring.yaml) · [本服务逐项评审](../../architecture/capability-review.md#monitoring)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 监控服务](../../architecture/README.md#monitoring)。面向经营负责人、数据值班团队、分析师和 RDE。日期、阈值、时限与告警均为虚构案例，未配置监控或发送通知。
 

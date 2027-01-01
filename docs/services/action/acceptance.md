@@ -16,20 +16,20 @@
 
 ### 设计验收用例
 
-| 编号 | 用例 | 应验证的结果 |
-| --- | --- | --- |
-| [ACT-01](capabilities/target-registry.md) | 只导出或询问建议 | 没有任何消息、发布或工作流执行。只读 Agent 在服务端同样被限制 |
-| [ACT-02](capabilities/command-validation.md) | 审批后内容或受众改变 | 新正文、新附件、第 13 名群成员、外部空间继承权限均触发重查，旧批准不能直接使用 |
-| [ACT-03](capabilities/operation-ledger.md) | 数据与政策门槛 | `BLOCK`、证据过期、未经允许的 `WARN` 及预算试算均不能进入执行 |
-| [ACT-04](capabilities/dispatch.md) | 重复任务和并发 | 同一业务请求跨运行、换幂等键或多 Agent 并发仍映射到一个操作。同键改载荷被拒绝 |
-| [ACT-05](capabilities/reconciliation.md) | 提交后断线 | `UNKNOWN` → `ACCEPTED` → `SUCCEEDED`，三次观察对应同一操作，未重复发送 |
-| [ACT-06](capabilities/remediation.md) | 回执迟到、重复或伪造 | 晚到受理不覆盖送达，重复事件不增加效果，伪造和无法匹配的回调不推进状态 |
-| ACT-07 | 三项分发 | 一成功、一拒绝、一未知时整体未知。两成功、一拒绝时部分成功，只为拒绝项另行评估补救 |
-| ACT-08 | 撤权或停订 | 未发部分立即停止，在途部分继续由授权角色对账，已发部分评估实际可撤回范围 |
-| ACT-09 | 共享文档并发 | 预期旧版本失效时拒绝覆盖。恢复原文也要基于当前版本重新审核 |
-| ACT-10 | 预算与实绩 | 仅受理不能记生效。50,000 加 30,000 元为配置额，78,000 元为实投。归属 1,210 人不直接与模型增量作差 |
-| ACT-11 | 目标无可靠幂等与查询 | 高影响动作不能无人值守执行。未知结果不能通过换业务键重发 |
-| ACT-12 | 已发结论更正 | 8% 修订为 8.3% 后保留原证据，另行核准更正范围与内容，不覆盖送达历史 |
+| 样本编号 | 主责模块 | 用例 | 应验证的结果 |
+| --- | --- | --- | --- |
+| ACT-01 | [ACT-02](capabilities/command-validation.md) | 只导出或询问建议 | 没有任何消息、发布或工作流执行。只读 Agent 在服务端同样被限制 |
+| ACT-02 | [ACT-02](capabilities/command-validation.md) | 审批后内容或受众改变 | 新正文、新附件、第 13 名群成员、外部空间继承权限均触发重查，旧批准不能直接使用 |
+| ACT-03 | [ACT-02](capabilities/command-validation.md) | 数据与政策门槛 | `BLOCK`、证据过期、未经允许的 `WARN` 及预算试算均不能进入执行 |
+| ACT-04 | [ACT-03](capabilities/operation-ledger.md) | 重复任务和并发 | 同一业务请求跨运行、换幂等键或多 Agent 并发仍映射到一个操作。同键改载荷被拒绝 |
+| ACT-05 | [ACT-05](capabilities/reconciliation.md) | 提交后断线 | `UNKNOWN` → `ACCEPTED` → `SUCCEEDED`，三次观察对应同一操作，未重复发送 |
+| ACT-06 | [ACT-05](capabilities/reconciliation.md) | 回执迟到、重复或伪造 | 晚到受理不覆盖送达，重复事件不增加效果，伪造和无法匹配的回调不推进状态 |
+| ACT-07 | [ACT-05](capabilities/reconciliation.md) | 三项分发 | 一成功、一拒绝、一未知时整体未知。两成功、一拒绝时部分成功，只为拒绝项另行评估补救 |
+| ACT-08 | [ACT-06](capabilities/remediation.md) | 撤权或停订 | 未发部分立即停止，在途部分继续由授权角色对账，已发部分评估实际可撤回范围 |
+| ACT-09 | [ACT-04](capabilities/dispatch.md) | 共享文档并发 | 预期旧版本失效时拒绝覆盖。恢复原文也要基于当前版本重新审核 |
+| ACT-10 | [ACT-04](capabilities/dispatch.md) | 预算与实绩 | 仅受理不能记生效。50,000 加 30,000 元为配置额，78,000 元为实投。归属 1,210 人不直接与模型增量作差 |
+| ACT-11 | [ACT-01](capabilities/target-registry.md) | 目标无可靠幂等与查询 | 高影响动作不能无人值守执行。未知结果不能通过换业务键重发 |
+| ACT-12 | [ACT-06](capabilities/remediation.md) | 已发结论更正 | 8% 修订为 8.3% 后保留原证据，另行核准更正范围与内容，不覆盖送达历史 |
 
 ### 监控与审计要求
 

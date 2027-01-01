@@ -591,7 +591,7 @@ steps:
       cell_map_ref: map_paid_table_42
       row_count: 4
       total_mode: provided
-    expect: 总计来自已复核的计算控制量。
+    expect: 总计来自已复核的计算控制量。表格仅可在相同受众、用途和隔离任务内作为待检组件，不得独立预览或下载。
 
   - id: P18
     at: '2026-06-09T08:49:00+08:00'
@@ -617,7 +617,7 @@ steps:
       format: html
       mode: report
       claim_manifest_ref: map_paid_report_42
-    expect: 固定日报字节和主张映射。内容生成通过，证据复核仍在等待。
+    expect: 冻结日报和表格版本。map_paid_report_42 纳入 map_paid_table_42 中全部实际展示单元与限制，证据复核仍在等待。
 
   - id: P19
     at: '2026-06-09T08:50:00+08:00'
@@ -661,6 +661,7 @@ steps:
           location_ref: report_paid_body
           status: PASS
           reason_code: ALL_CLAIMS_COVERED
+          details_ref: review_paid_embedded_cells_42
         - item: source_support
           location_ref: report_paid_body
           status: PASS
@@ -673,7 +674,7 @@ steps:
           location_ref: report_paid_body
           status: PASS
           reason_code: APPROVED_SCOPE
-    expect: 对本版内容、引用、证据强度和受众独立核验。
+    expect: 独立复核日报全部主张和内嵌表格实际位置。通过只适用于这版报告及指定受众，不解除表格本身的访问限制。
 
   - id: P20
     at: '2026-06-09T08:51:00+08:00'

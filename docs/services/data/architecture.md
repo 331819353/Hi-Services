@@ -211,12 +211,13 @@ target AS (
 ),
 refund_by_payment AS (
     SELECT r.payment_id,
-           CASE WHEN COUNT(r.refund_fen) = COUNT(*) AND MIN(r.refund_fen) > 0
+           CASE WHEN COUNT(r.refunded_at) = COUNT(*) AND MIN(r.refunded_at) >= MAX(p.paid_at)
+                     AND COUNT(r.refund_fen) = COUNT(*) AND MIN(r.refund_fen) > 0
                      AND SUM(r.refund_fen) <= MAX(p.amount_fen)
                 THEN SUM(r.refund_fen) END AS refunded_fen
     FROM dwd_refund_success r
     JOIN target p ON p.payment_id = r.payment_id
-    WHERE r.refunded_at >= p.paid_at AND r.refunded_at < '2026-07-01 00:00:00'
+    WHERE r.refunded_at IS NULL OR r.refunded_at < '2026-07-01 00:00:00'
     GROUP BY r.payment_id
 )
 SELECT p.payer_id, p.first_paid_at,
@@ -231,6 +232,6 @@ GROUP BY p.payer_id, p.first_paid_at
 ORDER BY p.payer_id;
 ```
 
-支付键唯一时，`MAX(p.amount_fen)` 取得同一笔原支付的金额。检查失败的退款组保留支付键，金额为 `NULL`。外层比较命中的支付键数和有效退款金额数，避免把未知金额归零。正式流程还须按[安全与质量](#governance)阻断异常、验证完整性，不能把样例 SQL 的正常返回当作授权或质量证据。
+成功退款缺时间或早于原支付时保留在检查组中，将该组标为无效，避免被时间过滤抹去。右端点及以后是确知的窗口外事件，单独排除。支付键唯一时，`MAX(p.amount_fen)` 取得同一笔原支付的金额。检查失败的退款组保留支付键，金额为 `NULL`。外层比较命中的支付键数和有效退款金额数，避免把未知金额归零。正式流程还须按[安全与质量](#governance)阻断异常、验证完整性，不能把样例 SQL 的正常返回当作授权或质量证据。
 
-**独立核对方法**　只替换最后的 `SELECT`，保留前面的公共表表达式。对 `target` 检查 `COUNT(*)`、`COUNT(DISTINCT payment_id)`、`SUM(amount_fen)`，依次应得 9、9、73000。对 `refund_by_payment` 检查行数和 `SUM(refunded_fen)`，应得 2 和 3500。再核对最终客户明细及合计，避免两笔方向相反的错误互相抵消。
+**独立核对方法**　只替换最后的 `SELECT`，保留前面的公共表表达式。对 `target` 检查 `COUNT(*)`、`COUNT(DISTINCT payment_id)`、`SUM(amount_fen)`，依次应得 9、9、73000。对 `refund_by_payment` 检查 `COUNT(*)`、`COUNT(refunded_fen)` 和 `SUM(refunded_fen)`，应得 2、2 和 3500。两项计数不同就停止，避免加总时忽略无效分组。再核对最终客户明细及合计，避免两笔方向相反的错误互相抵消。

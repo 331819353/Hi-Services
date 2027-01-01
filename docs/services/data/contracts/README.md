@@ -76,11 +76,11 @@ P0 v1 · 读 · [DATA-05 数据集登记与生命周期](../capabilities/dataset
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | `dataset_ref`、需要查看的元数据或预览列、行数上限 |
+| 关键输入 | `dataset_ref`，按需提供 `preview.columns` 和 `preview.max_rows`。不带 `preview` 时仅返回可见元数据 |
 | 输出和使用边界 | 返回结构、键、范围、保留期、可见质量摘要和可选脱敏预览，显式标记采样或截断 |
 | 入口及依赖 | [DATA-05](../capabilities/dataset.md) → 04 |
 | Skill 与直调 | 已有版本可直调，[`metric-analysis`](../../../skills/README.md#S03)、[`report-review`](../../../skills/README.md#S05) 等按需核对 |
-| 交付要求 | 元数据按用途裁剪。预览引用绑定本次身份、列、行数、采样、时限与截断标记 |
+| 交付要求 | 元数据按用途裁剪。预览引用绑定本次身份、列、行数、采样、时限与截断标记。预览不接收业务筛选条件，交付符合条件的完整子集须走[加工变换](../../processing/contracts/README.md#transform) |
 
 <a id="get_lineage"></a>
 
@@ -104,8 +104,8 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | 登记文件引用、版本、工作表、解析规则 |
-| 输出和使用边界 | 输出数据集、解析统计、异常位置及原因。遇到歧义不得自行丢行或修订金额 |
+| 关键输入 | 精确 `file_ref`、`format` 和 `parse_profile_ref`。Excel 必须指定 `worksheet`，CSV 禁止指定工作表 |
+| 输出和使用边界 | 输出数据集、解析统计与受限诊断引用。遇到歧义不得自行丢行或修订金额 |
 | 入口及依赖 | [DATA-04](../capabilities/file-reader.md) → 03、05、06 |
 | Skill 与直调 | 登记文件可直调，[`dataset-preparation`](../../../skills/README.md#S02) 可接续变换 |
 | 交付要求 | 返回文件精确版本、解析行数、异常依据与数据集，不自动丢行 |
@@ -181,7 +181,7 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 
 该响应供具备相应核验权限的可信宿主使用。`complete` 只表示执行结果未截断，`READY` 只表示生产完成。`quality_refs` 为空时仍待核验，不得向业务消费者开放预览、缓存命中或导出，也不得向无权调用方泄露字段、行数或对象是否存在。[数据集契约](../capabilities/dataset.md#dataset)展示同一版本完成复核后的登记记录。宿主验证 `structuredContent`、批次、粒度和当前有效的检查记录，再按用途决定可交付范围。计划执行许可与结果读取期限分别校验。
 
-建议输入 Schema 将 `query_ref` 设为必填的非空字符串，两个上限均为正整数，禁止未声明参数。用户身份、授权、运行和步骤标识来自可信宿主。禁止通过工具参数提交凭据、任意 SQL 或自称已获批准。JSON-RPC 的 `id` 只用于请求响应配对，不能当作业务幂等键。
+输入 Schema 要求 `query_ref` 为非空字符串。选填 `limits` 时至少提供 `max_scan_bytes`、`timeout_seconds`、`max_rows` 之一，每项均为正整数，禁止未声明参数。用户身份、授权、运行和步骤标识来自可信宿主。禁止通过工具参数提交凭据、任意 SQL 或自称已获批准。JSON-RPC 的 `id` 只用于请求响应配对，不能当作业务幂等键。
 
 ### 常见失败与恢复
 

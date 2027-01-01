@@ -1,6 +1,6 @@
 # 语义服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/semantic.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/semantic.yaml) · [本服务逐项评审](../../architecture/capability-review.md#semantic)
 
 > **版本**　v0.2 设计提案，配套 [Hi-Services 架构设计 v0.3 · 语义服务](../../architecture/README.md#semantic)。面向分析师、业务负责人、数仓工程师、RDE 和 Agent 接入方。企业、表名、版本、数据与接口报文均为设计示例，未连接生产系统。
 

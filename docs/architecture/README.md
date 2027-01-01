@@ -1,6 +1,6 @@
 # Hi-Services 总体架构
 
-[文档首页](../README.md)　　[评审结论](review.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
+[文档首页](../README.md)　　[评审结论](review.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [80 项能力评审](capability-review.md)
 
 > **状态**　v0.3 设计提案，面向分析团队、RDE、数据平台和 Agent 接入方。本版补齐 12 个领域服务的详细设计和跨服务契约，沿用 v0.2 的 **24 个任务型 Skill 和 76 个 MCP 工具**。文中的能力、数据和调用均用于方案评审，未接入生产环境。
 

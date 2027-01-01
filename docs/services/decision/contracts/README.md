@@ -40,7 +40,7 @@ P2 v1 · 算 · [DEC-04 候选生成与优化](../capabilities/optimization.md) 
 | 成功输出及证据 | 搜索覆盖、可行性、目标与界、可行候选或无解证据、方法及条件版本 |
 | 需要拒绝或降级的情形 | 硬约束不全、无权限或无响应依据不能求解。超时按证明程度返回，禁止擅自松弛 |
 | Skill 与内部主模块 | [`strategy-optimization`](../../../skills/README.md#S22) → [DEC-04](../capabilities/optimization.md) |
-| 输入、交付和限制 | 问题、求解方法与可选更严格限制。返回求解状态、证据与求解记录的 `decision_ref`，未获核实的候选不能据此执行 |
+| 输入、交付和限制 | 问题、求解方法与可选计算上限 `max_candidates`。修改业务限制需新问题版本。返回求解状态、证据与求解记录的 `decision_ref`，未获核实的候选不能据此执行 |
 
 <a id="evaluate_roi"></a>
 
@@ -90,12 +90,12 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 ### 受控配置与响应的逐项校验
 
-- `solver_ref` 绑定适用变量类型、搜索策略、停止条件和证明形式。`proof_ref` 指向可核验的域和界、候选清单或冲突证据。求解结果中的 `candidate_refs` 按返回上限提供可见项，完整性以受控证明为准。
+- `solver_ref` 绑定适用变量类型、搜索策略、停止条件和证明形式。`proof_ref` 指向可核验的域和界、候选清单或冲突证据。求解结果中的 `candidate_refs` 按返回上限提供可见项，完整性以受控证明为准。若 `OPTIMAL` 还只是一项求解结果，须等候独立复核与政策判定。校验未通过时不得交付为正式建议。
 - `decision.simulate` 单批最多 256 项，每项最多 64 个变量，输出每项至多 64 个环境值。变量和环境键使用字母开头、最长 32 个字符的英文标识，后续只接受字母、数字或下划线。`allocation_steps` 必须与问题定义的变量键精确匹配。额外字段、遗漏变量和重复请求键在批次入口拒绝，合法结构中的越界档位按项返回 `REJECTED`。每项的 `estimates` 须完整覆盖要求的环境。排班的 `effect=estimated_level` 是处理能力水平，预算例 `incremental_vs_no_campaign` 是相对无投放对照的增量。
 - `cost_basis_ref` 绑定财务口径和获准对照，`risk_profile_ref` 绑定压力条件、风险阈值与必需证据。`assessment_ref` 标识一种情景评价，比较时核对每项要求的覆盖。`comparison_ref` 指向逐项表，保留冲突、不可比、排序与敏感性。未提供货币计量依据的排班问题可以只比较服务能力与风险。
 - `REJECTED` 记录该候选无法试算的具体原因。`OUT_OF_SUPPORT` 表示响应研究没有覆盖，`INCOMPATIBLE_ALLOCATION` 表示与已登记域不相容，`UNAVAILABLE_INPUT` 和 `NUMERIC_FAILURE` 分别表示该项依赖缺失与数值失败。未完成试算不能当作已证明违反经营约束。
 - 整体依赖失效时不进行部分排名。`PROBLEM_VERSION_MISMATCH` 先重新绑定条件，`MISSING_CONSTRAINT` 补齐政策，`COST_BASIS_MISMATCH` 和 `INCOMPATIBLE_COMPARATOR` 统一财务边界与对照。`INCOMPLETE_ASSESSMENT` 要补齐缺少的评价。结构错误和授权失败不自动重试。
-- `decision.compare_strategies` 比较 2 至 128 个不同方案，`assessment_refs` 至多 128 项。必须按目标核全每个参与项的评价要求，引用超过上限不截断。只给自选集合时 `ranking_scope=supplied_set`。声称 `verified_domain` 时要求 `search_decision_ref` 证明搜索域已核实，且比较依据、选中项、并列集合和域内证明完全一致。证据不足就退回给定集合内的比较或停止。`TIED` 至少给两项，`INCOMPARABLE`、`NEEDS_REVIEW` 和 `NO_FEASIBLE_PLAN` 不给选中项。
+- `decision.compare_strategies` 比较 2 至 128 个不同方案，`assessment_refs` 至多 128 项。必须按目标核全每个参与项的评价要求，引用超过上限不截断。只给自选集合时 `ranking_scope=supplied_set`。声称 `verified_domain` 时要求 `search_decision_ref` 证明搜索域已核实，且比较依据、选中项、并列集合和域内证明完全一致。证据不足就退回给定集合内的比较或停止。`TIED` 至少给两项，`INCOMPARABLE`、`NEEDS_REVIEW` 和 `NO_FEASIBLE_PLAN` 不给选中项。`selected_scenario_refs` 仅表示系统推荐或并列集合，必须属于本次输入。比较两个已排除的备选时，即使返回 `NO_FEASIBLE_PLAN`，在 `supplied_set` 下也只能说明两者均不合格。业务人员的最终选择由[独立流程](../capabilities/decision-record.md#record)记录。
 
 ## 业务调用与返回示例
 

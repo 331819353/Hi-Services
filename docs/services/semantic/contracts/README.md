@@ -36,7 +36,7 @@ P0 v1 · 读 · [SEMANTIC-01 定义目录与发布](../capabilities/definition-r
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 读取或使用的模型 | 分析、本体 |
-| 关键输入 | 指标 ID 及业务日期，或精确 `metric_ref` |
+| 关键输入 | 指标 ID 及业务日期，或精确 `metric_ref`。精确版本可附业务日期验证适用性，不自动替换版本 |
 | 应交付的内容与本例行为 | 返回负责人、版本、事实粒度、范围、时间、单位、聚合、去重、分子分母及维度限制。能说明为什么退款不影响毛额 |
 | 入口模块和内部依赖 | [SEMANTIC-01](../capabilities/definition-registry.md) |
 | 调用者与直接使用条件 | [`metric-query`](../../../skills/README.md#S01)、[`metric-reconciliation`](../../../skills/README.md#S13)、[`report-review`](../../../skills/README.md#S05)，已知精确引用可直调 |
@@ -55,7 +55,7 @@ P0 v1 · 算 · [SEMANTIC-02 术语检索与角色解析](../capabilities/term-r
 | 应交付的内容与本例行为 | 将“华东”绑定到支付时收货大区和标准成员码 `EAST`，给出层级、路径与版本。多个角色可行时返回待选项 |
 | 入口模块和内部依赖 | [SEMANTIC-02](../capabilities/term-resolution.md) → 03 |
 | 调用者与直接使用条件 | [`metric-query`](../../../skills/README.md#S01)，已知指标与分组角色时可直调 |
-| 输出的最低解释要求 | 标准维度、成员和路径，或澄清项 |
+| 输出的最低解释要求 | 标准维度和路径，或澄清项。请求含 `member` 时必须核对 `resolved` 响应中的 `member_code`，详见[成对校验](../capabilities/term-resolution.md) |
 
 <a id="generate_query"></a>
 
@@ -108,7 +108,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 
 | 错误或业务状态 | 责任与处理 |
 | --- | --- |
-| `needs_clarification` | 正常返回获准候选。Skill 澄清后重试，无最终查询引用 |
+| `needs_clarification` | 维度或实体解析返回获准候选。Skill 澄清后重试，无最终查询引用 |
 | `ACCESS_DENIED`、`DEFINITION_UNAVAILABLE`、`CURSOR_EXPIRED` | 保持不可见对象的外部响应一致。游标失效后从已授权目录重新检索 |
 | `VERSION_CONFLICT`、`FIRST_PAYMENT_UNKNOWN` | 停止跨版或未知历史推导，取得合法回算条件或权威标签后重新规划 |
 | `GRAIN_UNSUPPORTED`、`UNSAFE_JOIN` | 指出缺失键、唯一性或分摊依据，不能靠简单去重修复 |
@@ -124,7 +124,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 
 ### 查询计划的请求与响应示例
 
-以下为本例按月和下单入口取数的 MCP 报文设计。整体计划使用相同约束，只将 `group_by` 改为 `["paid_month@1"]`。可信宿主将同次复盘的两个请求关联到同一计划组。两次执行都必须绑定同一份不可变的输入，整体人数在该输入上独立去重。
+以下为本例按月和下单入口取数的 MCP 报文设计。整体计划沿用[共同业务范围](../capabilities/logical-plan.md)，只将 `group_by` 改为 `["paid_month@1"]`。可信宿主将同次复盘的两个请求关联到同一计划组。两次执行都必须绑定同一份不可变的输入，整体人数在该输入上独立去重。
 
 ```json
 {
@@ -184,7 +184,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 
 | 情况 | 返回与处理 |
 | --- | --- |
-| 指标或角色有多种解释 | 搜索或解析成功，返回 `needs_clarification` 和获准候选。Skill 只追问会改变结果的选项，确认前不生成最终计划 |
+| 指标或角色有多种解释 | 指标搜索只返回可见列表，维度或实体解析有多个选项时返回 `needs_clarification`。Skill 只追问会改变结果的选项，确认前不生成最终计划 |
 | 实际输入版本与计划组不一致 | `SNAPSHOT_MISMATCH`。停止跨结果计算。获准重跑时让两份结果都绑定同一快照，重新验证控制总量 |
 | 只能读到局部历史 | `FIRST_PAYMENT_UNKNOWN`。说明缺少全局首付证据，允许改用经认证、已授权的标签。不得默默改成区域首购 |
 | 汇总粒度过粗或关联膨胀 | `GRAIN_UNSUPPORTED` 或 `UNSAFE_JOIN`。指出缺失的键、分摊或预聚合条件。只有等价且获准的来源可以重新规划 |

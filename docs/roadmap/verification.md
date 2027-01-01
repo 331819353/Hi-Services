@@ -4,7 +4,23 @@
 
 > **核验范围**　[工程规格 v0.1](../services/README.md)、配套[总架构 v0.3](../architecture/README.md)及原业务详设。记录的是设计材料和模拟样例的静态核对、独立复算与交叉评审，不代表生产验收。各项部署、性能、权限联调和外部操作均未在真实系统执行。
 
-[核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+[模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+
+<a id="module-audit"></a>
+
+## 逐模块复核后的验证范围
+
+本轮在 `73efe91` 的基础上复核[全部模块](../architecture/capability-review.md#modules)。每个模块都有一条带反例的修订记录，详细约束和验收仍由服务维护。下表只列本轮实际核对的材料和复算结果，原有各项检查口径见[既有核验记录](#results)。
+
+| 核对对象 | 可复查结果 | 如何推翻一个表面正常的结果 |
+| --- | --- | --- |
+| 责任归属 | 80 个唯一编号对应 80 篇独立设计和 80 条评审记录。12 个领域的逻辑表由 97 增至 103 | 核对新增的[物理对象版本](../services/data/data-model.md#table-data-object-version)、[资产绑定](../services/data/data-model.md#table-data-asset-binding)、[分页清单](../services/data/data-model.md#table-data-result-page)、[业务选择](../services/decision/data-model.md#table-decision-choice)、[整组提交](../services/action/data-model.md#table-action-submission)和[分项回执](../services/action/data-model.md#table-action-receipt-item)能否解释一次失败恢复 |
+| 工具契约 | 按[追踪表](traceability.md)核对 76 个名称的 77 个版本，154 个正例通过。删除必填项、注入额外字段、替换类型、非法枚举或日期的 2,946 个变体均被拒绝 | [四份收紧的契约](../architecture/capability-review.md#readiness)还需验证状态和业务值之间的关系。合法报文不能证明事实来自权威系统 |
+| 模拟调用 | 三份场景的 82 步、59 次工具调用均核对依赖及对应版本。用同一六步映射生成门店与支付的参数，12 次请求均吻合，10 个扰动样例均被识别 | 改变受众、版本、检查要求或有效期后重新核对。确认 P19 引用 P17 表格与嵌入检查，P21 的对象是最终消息。C06 的事实来自候选，不能指回 C01 的原始计划 |
+| 样本计算 | 三份 SQL 在隔离样本上复算。月支付 400、330 元，90 天净额 695 元，七日净额 170 元。预算 25 对中 4 对可行，按 900 人下限选 5 万和 3 万 | [退款边界](../services/data/capabilities/query-planner.md)分别试右端点和支付前时间。[预算切换](../services/action/capabilities/dispatch.md)同时核对两个中间状态。9 万超限，另一顺序仅 846 人 |
+| 文档完整性 | 从[首页](../README.md)检查可达性、锚点、Markdown 表格、代码围栏和结构化示例 | 每一行清单要能回到正确的模块，数据模型、工具主责和业务验收要能按相同编号追踪 |
+
+**证据范围**　模拟场景覆盖 36 个契约版本，余下 41 个仍需补充端到端运行证据。业务反例写明预期结果，人工审查与样例复算不能替代真实的并发故障注入、授权传播、外部回执和生产数据验证。[试点前的准入条件](../architecture/capability-review.md#readiness)按责任方列出取证要求。
 
 <a id="results"></a>
 

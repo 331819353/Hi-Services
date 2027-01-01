@@ -32,11 +32,13 @@
 | <a id="table-quality-requirement"></a>`quality_requirement`<br>[QUALITY-01](capabilities/requirements.md) | `requirement_ref`，检查集标识、版本、适用对象、定义、用途、阶段、最低标准、有效期和批准记录 | `(requirement_id, version)` 唯一。按作用域、生效区间查已激活版本 |
 | <a id="table-quality-check-spec"></a>`quality_check_spec`<br>[QUALITY-01](capabilities/requirements.md) | `(requirement_ref, check_id)`，检查类型、字段、独立基准、单位、计算精度、容差、严重度、失败方式 | 不允许同一版本隐藏必需项。按基准引用、方法版本及依赖反查 |
 | <a id="table-quality-run"></a>`quality_run`<br>[QUALITY-02](capabilities/readiness.md) · [QUALITY-04](capabilities/reconciliation.md) | `check_run_ref`，目标、计划摘要、任务与步骤、执行代次、租约、状态和截止 | `(run_id, step_id, request_key)` 唯一。按状态及租约找待恢复检查 |
-| <a id="table-quality-observation"></a>`quality_observation`<br>[QUALITY-02](capabilities/readiness.md) · [QUALITY-03](capabilities/dataset-validation.md) · [QUALITY-04](capabilities/reconciliation.md) | `(check_run_ref, attempt_id, check_id, scope_key)`，预期与实测、差额、采样框、证据和异常 | 主键防止重复计算计数。范围分片明确，完整性核验时不得遗漏或重复合并 |
+| <a id="table-quality-observation"></a>`quality_observation`<br>[QUALITY-02](capabilities/readiness.md) · [QUALITY-03](capabilities/dataset-validation.md) · [QUALITY-04](capabilities/reconciliation.md) | `(check_run_ref, shard_id, attempt_id, requirement_ref, check_id, scope_key)`，预期与实测、差额、采样框、证据和异常 | 主键防止重复计算计数。范围分片明确，完整性核验时不得遗漏或重复合并 |
 | <a id="table-quality-record"></a>`quality_record`<br>[QUALITY-03](capabilities/dataset-validation.md) · [QUALITY-05](capabilities/evidence-review.md) · [QUALITY-06](capabilities/validity.md) | `quality_ref`，目标版本、检查集、用途、范围、受众、结果、核验与失效上限、责任人和限制 | 每个成功检查运行最多一条最终记录。按目标、用途、策略、时间检索，不允许覆盖历史记录 |
 | <a id="table-quality-dependency"></a>`quality_dependency`<br>[QUALITY-03](capabilities/dataset-validation.md) · [QUALITY-04](capabilities/reconciliation.md) · [QUALITY-05](capabilities/evidence-review.md) · [QUALITY-06](capabilities/validity.md) | `(quality_ref, upstream_ref, role, scope_key)`，记录输入、基准、上游检查和产物范围 | 反向索引 `(upstream_ref, scope_key)`。禁止把本记录列为自身输入，版本依赖须可终止 |
 | <a id="table-quality-claim"></a>`quality_claim`<br>[QUALITY-05](capabilities/evidence-review.md) | `(quality_ref, claim_id, location_id)`，主张、绑定字段、证据、可见性和核验依据 | 同一主张可出现在多个位置。按产物位置核查未登记内容，检查结果放在产物外部 |
-| <a id="table-quality-validity"></a>`quality_validity`<br>[QUALITY-06](capabilities/validity.md) | `(quality_ref, revision)`，范围、撤销或替代原因、来源事件、登记与生效时间 | `(quality_ref, source_event_id, scope_key)` 唯一。以修订号和生效时间确定适用状态，乱序通知不得恢复旧记录 |
+| <a id="table-quality-validity"></a>`quality_validity`<br>[QUALITY-06](capabilities/validity.md) | `(quality_ref, revision)`，范围、撤销或替代原因、来源事件、登记与生效时间 | `(quality_ref, producer, source_event_id, scope_key)` 唯一。以修订号和生效时间确定适用状态，乱序通知不得恢复旧记录 |
+
+`quality_run` 另存所需检查集及版本、分片清单、覆盖摘要与冻结依赖代次。每个分片按 `(check_run_ref, shard_id)` 条件采用一次尝试，采用记录绑定范围和摘要。变更范围或基准要重开检查运行。`quality_validity` 关联替代记录、被替代范围和来源代次，允许同一目标不同分片有不同的有效状态。详见[部分替代](capabilities/validity.md#boundary)。
 
 ### 写入与并发复核
 

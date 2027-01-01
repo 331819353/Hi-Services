@@ -277,19 +277,22 @@ steps:
     at: '2026-07-28T09:05:00+08:00'
     profile: plan
     needs:
+      - C01
+      - C03
+      - C04
       - C05
     tool: rule.evaluate
     version: 1
     arguments:
       rule_ref: acq_budget@1
-      facts_ref: facts_budget_aug_plan@1
+      facts_ref: facts_budget_aug_candidates@1
       subject_ref: sc_budget_aug_s5_f3@1
       mode: SIMULATE
       scenario: campaign_limit_allocation
       business_at: '2026-07-28T09:05:00+08:00'
     result:
       rule_ref: acq_budget@1
-      facts_ref: facts_budget_aug_plan@1
+      facts_ref: facts_budget_aug_candidates@1
       subject_ref: sc_budget_aug_s5_f3@1
       mode: SIMULATE
       evaluation_ref: eval_budget_aug_01
@@ -304,7 +307,7 @@ steps:
         - sc_budget_aug_s5_f3@1
         - an_response_aug@1
         - an_demand_aug@1
-    expect: 试算只能支持建议，不能据此配置。
+    expect: 受信流程用 C01 的冻结计划、C03 候选表及 C04、C05 核验记录派生候选事实包，校验所选 5 加 3 的约束。试算只能支持建议，不能据此配置。
 
   - id: C07
     at: '2026-07-28T09:06:00+08:00'

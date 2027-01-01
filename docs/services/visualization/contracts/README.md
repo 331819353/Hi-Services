@@ -16,7 +16,7 @@
 
 - **[`report-delivery`](../../../skills/README.md#S16)** 在 P1 根据目的、受众、目标与授权选择交付方式。报告可审核、用户可下载、允许群发分别判断。把模板换成 PPT 无需新建一个 Skill。
 
-公共输入由宿主提供可信身份、运行、用途及授权上下文。各工具都返回受控的 `artifact_ref`、内容类型、来源摘要、适用范围、检查状态和限制。预览凭据按需签发，不能嵌入可转发的永久链接。
+公共输入由宿主提供可信身份、运行、用途及授权上下文。各工具都返回受控的 `artifact_ref` 和冻结时的检查状态。来源、受众、限制及成品位置通过对应的清单核实。预览凭据按需签发，不能嵌入可转发的永久链接。
 
 [契约目录](visualization.yaml)定义五个计算工具。每个例子给出 `arguments` 和冻结当时的 `result`。调用者可以直接请求已知格式的单一产物。业务需求涉及受众、叙事、选择图表或安排多组件时，才需要 [`report-generation`](../../../skills/README.md#S04) 组织多个步骤。
 
@@ -60,7 +60,7 @@ P0 v1 · 算 · [VIS-04 内容组合](../capabilities/composition.md) · [工作
 | --- | --- |
 | 业务输入 | 模板、块引用、带依据的论断、范围、目标格式 `markdown` 或 `html` |
 | 成功产物 | 冻结草稿及论断清单 |
-| 拒绝或降级 | 缺关键证据时仅生成受限问题说明。无权限则拒绝 |
+| 拒绝或降级 | 缺关键证据时退回补证。受限诊断须另行请求并核实排错权限 |
 | 主模块和阶段 | [VIS-04](../capabilities/composition.md)，P0 |
 | 输入的关键约束 → 返回 | 模板、受众、`html / markdown`、内容模式 → 正式草稿或受限说明 |
 | 何时使用 | `report` 需要组件与待核论断清单 `claims_ref`，返回的 `claim_manifest_ref` 已固定成品位置。`diagnostic` 只取脱敏缺口。两种模式互斥。正式草稿仍待核验 |
@@ -98,6 +98,7 @@ P1 v1 · 算 · [VIS-05 文件适配与检查](../capabilities/export.md) · [�
 ## 跨入口约束与错误处理
 
 - **通用路径**　每个工具先经 [VIS-01](../capabilities/template-registry.md)、02。[VIS-03](../capabilities/components.md) 与 [VIS-04](../capabilities/composition.md) 的输出通过 [VIS-05](../capabilities/export.md) 检查后由 [VIS-06](../capabilities/artifact-access.md) 冻结。[VIS-05](../capabilities/export.md) 的办公文件路径复用原稿绑定，按成品重新核验。导出响应保留[原始紧凑结构](#mcp)，来源、可见范围和限制随文件清单登记。
+- **清单解析**　复核器按 `artifact_ref` 在受控登记中读取精确版本及其清单，核实内容摘要、用途与受众。图形的 `field_map_ref`、表格的 `cell_map_ref` 仅定位字段或单元格。单独复核组件或文件时，`claim_manifest_ref` 从其冻结清单取，覆盖实际文字、位置、替代内容与证据。导出回包未带 `manifest_ref` 时走同一登记路径。诊断稿没有正式论断清单。
 - **复核路径**　[`report-review`](../../../skills/README.md#S05) 复用 [`quality.validate_calculation`](../../quality/contracts/README.md#validate_calculation) 与 [`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence)，引用仍有效的独立检查。作者自检不能替代此路径。已确认的高风险缺项和 `BLOCK` 停止后续使用。
 - **正文路径**　`renderBody` 只供已登记、获准的内部工作流调用。以模板和精确证据生成独立受控产物，不接受模型提交的自由文本。[`report-delivery`](../../../skills/README.md#S16) 核对报告与消息正文后，根据意图申请 [`action.send_message`](../../action/contracts/README.md#send_message) 或 [`action.publish_report`](../../action/contracts/README.md#publish_report)。工单走独立动作授权流程。两条流程均无权通过展示工具提交外部动作。
 - **错误处理**　`ACCESS_DENIED`、`REFERENCE_EXPIRED`、`TEMPLATE_MISMATCH` 要求重新判断可用范围或版本。`QUALITY_BLOCKED`、`BINDING_MISMATCH`、`CLAIM_UNSUPPORTED` 退回补证。`CHART_UNSUPPORTED`、`BATCH_MISMATCH`、`CONTENT_UNSAFE` 分别要求更换图形、重新锁定批次、隔离产物。`RENDER_LIMIT` 退回调整规模。仅瞬时的 `RENDER_UNAVAILABLE` 在平台剩余预算内重试。
@@ -131,4 +132,4 @@ P1 v1 · 算 · [VIS-05 文件适配与检查](../capabilities/export.md) · [�
 
 `evidence_check: PENDING` 说明编排器仍在等待该文件的有效 `quality_ref`。它属于流程进度，质量结论只有 `PASS`、`WARN` 和 `BLOCK`。
 
-重试同一内容生成任务时校验输入版本、格式、模板、用途及可见范围。相同条件下可以返回既有产物，再核实现时权限和时效。输出超过体积限制时明确失败或按核准的同键分册方案生成完整清单，不能悄悄截断明细。
+重试同一内容生成任务时校验输入版本、格式、模板、用途及可见范围。相同条件下可以返回既有产物，再核实现时权限和时效。v1 一次导出只返回一个文件。超过约定的行数、页数或字节限制返回 `RENDER_LIMIT`。例如工作簿上限为 50,000 行时，第 50,001 行不能悄悄丢弃。若业务同意分册，须先核准各册范围及完整性，再逐册生成与复核。

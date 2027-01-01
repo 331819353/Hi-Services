@@ -44,6 +44,8 @@ method:
   method_ref: rate_difference@1
   contracts: [analytics.trend@1, analytics.trend@2]
   measure_kind: rate
+  accepted_periods: [calendar_day]
+  statistical_scope: distinct_within_window
   roles:
     window: local_date
     group: category
@@ -74,6 +76,14 @@ binding:
 ```
 
 这段配置由服务端解析，不能作为 `analytics.trend@1` 的扩展参数提交。只有目标粒度的整体结果时，使用获准的直接读取绑定，不再叠加渠道合计。若整体与分组同时输入，分别作为核对量和计算明细，禁止一起汇总。
+
+<a id="boundary"></a>
+
+### 工具支持自然月，日方法能否跟着扩展
+
+`resolveMethod` 对工具、方法和绑定分别检查粒度。上例 `contracts` 表示允许接入的报文版本，`accepted_periods` 只含自然日。v2 的月比率请求须选择已批准的月方法，由绑定证明使用月内去重集合。不能把 `visitor_day` 当成月内唯一访客。没有相容方法就返回 `WINDOW_MISMATCH`，不按字段齐全程度选取日方法。
+
+例如另一个指标要求当月有效访客中当月支付的人数占比。某月只有两个有效访问日，甲两日均访问，乙仅第二日访问，甲第一日支付一次。按月去重转化率为 1/2，累加日访客算出 1/3。只给两行日计数时须拒绝月去重请求。若具备月度去重结果、批准方法和覆盖证明，复核值应为 50%。以访客日为分母的另一项指标需要单独定义。
 
 ## 验收方法
 

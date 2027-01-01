@@ -1,6 +1,6 @@
 # 决策服务
 
-[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/decision.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/decision.yaml) · [本服务逐项评审](../../architecture/capability-review.md#decision)
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 决策服务](../../architecture/README.md#decision)。面向业务负责人、财务、分析师、RDE 和 Agent 接入方。本文的政策、模型、授权编号、回执和实绩均为模拟数据，用于方案评审与手算。没有实际下发预算、开展实验或取得业务审批。
 

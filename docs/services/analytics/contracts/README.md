@@ -102,7 +102,7 @@ P1 v1 · 算 · [ANA-04 估计与推断](../capabilities/inference.md) · [工�
 | --- | --- |
 | 主要 Skill | [`experiment-evaluation`](../../../skills/README.md#S11) |
 | 关键输入 → 核心输出 | 分配证据、检验设计、分析样本 → 效应、区间、p 值、护栏 |
-| 失败或降级条件 | 分组混乱、观察未满或检验计划不匹配时不做正式实验判断 |
+| 失败或降级条件 | 分组混乱、观察未满或检验计划不匹配时不做正式实验判断。v1 的[单侧检验与区间](../capabilities/inference.md#experiment)各有约定，不接受事后改方向 |
 | 执行关键输入 → 可复核结果 | 实验分配和检验设计 → 估计、区间、检验及限制 |
 
 <a id="causal_inference"></a>
@@ -187,7 +187,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 
 [总架构的 `analytics.trend` 例子](../../../platform/contracts/README.md#contracts)以日比率为限定契约 v1，输入含 `baseline_date` 和 `current_date`。月度金额作为 v2 能力在 P1 与分解场景一起验收，工具名保持不变。宿主在注册信息中选择兼容版本，不能靠改变度量名称来绕过旧 Schema。
 
-建议 v2 将调用分为带判别字段的互斥分支。`measure_kind` 必须与 `metric_ref` 的登记类型一致。每个窗口用业务日期的起点和右开端点表达，配 IANA 时区。服务端核验日历边界、粒度、实际覆盖和允许的比较方式。分支不接受额外字段。
+v2 将调用分为带判别字段的互斥分支。选择月窗口时还须核实[方法支持的统计粒度](../capabilities/method-registry.md)，日比率方法不能自动扩展到月去重。`measure_kind` 必须与 `metric_ref` 的登记类型一致。每个窗口用业务日期的起点和右开端点表达，配 IANA 时区。服务端核验日历边界、粒度、实际覆盖和允许的比较方式。分支不接受额外字段。
 
 | 类型 | 度量约束 | 输出约束 |
 | --- | --- | --- |

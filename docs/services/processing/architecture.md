@@ -43,7 +43,7 @@ flowchart TB
 | 步骤 | 变换与依据 | 控制量或退出条件 |
 | --- | --- | --- |
 | 1. 锁定输入 | `ds_pay_7d@1`、`ds_refund_7d@1` 与 `snap_order_7d@1` 所列实际来源匹配。先检查水位、分区、键与金额 | 两笔支付共 20,000 分。两笔退款共 3,000 分。缺退款分区先停止 |
-| 2. 匹配支付 | 以退款为左侧，[`processing.join`](contracts/README.md#join) 按原支付键匹配唯一支付，保留退款键和原支付时间。[`processing.transform`](contracts/README.md#transform) 标记窗口归属 | R1、R2 都命中 P1。记录目标外、窗外和无法识别原支付的不同原因。无法识别项会影响范围时停止 |
+| 2. 匹配支付 | 以退款为左侧，[`processing.join`](contracts/README.md#join) 按原支付键匹配唯一支付，保留退款键和原支付时间。[`processing.transform`](contracts/README.md#transform) 标记窗口归属 | R1、R2 都命中 P1。先拒绝时间缺失和早于支付的退款，再区分目标外、七日后和无法识别原支付。无法识别项会影响范围时停止 |
 | 3. 汇总退款 | [`processing.aggregate`](contracts/README.md#aggregate) 按原支付键汇总已核验退款，产生 `ds_refund_by_pay@1` | 一行 P1，总额 3,000 分，保留两条退款的计数。校验非空正值，累计不超过原支付 |
 | 4. 还原支付表 | [`processing.join`](contracts/README.md#join) 从完整成熟支付出发，左关联每个支付键至多一行的退款汇总，交付 `ds_pay_refund@1` | 成功匹配 1 笔，未匹配 1 笔。支付键集合不变，行数 2，支付仍为 20,000 分 |
 | 5. 计算净额 | [`processing.transform`](contracts/README.md#transform) 对来源完整且确无退款的 P2 补零，逐笔计算支付减退款，调用 [`processing.aggregate`](contracts/README.md#aggregate) 汇总到订单 | `ds_order_7d_tmp@1` 每单一行。O1 为 9,000 分，O2 为 8,000 分。输入输出总净额均为 17,000 分 |
@@ -177,13 +177,12 @@ refund(refund_id, payment_id, refunded_at, refund_fen) AS (
 ),
 per_pay AS (
     SELECT p.payment_id,
-           CASE WHEN COUNT(r.refund_fen) = COUNT(*)
-                     AND MIN(r.refund_fen) > 0
+           CASE WHEN COUNT(r.refunded_at) = COUNT(*) AND MIN(r.refunded_at) >= MAX(p.paid_at)
+                     AND COUNT(r.refund_fen) = COUNT(*) AND MIN(r.refund_fen) > 0
                      AND SUM(r.refund_fen) <= MAX(p.paid_fen)
                 THEN SUM(r.refund_fen) END AS refund_fen
     FROM refund r JOIN pay p ON p.payment_id = r.payment_id
-    WHERE r.refunded_at >= p.paid_at
-      AND r.refunded_at < datetime(p.paid_at, '+7 days')
+    WHERE r.refunded_at IS NULL OR r.refunded_at < datetime(p.paid_at, '+7 days')
     GROUP BY p.payment_id
 ),
 matched AS (
@@ -199,4 +198,4 @@ GROUP BY order_id
 ORDER BY order_id;
 ```
 
-输出依次应为 `O1 / 12000 / 3000 / 9000` 和 `O2 / 8000 / 0 / 8000`。若添加合法退款 `('R3','P1','2026-06-08 10:00:00',100)`，金额不变。若任一命中退款金额异常，受影响订单的退款与净额为空，不能将其从合计中忽略后发布。
+输出依次应为 `O1 / 12000 / 3000 / 9000` 和 `O2 / 8000 / 0 / 8000`。若添加合法退款 `('R3','P1','2026-06-08 10:00:00',100)`，金额不变。将 R2 时间改为 `NULL` 或 6 月 1 日 09:59:59，O1 的退款与净额均应为空。时间异常须同金额异常一起阻断，不能把 R2 当作窗外记录并发布 10,000 分净额。
