@@ -4,7 +4,22 @@
 
 > **核验范围**　[工程规格 v0.1](../services/README.md)、配套[总架构 v0.3](../architecture/README.md)及原业务详设。记录的是设计材料和模拟样例的静态核对、独立复算与交叉评审，不代表生产验收。各项部署、性能、权限联调和外部操作均未在真实系统执行。
 
-[宿主适配](#host-review) · [模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+[工程架构](#engineering) · [宿主适配](#host-review) · [模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+
+<a id="engineering"></a>
+
+## 工程设计与现有规格的静态核对
+
+[工程总体设计](../engineering/README.md#topics)及七篇专题描述拟议的工程边界。下表记录文档和样本之间的核对口径。运行时保障需按[工程验收清单](../engineering/README.md#checks)另行验证。
+
+| 设计材料 | 核对方法与范围 |
+| --- | --- |
+| [Service](../engineering/service.md#layout) 和 [Control](../engineering/control.md#ports) | 从领域包回查 12 个服务的 72 个模块，从 8 个控制包回查 29 个内部端口。32 类控制记录按归属列出，其中 9 类运行记录见[工作流](../engineering/workflow.md#execution) |
+| [契约调用](../engineering/contracts.md#month)和 [MCP 报文](../engineering/mcp.md#call) | 用现有目录的名称和主版本核对月报 14 次调用。比较工具参数、结构化结果和领域示例。协议版本与领域主版本分开判断 |
+| [方法包](../engineering/skills.md#catalog)和[宿主映射](../engineering/deerflow.md#mapping) | 按 S01–S24 对照现有分支，另列三处建议增补。核对支付助手的候选范围、只读绑定和平台运行号，保留原始追踪口径 |
+| [托管工作流](../engineering/workflow.md#segment) | 在支付与门店样本中核对两组六步操作、字段和先决条件。分清原始联调步骤、工程扩展示例与待执行的故障演练 |
+
+**静态验证结果**　按 [MCP 两版协议](../engineering/mcp.md#protocol)分别核验 77 组工具描述、请求、结果和 6 种发现清单。月报 14 次调用的业务参数逐项通过领域输入校验。第 09 步的 [MCP 请求](../engineering/mcp.md#call)、[Service API 正文和结果](../engineering/contracts.md#projection)、[控制上下文](../engineering/control.md#context)能按同一操作和运行对照。金额差额、人数与人均贡献、渠道贡献均与[月报复算](../services/semantic/architecture.md#walkthrough)一致。尚需实机验证 SDK 兼容性、宿主权限、并发恢复及外部回执。
 
 <a id="host-review"></a>
 

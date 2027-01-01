@@ -1,6 +1,6 @@
 # CP05　计算与资源
 
-[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md)
+[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md) · [CP05 工程边界](../../engineering/control.md#cp05)
 
 ## 预算足够启动两项并发读取吗？
 

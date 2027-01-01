@@ -1,6 +1,6 @@
 # 语义服务的架构与业务流程
 
-[文档首页](../../README.md) / [全部服务](../README.md) / [语义服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/semantic.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md) / [语义服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/semantic.yaml) · [语义包与计划](../../engineering/service.md#semantic)
 
 <a id="case"></a>
 

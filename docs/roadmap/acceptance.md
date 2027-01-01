@@ -4,7 +4,7 @@
 
 > **状态**　v0.1 设计提案，配套[总架构](README.md#roadmap)。这是一套未来可以逐项执行的验收用例。文中的数字为设计基准，现有静态检查和独立复算见[审查记录](../architecture/review.md#verification)。所有运行态测试初始状态均为**待执行**。
 
-[分服务工程验收](../services/README.md#services) · [工具与验收追踪](traceability.md) · [跨域反例](../scenarios/README.md#negative) · [故障注入](../platform/acceptance.md#acceptance)
+[分服务工程验收](../services/README.md#services) · [工程发布检查](../engineering/README.md#checks) · [工具与验收追踪](traceability.md) · [跨域反例](../scenarios/README.md#negative) · [故障注入](../platform/acceptance.md#acceptance)
 
 [验收方法](#method) · [P0 的 20 项任务](#p0) · [P1 的闭环与事故回放](#p1) · [P2 的决策与复盘](#p2) · [工具覆盖](#coverage) · [放行与签字](#gates)
 

@@ -8,6 +8,8 @@
 
 [选择接入方式](#paths) · [交付与版本](#distribution) · [接入与授权](#onboarding) · [服务接口](#service-api) · [运行与迁移](#runs) · [支付案例](#payment)
 
+工程接入可分别核对 [Service API 投影](../engineering/contracts.md#projection)、[MCP 版本与传输](../engineering/mcp.md#protocol)、[Skill 跨宿主分发](../engineering/skills.md#hosts)和[任务提交与接管](../engineering/workflow.md#submit)。
+
 <a id="paths"></a>
 
 ## 外部团队按已有能力选择入口

@@ -19,6 +19,8 @@
 | 处理长任务、切换宿主或撤销访问 | [运行和接管边界](host-integration.md#runs) · [故障验收](../platform/acceptance.md#hosts) |
 | 评估 DeerFlow 在团队内的适用性 | [只读绑定样例](deerflow.md#binding) · [上线与退出条件](deerflow.md#rollout) |
 
+把专家组合交给宿主时，先解析[方法包及工具依赖](../engineering/skills.md#dependencies)，再核对[专家模板与宿主投影](../engineering/deerflow.md#experts)。需要定时触发、等待或接管的任务另见[托管条件](../engineering/workflow.md#boundary)。
+
 <a id="routing"></a>
 
 ## 从需求到专家模板

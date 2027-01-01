@@ -1,6 +1,6 @@
 # 建设路线、工作包与放行条件
 
-[文档首页](../README.md)　　[工具追踪](traceability.md) · [业务验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md)
+[文档首页](../README.md)　　[工具追踪](traceability.md) · [业务验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md) · [工程交付顺序](../engineering/README.md#roadmap) · [构建影响](../engineering/README.md#changes)
 
 > **工程规格 v0.1**　配套[总架构分期](#roadmap)、[各阶段验收用例](acceptance.md)和[契约追踪表](traceability.md)。以下是供评审和排期使用的工作包，均为待实施设计，不代表实际开发进度。
 

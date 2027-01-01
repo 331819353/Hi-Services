@@ -1,6 +1,6 @@
 # CP07　审计与运行观测
 
-[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md)
+[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md) · [CP07 工程边界](../../engineering/control.md#cp07)
 
 ## 外部提交超时后，凭什么确认动作是否生效？
 

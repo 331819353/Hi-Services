@@ -1,6 +1,6 @@
 # DeerFlow 可选 Agent 模块设计
 
-[专家组合](README.md) · [通用接入约定](host-integration.md) · [运行架构](../architecture/README.md#architecture) · [替换与停用验收](../platform/acceptance.md#hosts)
+[专家组合](README.md) · [通用接入约定](host-integration.md) · [运行架构](../architecture/README.md#architecture) · [替换与停用验收](../platform/acceptance.md#hosts) · [宿主工程设计](../engineering/deerflow.md) · [退出演练](../engineering/deerflow.md#exit)
 
 **决策状态**　候选方案，尚未选定部署版本或接入真实系统。DeerFlow 可以作为分析团队自用的 Agent 基座，负责从对话到任务的交互。Hi-Services 的 Skill 分发、MCP Server、服务 API、托管工作流和权限体系均可独立部署。外部 Agent 直接接入这些能力，无须创建 DeerFlow 账号、线程或工作区。
 

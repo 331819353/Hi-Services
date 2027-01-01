@@ -1,6 +1,6 @@
 # CP04　调度与事件
 
-[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md)
+[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md) · [CP04 工程边界](../../engineering/control.md#cp04)
 
 ## 重复触发和迟到更正如何分别处理？
 

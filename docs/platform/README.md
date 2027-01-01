@@ -1,6 +1,6 @@
 # 平台共用能力与部署设计
 
-[文档首页](../README.md)　　[跨服务契约](contracts/README.md) · [平台验收](acceptance.md) · [领域服务](../services/README.md) · [平台模块评审](../architecture/capability-review.md#platform)
+[文档首页](../README.md)　　[跨服务契约](contracts/README.md) · [平台验收](acceptance.md) · [领域服务](../services/README.md) · [平台模块评审](../architecture/capability-review.md#platform) · [Control 工程设计](../engineering/control.md)
 
 > **版本**　v0.1 设计提案，配套[总架构 v0.3](../architecture/README.md)。适用于同一个分析团队接入多个内部或外部 Agent 的场景。平台统一维护跨服务契约与故障处置规则。文中的状态、限额和标识均为设计示例，尚无生产运行数据。
 
@@ -73,7 +73,7 @@ flowchart TB
 | 平台托管任务 | 由 CP03 接收具名流程的输入，验证目标、依赖和实际步骤 | 只开放获准的提交和状态操作，禁止外部修改检查点或直接恢复等待 |
 | 定时任务或事件 | 已批准的订阅、业务时区和计划版本决定触发 | 核验责任人、委托、业务窗口及停用机制，内部对话模块离线不影响独立调度 |
 
-MCP 连接可以使用本地 stdio 或共享的 HTTPS Streamable HTTP。初始化协商协议版本与能力，按主体调用 `tools/list`，用 `tools/call` 调用已授权工具。工具注册清单、托管工作流状态和审批状态由 Hi-Services 与权威系统管理。能力发现不表示授权已经完成。
+MCP 连接可以使用本地 stdio 或共享的 HTTPS Streamable HTTP。按照[版本对应的接入流程](../engineering/mcp.md#protocol)声明能力，按主体调用 `tools/list`，用 `tools/call` 调用已授权工具。工具注册清单、托管工作流状态和审批状态由 Hi-Services 与权威系统管理。能力发现不表示授权已经完成。
 
 ### 依赖方向
 
@@ -119,6 +119,8 @@ flowchart TB
 3. **定义结果**　独立结果的业务键、内容摘要、来源、状态、证据和过期时间。明确一项成功究竟证明什么。
 4. **约定故障语义**　区分参数错误、技术失败、业务拒绝和结果未知。给出重试条件、查询原操作方法、失效范围和升级负责人。
 5. **冻结验证材料**　至少一条正例、一条应当拒绝的反例、一条跨场景复用样例和一个撤权或中断恢复用例。声明哪些结果必须完全一致，哪些只能在误差范围或人工判断下通过。
+
+控制面的[受信调用](../engineering/control.md#context)和[托管任务](../engineering/workflow.md#submit)使用独立的权限边界。共享镜像、工作池和拆分条件见[工程部署](../engineering/README.md#deployment)。
 
 <a id="deployment"></a>
 

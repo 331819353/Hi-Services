@@ -1,6 +1,6 @@
 # 分析服务的架构与业务流程
 
-[文档首页](../../README.md) / [全部服务](../README.md) / [分析服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/analytics.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md) / [分析服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/analytics.yaml) · [分析包与复核](../../engineering/service.md#analytics)
 
 <a id="case"></a>
 

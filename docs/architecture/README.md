@@ -1,6 +1,6 @@
 # Hi-Services 总体架构
 
-[文档首页](../README.md)　　[评审结论](review.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [80 项能力评审](capability-review.md)
+[文档首页](../README.md)　　[评审结论](review.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [80 项能力评审](capability-review.md) · [工程总体设计](../engineering/README.md)
 
 > **状态**　v0.3 设计提案，面向分析团队、RDE、数据平台和 Agent 接入方。本版补齐 12 个领域服务的详细设计和跨服务契约，沿用 v0.2 的 **24 个任务型 Skill 和 76 个 MCP 工具**。文中的能力、数据和调用均用于方案评审，未接入生产环境。
 
@@ -88,7 +88,7 @@ flowchart TB
 
 跨服务的身份、数据可用性、质量、状态迁移及失败恢复采用[平台运行与治理契约](../platform/README.md)。内部专家按[组合方案](../agents/README.md)限制分支，外部自有 Agent 按登记的任务或单项操作范围接入。即使模型跳过步骤，服务端也要拒绝缺少必要输入版本、检查或批准的请求。
 
-本地开发可通过标准输入输出（stdio）连接 MCP Server。共享部署建议通过 HTTPS 上的 Streamable HTTP 接入。客户端初始化时协商协议版本和能力，按授权发现工具。支持 MCP Resources 的宿主还可按需读取受控文档与模板。
+本地开发可通过标准输入输出（stdio）连接 MCP Server。共享部署建议通过 HTTPS 上的 Streamable HTTP 接入。按[协议版本](../engineering/mcp.md#protocol)声明能力和发现工具。首期只开放工具，后续双方均支持并获准使用 MCP Resources 时，再按需读取受控文档与模板。
 
 支持 Skill 的宿主可以加载获准的分析方法。只支持 MCP 时可直接发现和组合授权工具。需要平台代办时另接具名任务入口。仅靠工具发现无法取得完整方法，也不会自动创建托管工作流。
 
@@ -179,6 +179,8 @@ v0.1 的 12 张服务表按归属服务列出 59 个候选 Skill。其中 39 行
 | 生成报告、外发、查询回执经常连续出现 | 合并进同一个操作会扩大权限，超时重试可能重复发送 | 草稿与交付分开，发送与查回执维持独立工具 |
 
 评审依据是现有设计、示例和可验证的业务分支。仓库还没有生产调用记录，以下合并属于待试点验证的建议。目录规模、单个 Agent 可见的工具数、单次任务实际调用次数分别统计。
+
+关于一个领域操作如何由 Service API 和 MCP 共用、由 Skill 引用，见[契约投影](../engineering/contracts.md#projection)和[任务分支解析](../engineering/skills.md#dependencies)。
 
 <a id="catalog"></a>
 
@@ -374,7 +376,7 @@ Dataset 的 `READY` 只说明已完整写入。工作流在每个交付点检查
 
 ### 平台通用能力的建设责任
 
-这八项能力分别对应工程规格 [CP01](../platform/capabilities/registry.md)–[CP08](../platform/capabilities/evaluation.md)。关于领域模块提供哪些输入、平台统一哪些事务与权限、失败后从哪里恢复，见[模块与责任](../platform/README.md#modules)、[CP03 任务编排](../platform/capabilities/orchestration.md)和[CP04 调度与事件](../platform/capabilities/events.md)和[三条端到端样例](../scenarios/README.md)。
+这八项能力分别对应工程规格 [CP01](../platform/capabilities/registry.md)–[CP08](../platform/capabilities/evaluation.md)。关于领域模块提供哪些输入、平台统一哪些事务与权限、失败后从哪里恢复，见[模块与责任](../platform/README.md#modules)、[CP03 任务编排](../platform/capabilities/orchestration.md)、[CP04 调度与事件](../platform/capabilities/events.md)和[三条端到端样例](../scenarios/README.md)。工程上由[控制模块](../engineering/control.md#layout)和[工作池](../engineering/workflow.md#deployment)分别落实。
 
 ### 长任务、重试与降级
 

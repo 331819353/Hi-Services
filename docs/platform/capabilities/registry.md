@@ -1,6 +1,6 @@
 # CP01　能力目录与发布
 
-[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md)
+[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md) · [CP01 工程边界](../../engineering/control.md#cp01)
 
 ## 如何在同一业务日选中唯一的定义和依赖？
 

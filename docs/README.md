@@ -11,6 +11,8 @@
 | 工作目标 | 从这里开始 |
 | --- | --- |
 | 了解团队分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) |
+| 规划产品仓库和独立发布 | [工程架构总体设计](engineering/README.md) · [Service](engineering/service.md) · [统一契约](engineering/contracts.md) · [MCP Server](engineering/mcp.md) |
+| 组织专家和长任务 | [Skills](engineering/skills.md) · [DeerFlow 与专家 Agent](engineering/deerflow.md) · [托管工作流](engineering/workflow.md) · [Control](engineering/control.md) |
 | 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
 | 核对各服务共同依赖的机制 | [8 个平台模块](platform/README.md#modules) · [公共对象与调用协议](platform/contracts/README.md) · [故障演练](platform/acceptance.md) |
@@ -19,7 +21,7 @@
 | 沿业务案例核对上下游 | [门店缺货、支付日报、投放复盘](scenarios/README.md) · [经营分析与交付案例](scenarios/analysis.md) |
 | 拆解建设计划并验证范围 | [分期和工作包](roadmap/README.md) · [76 个工具与 77 组契约](roadmap/traceability.md) · [业务验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
 
-**维护规则**　每个服务的首页说明职责与模块划分。跨模块流程写在架构页，具体步骤、异常恢复和验证方法写在各自的能力页。共享表与约束由数据模型页维护，工具字段和示例以所属服务的契约 YAML 为准。身份、调度、审批等公共约束由平台目录统一维护。改动接口时，同步检查任务分支、追踪表和联调样例。
+**维护规则**　每个服务的首页说明职责与模块划分。跨模块流程写在架构页，具体步骤、异常恢复和验证方法写在各自的能力页。共享表与约束由数据模型页维护，工具字段和示例以所属服务的契约 YAML 为准。身份、调度、审批等公共约束由平台目录统一维护。[工程设计](engineering/README.md#topics)维护源码分层、投影生成、发布和部署边界，拟议路径以工程总览为准。改动接口时，同步检查任务分支、追踪表和联调样例。
 
 **示例路径**　核对华东新客 90 天净支付额，先看[对账范围](services/data/architecture.md#case)，再看[SEMANTIC-06 逻辑计划与解释](services/semantic/capabilities/logical-plan.md)怎样把口径交给[DATA-02 物理规划与编译](services/data/capabilities/query-planner.md)。对照[`data.query`](services/data/contracts/README.md#query)和[`data_snapshot`](services/data/data-model.md#table-data-snapshot)确认读取版本，用[SQL 样本](services/data/architecture.md#fixture)复算，最后按[D05](services/data/acceptance.md#check-d05)核对 7 位付款人的 69,500 分净额。
 
@@ -46,6 +48,7 @@
 | 读者要决定的事 | 建议顺序 |
 | --- | --- |
 | 业务负责人要判断范围与投入 | [需求覆盖与边界](architecture/README.md#scope) → [审查与待决项](architecture/review.md) → [阶段放行](roadmap/acceptance.md#gates) |
+| 研发和运维要判断一次变更影响 | [工程目录](engineering/README.md#layout) → [依赖方向](engineering/README.md#dependencies) → [变更影响](engineering/README.md#changes) → [发布和回退](engineering/README.md#release) |
 | RDE 要组装一个专家 | [选择入口](agents/README.md#routing) → [15 种专家组合](agents/README.md#recipes) → [华东新客模板](agents/README.md#example) → [多专家协作](agents/README.md#coordination) |
 | 指标与数仓负责人要厘清谁生成 SQL | [四个语义模型](services/semantic/architecture.md#models) → [取数规划](services/data/capabilities/query-planner.md#planning) → [统一计算框架](services/data/capabilities/query-planner.md#compute) → [数据集生命周期](services/data/capabilities/dataset.md#lifecycle) |
 | 分析师要解释一个数字 | [月报复盘](services/semantic/architecture.md#walkthrough) → [截止日对账](services/data/architecture.md#walkthrough) → [退款关联反例](services/processing/architecture.md#case) → [解释和推断](services/analytics/architecture.md#case) |

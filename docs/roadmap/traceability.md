@@ -1,6 +1,6 @@
 # 工具版本、模块、工作包和验收追踪
 
-[文档首页](../README.md)　　[工作包](README.md) · [业务验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md)
+[文档首页](../README.md)　　[工作包](README.md) · [业务验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md) · [契约移交](../engineering/contracts.md#layout) · [方法包依赖](../engineering/skills.md#catalog)
 
 > **工程规格 v0.1**　场景团队可从一个工具找到对应的领域模块、建设工作与验收入口。共 76 个逻辑名称、77 组契约，覆盖原 24 个 Skill 和 45 个业务用例。下表是追踪关系，结果仍待真实系统验收。
 

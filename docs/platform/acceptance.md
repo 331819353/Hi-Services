@@ -1,6 +1,6 @@
 # 平台验收与故障演练
 
-[文档首页](../README.md) / [平台设计](README.md)　　[平台模块](README.md#modules) · [跨服务契约](contracts/README.md) · [领域服务](../services/README.md)
+[文档首页](../README.md) / [平台设计](README.md)　　[平台模块](README.md#modules) · [跨服务契约](contracts/README.md) · [领域服务](../services/README.md) · [控制层验收](../engineering/control.md#acceptance) · [工作流演练](../engineering/workflow.md#acceptance)
 
 <a id="checks"></a>
 

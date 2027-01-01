@@ -4,7 +4,7 @@
 
 > **评审对象**　总架构 v0.2、语义与数据服务初稿、此前围绕通用能力平台的业务讨论，以及补全后的跨服务设计。**输出基线**　总架构 v0.3，语义和数据详设 v0.2，其他详设及配套方案 v0.1。本文是方案审查记录，不代表任何生产系统已经通过验收。
 
-[通用能力工程设计](../services/README.md) · [增补规格的静态验证、交叉评审与待核实项](../roadmap/verification.md)
+[领域能力详设](../services/README.md) · [工程总体设计](../engineering/README.md) · [增补规格的静态验证、交叉评审与待核实项](../roadmap/verification.md)
 
 [结论](#conclusion) · [原设计复核](#foundation) · [跨服务问题](#risks) · [业务证据链](#trace) · [关键取舍](#decisions) · [已核验事项](#verification) · [实施前待决项](#open)
 

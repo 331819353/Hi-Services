@@ -12,6 +12,8 @@
 
 **使用范围**　场景文件用于设计评审与研发联调。没有创建可运行服务、安装 Skill、注册 MCP 工具、连接企业数据或发起外部业务操作。开始试点前需确认[现网身份、数据、额度和回执条件](../roadmap/README.md#decisions)。
 
+按工程决策阅读样本，可从[门店替换口径](../engineering/deerflow.md#inventory)、[支付日报补数](../engineering/workflow.md#payment)或[投放的五个运行](../engineering/workflow.md#campaign)进入。扩展的[华东月报调用链](../engineering/contracts.md#month)单独推演，不计入三份 YAML 的调用数。
+
 <a id="read"></a>
 
 ## 如何阅读和验证场景文件

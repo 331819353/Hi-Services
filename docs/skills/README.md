@@ -2,6 +2,8 @@
 
 [文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
 
+**工程对应**　[方法包目录](../engineering/skills.md#layout)和[依赖清单](../engineering/skills.md#manifest)说明任务如何独立交付。[包与操作对照](../engineering/skills.md#catalog)区分表中明列的工具关系与建议补充的检查分支。
+
 <a id="skills"></a>
 
 ## 24 个任务型 Skill 的业务契约

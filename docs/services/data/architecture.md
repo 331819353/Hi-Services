@@ -1,6 +1,6 @@
 # 数据服务的架构与业务流程
 
-[文档首页](../../README.md) / [全部服务](../README.md) / [数据服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/data.yaml)
+[文档首页](../../README.md) / [全部服务](../README.md) / [数据服务](README.md)　　[数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/data.yaml) · [数据包与执行](../../engineering/service.md#data)
 
 <a id="case"></a>
 

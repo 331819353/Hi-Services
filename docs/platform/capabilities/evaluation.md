@@ -1,6 +1,6 @@
 # CP08　评测与变更
 
-[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md)
+[文档首页](../../README.md) / [平台设计](../README.md)　　[平台模块](../README.md#modules) · [跨服务契约](../contracts/README.md) · [平台验收](../acceptance.md) · [领域服务](../../services/README.md) · [CP08 工程边界](../../engineering/control.md#cp08)
 
 ## 改动指标或工具版本后如何决定放行？
 
@@ -30,7 +30,7 @@
 
 注册时校验统一的模板结构。`policy.external_delivery` 与 `policy.on_quality_block` 必填，未识别的策略字段或取值拒绝注册。登记的允许项也必须通过当前运行授权，无法核实时默认拒绝。
 
-MCP 协议版本与业务工具契约独立。平台按接入方、模板与版本清单绑定工具契约。在同一授权会话内，`tools/list` 只为每个工具名提供一个已选版本的 Schema，`tools/call` 按相同绑定校验。比如 [`analytics.trend`](../../services/analytics/contracts/README.md#trend) 的日比率 v1 与月度金额 v2 需用相容的宿主和绑定。升级时重新发现并验证契约，无法确认的客户端停在兼容版本或被拒绝。
+MCP 协议版本与业务工具契约独立。平台按接入方、模板与版本清单绑定工具契约。在[同一授权和版本绑定](../../engineering/mcp.md#discovery)下，`tools/list` 只为每个工具名提供一个已选版本的 Schema，`tools/call` 按相同绑定校验。比如 [`analytics.trend`](../../services/analytics/contracts/README.md#trend) 的日比率 v1 与月度金额 v2 需用相容的宿主和绑定。升级时重新发现并验证契约，无法确认的客户端停在兼容版本或被拒绝。
 
 每次运行锁定已选的专家模板、Skill、工具契约、语义及规则、模型和展示模板版本。执行中另记实际取得的数据快照，补数必须形成新的依赖记录。更改结果单位、默认时间含义、必需字段、审批语义或副作用都需评估破坏性影响。旧调用方无法识别新增字段且禁止额外属性时，必须协商支持版本，不能只依赖“新增字段可选”。
 
