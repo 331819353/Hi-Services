@@ -4,7 +4,7 @@
 
 **设计范围**　分析师要比较支付转化率，等缺失的 B 渠道补齐后再交付。即使聊天已关闭、工具已换版、批准刚被撤回，团队仍需要清楚谁能继续、哪些数字可用、消息是否已送达。本文规定执行这些约束需要的控制包、受信端口、持久化边界与部署方法。八个模块的业务语义和字段约束仍由[平台能力详设](../platform/README.md#modules)维护。
 
-> **v0.4 修订**　本篇已按[v0.4 修订决议](../architecture/revision-v0.4.md)改写。入口流水线归 CP02（[E1](../architecture/revision-v0.4.md#engineering)）。直调不经过 CP03（[C3](../architecture/revision-v0.4.md#control)）。编排引擎定了首期基线（[C4](../architecture/revision-v0.4.md#control)）。待投表归各域（[E3](../architecture/revision-v0.4.md#engineering)）。CP02 拆成三组，一次性批准首期由 CP02 占用（[C1、C2、C6](../architecture/revision-v0.4.md#control)）。血缘由生产方登记到 CP06（[O5](../architecture/revision-v0.4.md#owners)）。端口与记录的统计随之更新为 34 个内部端口、46 类逻辑记录，名称与[平台能力详设](../platform/README.md#modules)和[控制端口目录](../platform/contracts/README.md#ports)一致。
+> **v0.4 修订**　本篇已按[v0.4 修订决议](../architecture/revision-v0.4.md)改写。入口流水线归 CP02（[E1](../architecture/revision-v0.4.md#engineering)）。直调不经过 CP03（[C3](../architecture/revision-v0.4.md#control)）。编排引擎定了首期基线（[C4](../architecture/revision-v0.4.md#control)）。待投表归各域（[E3](../architecture/revision-v0.4.md#engineering)）。CP02 拆成三组，一次性批准首期由 CP02 占用（[C1、C2、C6](../architecture/revision-v0.4.md#control)）。血缘由生产方登记到 CP06（[O5](../architecture/revision-v0.4.md#owners)）。端口与记录的统计随之更新为 34 个内部端口、47 类逻辑记录，名称与[平台能力详设](../platform/README.md#modules)和[控制端口目录](../platform/contracts/README.md#ports)一致。
 
 [事实归属](#ownership) · [逐包检查](#scopes) · [包目录](#layout) · [受信上下文](#context) · [34 个端口](#ports) · [CP01](#cp01) · [CP02](#cp02) · [批准占用](#approval) · [CP03](#cp03) · [CP04](#cp04) · [CP05](#cp05) · [CP06](#cp06) · [CP07](#cp07) · [CP08](#cp08) · [发布审批](#release) · [跨模块协作](#collaboration) · [撤回](#withdrawal) · [存储与提交](#storage) · [部署与拆分](#deployment) · [运维与灾备](#operations) · [验收](#acceptance)
 
@@ -65,7 +65,7 @@ CP06　实际血缘    实读快照 → Dataset → 分析 → 报告及副本
 
 | 工程责任 | 能力设计 | 相对包路径 | 内部端口 | 逻辑记录 |
 | --- | --- | --- | --- | --- |
-| [CP01](#cp01) | [能力目录与发布](../platform/capabilities/registry.md) | `control/registry/` | 8 | 7 |
+| [CP01](#cp01) | [能力目录与发布](../platform/capabilities/registry.md) | `control/registry/` | 8 | 8 |
 | [CP02](#cp02) | [身份与授权](../platform/capabilities/authorization.md) | `control/authorization/` | 3 | 8 |
 | [CP03](#cp03) | [任务编排](../platform/capabilities/orchestration.md) | `control/orchestration/` | 11 | 9 |
 | [CP04](#cp04) | [调度与事件](../platform/capabilities/events.md) | `control/events/` | 2 | 4 |
@@ -73,7 +73,7 @@ CP06　实际血缘    实读快照 → Dataset → 分析 → 报告及副本
 | [CP06](#cp06) | [对象与血缘](../platform/capabilities/lineage.md) | `control/lineage/` | 3 | 7 |
 | [CP07](#cp07) | [审计与运行观测](../platform/capabilities/audit.md) | `control/audit/` | 3 | 4 |
 | [CP08](#cp08) | [评测与变更](../platform/capabilities/evaluation.md) | `control/evaluation/` | 2 | 4 |
-| 合计 | | | 34 | 46 |
+| 合计 | | | 34 | 47 |
 
 **接入层不是第九个模块**　六阶段入口流水线是 CP02 提供的组件，放在 `control/authorization/entry/`，由 `apps/api` 装配。CP02 包内另分 `decision/`、`use/`、`approval/` 三个子包，对应授权判定、使用许可和审批占用，三组各有自己的表与端口，见 [CP02](#cp02)。
 
@@ -246,6 +246,8 @@ hi_data/application → hi_data/ports（资源需求）
 **定义的发现**　`definition` 类引用在所属服务的数据模型里有对应的表或版本对象，并在 CP01 登记类别。调用方用 `platform.list_refs` 按类别列出自己获准选择的版本，背后是 `ListRefs`。领域拥有内容的 `DRAFT`、`IN_REVIEW`、`APPROVED`，CP01 拥有生效状态 `ACTIVE`、`RETIRED`、`REVOKED`（[O9](../architecture/revision-v0.4.md#owners)）。M0 阶段 CP01 只是一份随发布固定的静态清单，`ResolveRelease` 与 `ListRefs` 读这份清单，其余六个端口随 P0 完整阶段启用。
 
 **相邻界线**　CP08 出评测依据，CP01 负责启用。停用单一宿主绑定不撤销其他宿主使用的同一方法包。共享方法本身被撤销才追查全部依赖。
+
+**领域包的管理接口**　`ValidatePack`、`PlanPackRelease`、`SubmitPackRelease` 是 `hi-api` 的受限管理接口，不计入 34 个内部端口，也不进入 MCP 目录。调用方是[领域包工具链](../delivery/README.md#toolchain)，身份是企业身份源签发的作者身份，只能提交，不能批准。三者只读取或组合已有端口：`ValidatePack` 不落库，`PlanPackRelease` 复用 `ValidateRegistration` 预演，`SubmitPackRelease` 只在包内各项都已经 `RegisterApproved` 登记且摘要一致后生成候选清单，生效仍走 `ActivateBinding`。请求与响应见[能力目录与发布](../platform/capabilities/registry.md#packs)。
 
 <a id="cp02"></a>
 
@@ -529,7 +531,9 @@ CP01　发布批准 → 条件式启用 → 生效绑定
 变更　回退另建绑定，撤销立即停用并追踪影响
 ```
 
-### 一个 RDE 要把门店缺货场景上线
+### 把门店缺货场景上线
+
+门店缺货属于示例领域包。RDE 用它验证发布流程，FDE 在企业里上线一个新场景时走同样的四步，入口是[领域包工具链](../delivery/README.md#toolchain)。
 
 1. **先分发布单位**　既有比率比较可重用六个节点。`release_stock_review@1` 是目录示例中的评测环境组合，明定禁止外发。门店样本 S02 启用的 `release_stock_monitor@1` 是另一份监控发布，S03 再由监控服务登记订阅。
 2. **固定候选再送审**　CP01 产出版本与摘要，CP08 只读该候选和已核基线。`RecordReleaseApproval` 核对清单摘要及评测记录，清单自此冻结。中途如换检查集，原评测不覆盖新摘要。
@@ -586,7 +590,7 @@ CP01　发布批准 → 条件式启用 → 生效绑定
 
 | 时点 | 主要协作 | 谁保存结果 |
 | --- | --- | --- |
-| 设计 | RDE 宣告节点、字段映射、停止条件和最小验收。CP08 固定基线，CP01 启用 | 版本库、发布清单及目标绑定 |
+| 设计 | 流程作者宣告节点、字段映射、停止条件和最小验收，产品原型为 RDE，企业流程为 FDE。CP08 固定基线，CP01 启用 | 版本库、发布清单及目标绑定 |
 | 触发 | 人工提交或 CP04 登记时间窗口。CP02 核委托，CP05 限总预算 | CP03 运行及控制状态 |
 | 执行 | Worker 领取步骤，按固定操作调 Service，重查当前权限和数据 | 服务存产物，CP03 采纳检查点 |
 | 等待 | CP04 送来信号，CP03 查权威事实后继续，CP05 保留未决份额 | 等待记录、迁移、作业映射 |
@@ -637,7 +641,7 @@ CP07 关联处置证据。所有者提交封存、更正或清理回执
 
 ## 记录所有者和原子提交
 
-八个模块合计 46 类记录。CP03 的九类由[任务运行与检查点](workflow.md#execution)统一列出。其余 37 类按写入责任列在下表中。各域的待投表归各域，不在这 46 类之内。CP04 拥有投递协议与收件去重，收件记录随消费方的业务变更在本地原子提交。各模块的 schema、数据库角色和对象存储见[存储所有权表](service.md#storage)。
+八个模块合计 47 类记录。CP03 的九类由[任务运行与检查点](workflow.md#execution)统一列出。其余 38 类按写入责任列在下表中。各域的待投表归各域，不在这 47 类之内。CP04 拥有投递协议与收件去重，收件记录随消费方的业务变更在本地原子提交。各模块的 schema、数据库角色和对象存储见[存储所有权表](service.md#storage)。
 
 <details>
 <summary>查看其余七个模块的唯一键与恢复条件</summary>
@@ -650,6 +654,7 @@ CP07 关联处置证据。所有者提交封存、更正或清理回执
 | [CP01](#cp01) `cp_dependency` | 设计时依赖 | 使用方版本、角色、目标版 | 正反索引，检查必需依赖和非法环 |
 | [CP01](#cp01) `cp_release_approval` | 发布批准 | 清单、冻结摘要、角色、批准人 | 只记清单能否生效，不记内容评审。清单变更不沿用 |
 | [CP01](#cp01) `cp_release` | 发布组合与结论引用 | 清单摘要、作用范围、环境 | 精确清单只读，保存兼容矩阵与回退点 |
+| [CP01](#cp01) `cp_pack` | 领域包清单，见[领域包](../platform/capabilities/registry.md#packs) | 包名称、包版本 | 清单登记后只读。只保存清单与摘要，包内各项仍在所属领域。产品升级前按 `product_compat` 复查 |
 | [CP01](#cp01) `cp_binding` | 已生效选择 | 对象、范围、环境、契约、流量组、双时段 | 避免同一时点重叠，换版追加代次 |
 | [CP02](#cp02) `cp_authz_policy` | 现行策略及其代次 | 策略、代次 | 授权判定组独占。来自策略权威，撤销即提高代次 |
 | [CP02](#cp02) `cp_audience_version` | 受众定义版本，登记类别 `platform.audience` | 受众、版本 | 授权判定组独占。成员规则不对外暴露，生效状态读自 CP01 |
@@ -701,7 +706,7 @@ CP07 关联处置证据。所有者提交封存、更正或清理回执
 
 交付域先提交待占用命令。批准权威独立提交唯一绑定，交付域核实该凭据后才提交可投递操作。合并部署仍保留各自写权和崩溃恢复点，按[占用与恢复表](#approval)查账。需要原子生效而目标不支持时，停用自动执行。
 
-**存储边界**　待投表在各域库内，归各域所有。投递器的专用数据库角色只能读取和标记各域的待投视图。收件去重随消费方事务提交。CP07 的本地审计与中央归档各有进度。46 类逻辑记录没有要求一个共用账号、单一数据库或跨网络的大事务。
+**存储边界**　待投表在各域库内，归各域所有。投递器的专用数据库角色只能读取和标记各域的待投视图。收件去重随消费方事务提交。CP07 的本地审计与中央归档各有进度。47 类逻辑记录没有要求一个共用账号、单一数据库或跨网络的大事务。
 
 <a id="deployment"></a>
 

@@ -37,7 +37,7 @@ window:
   end_exclusive: "2026-09-01"
 question:
   metric_ref: new_paying_customer_count@1
-  effect: incremental_vs_no_campaign
+  effect: incremental_vs_no_intervention
   objective: maximize_base_incremental_people
   tie_break: [higher_stress_people, lower_allocated_amount, retain_ties]
   scope: enterprise

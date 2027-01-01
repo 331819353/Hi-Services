@@ -113,7 +113,7 @@ tools:
                 analysis_ref: {type: string, minLength: 1}
                 demand_analysis_ref: {type: string, minLength: 1}
                 metric_ref: {type: string, minLength: 1}
-                effect: {type: string, enum: [incremental_vs_no_campaign, incremental_vs_control, estimated_level]}
+                effect: {type: string, enum: [incremental_vs_no_intervention, incremental_vs_control, estimated_level]}
                 unit: {type: string, minLength: 1}
                 interaction: {type: string, enum: [single_component, additive_assumed, joint_estimated]}
                 basis: {type: string, enum: [identified_response, stated_assumption]}
@@ -174,7 +174,7 @@ tools:
         run_id: {type: string, minLength: 1}
         problem_ref: {type: string, minLength: 1}
         metric_ref: {type: string, minLength: 1}
-        effect: {type: string, enum: [incremental_vs_no_campaign, incremental_vs_control, estimated_level]}
+        effect: {type: string, enum: [incremental_vs_no_intervention, incremental_vs_control, estimated_level]}
         unit: {type: string, minLength: 1}
         uncertainty_kind: {type: string, enum: [specified_scenarios_only, calibrated_distribution]}
         scenario_refs: {type: array, minItems: 0, maxItems: 256, uniqueItems: true, items: {type: string, minLength: 1}}
@@ -218,7 +218,7 @@ tools:
         run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         metric_ref: new_paying_customer_count@1
-        effect: incremental_vs_no_campaign
+        effect: incremental_vs_no_intervention
         unit: person
         uncertainty_kind: specified_scenarios_only
         scenario_refs: [sc_budget_aug_s4_f4@1, sc_budget_aug_s5_f3@1]

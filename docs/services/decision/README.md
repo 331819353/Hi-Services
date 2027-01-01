@@ -2,7 +2,9 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/decision.yaml) · [本服务逐项评审](../../architecture/capability-review.md#decision)
 
-> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 决策服务](../../architecture/README.md#decision)。面向业务负责人、财务、分析师、RDE 和 Agent 接入方。本文的政策、模型、授权编号、回执和实绩均为模拟数据，用于方案评审与手算。没有实际下发预算、开展实验或取得业务审批。
+> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 决策服务](../../architecture/README.md#decision)。面向 RDE、FDE、Agent 接入方，以及企业的业务负责人、财务和分析师。本文的政策、模型、授权编号、回执和实绩均为模拟数据，用于方案评审与手算。没有实际下发预算、开展实验或取得业务审批。
+
+> **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](../../delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
 
 决策服务回答“在这些条件下，有哪些方案可选，为什么推荐其中一个，条件变了怎么办”。交付内容包括备选、约束、预测、取舍、证据和失效条件。**业务负责人选择方案，审批系统授予执行权限，交付服务查证实际效果。** 三者分别留证。
 

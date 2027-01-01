@@ -2,6 +2,8 @@
 
 [文档首页](../README.md)　　[跨服务联调](README.md) · [业务验收](../roadmap/acceptance.md) · [工具追踪](../roadmap/traceability.md) · [支付任务分支](../engineering/skills.md#daily) · [发出后的查账](../engineering/workflow.md#delivery)
 
+> **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](../delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
+
 <a id="example"></a>
 
 ## 案例一　支付转化率从 10% 降至 8%

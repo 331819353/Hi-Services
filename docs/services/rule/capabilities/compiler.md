@@ -27,7 +27,7 @@
 rule_ref: coupon_repeat@2
 owner: 复购运营负责人
 scope:
-  campaign: repeat_2026
+  program: repeat_2026
   coupon_group: return_visit
   population: registered_customer
 business_time_zone: Asia/Shanghai

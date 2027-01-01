@@ -78,6 +78,10 @@
 
 工具名采用 `域.动词或动宾短语`，例如 [`analytics.trend`](../../services/analytics/contracts/README.md#trend)。名称恰好含一个点号，点号两侧只用小写字母、数字和单个下划线，不以下划线开头或结尾，**不得出现连续两个下划线 `__`**。函数调用宿主把点号改写成 `__`，反向映射靠它切分，见 [MCP 改写规则](../../engineering/mcp.md#naming)。[目录 Schema](catalog.schema.json) 的 `name` 模式已按此收紧，含 `__` 的名称不能通过目录校验。每个工具登记维护人、描述、输入与输出 JSON Schema、契约版本、执行模式、权限、数据分级、操作类型、超时、成本限制和重试策略。MCP Server 通过协议提供名称、描述及 Schema 等标准信息，其余治理属性保存在平台注册中心。
 
+<a id="neutral-naming"></a>
+
+**行业中立**　工具名、输入输出的字段名、枚举与常量取值、错误码、事件类型与载荷字段、登记类别名都不得出现行业词，例如 `campaign`、`coupon`、`refund`、`sku`、`store`。需要表达业务范围时用通用名，如 `program`、`intervention`、`event`、`dimension_members`、`target`，具体含义由企业在语义、规则和模板的定义里给出。依据是[产品与交付分层 D3](../../architecture/revision-v0.4.md#delivery)，词表与检查办法见[行业词检查](../../engineering/contracts.md#neutrality)。**示例值、说明文字、示例领域包和企业领域包不受此限**，本页和各服务契约页示例里的支付、渠道、门店等内容都属于示例领域包。
+
 下面展示 [`analytics.trend`](../../services/analytics/contracts/README.md#trend) 的 v1 日比率契约的外形，权威字段以[分析服务目录](../../services/analytics/contracts/README.md#trend)为准。P0 比较同一支付转化率的两个完整自然日。示例特意限定为比率和单一时区，累计值、金额等类型需要对应的单位和输出约束。数值与[支付转化率案例](../../scenarios/analysis.md#example)一致。
 
 **工具描述样例**
@@ -240,7 +244,8 @@ delivery_allowed: false
 | 材料 | 谁用 | 包含与不包含的内容 |
 | --- | --- | --- |
 | [工具总目录](../../roadmap/traceability.md) | 产品和业务负责人 | 场景、归属、操作类型和首次建设阶段 |
-| [专家与任务设计](../../skills/README.md#skills) | 分析师与 RDE | 24 个 Skill 的选择、产物、分支和停止条件。允许直接调用单项工具 |
+| [专家与任务设计](../../skills/README.md#skills) | RDE 的方法负责人、FDE 与企业分析师 | 24 个通用 Skill 的选择、产物、分支和停止条件。允许直接调用单项工具 |
+| [交付与领域包](../../delivery/README.md) | FDE 与企业协作方 | 领域包结构、工具链、扩展点与产品变更的界线、交付验收 |
 | [分服务设计和 YAML](../../services/README.md#services) | 服务研发、接入方、测试 | 模块、操作、字段、版本、输入输出示例、领域错误码及事件。每个服务一份独立目录 |
 | [平台目录](platform.yaml) | 接入方、平台研发、测试 | 五个[平台工具](#platform-tools)、平台任务相关领域码和平台自身发布的事件 |
 | [平台公共机制](../README.md)与[运行控制](../capabilities/orchestration.md#control) | 平台和运维 | 所有者、发布清单、授权、检查、资源、重试、审计和清理。只可由受信端配置 |

@@ -2,9 +2,13 @@
 
 [文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [逐项评审清单](../architecture/capability-review.md#modules)
 
-> **工程规格 v0.2**　配套[总架构 v0.4](../architecture/README.md)、[v0.4 修订决议](../architecture/revision-v0.4.md)、[业务服务详设](../README.md)与[专家 Agent 组合](../agents/README.md)。面向需要把通用能力拆为研发任务、配置和验收用例的 RDE、分析师、服务开发及平台团队。本套材料只交付设计，示例数据和回执均为模拟。
+> **工程规格 v0.2**　配套[总架构 v0.4](../architecture/README.md)、[v0.4 修订决议](../architecture/revision-v0.4.md)、[业务服务详设](../README.md)与[专家 Agent 组合](../agents/README.md)。面向需要把通用能力拆为研发任务和产品验收用例的 [RDE](../roadmap/README.md#rde)，以及需要把它们配置成企业领域包的[现场交付工程师（FDE）](../roadmap/README.md#fde)。本套材料只交付设计，示例数据和回执均为模拟。
 
-**先做一件可以验证复用价值的事。** 用同一个 [`analytics.trend`](analytics/contracts/README.md#trend) 比较支付转化和门店缺货。两者当期都是 8%，前者从 10% 下降，后者从 4% 上升。数值算法相同，分母、风险方向、业务政策、受众和获准动作不同。只换定义与模板就能处理的部分由业务团队配置，需要接新系统或新增算法的部分交给研发。每一步都要能追溯谁有权使用什么结果。
+> **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](../delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
+
+**先做一件可以验证复用价值的事。** 用同一个 [`analytics.trend`](analytics/contracts/README.md#trend) 比较支付转化和门店缺货。两者当期都是 8%，前者从 10% 下降，后者从 4% 上升。数值算法相同，分母、风险方向、业务政策、受众和获准动作不同。只换定义与模板就能处理的部分由 FDE 在企业领域包里配置，需要新适配器类型或新增算法的部分[回流 RDE](../delivery/README.md#extension)。每一步都要能追溯谁有权使用什么结果。
+
+**各服务页里的角色怎样读。** 十二个服务的验收页是产品验收，由 RDE 用示例领域包执行，文中的指标负责人、财务、政策负责人等在产品验收中由 RDE 产品团队按示例领域包扮演。到企业交付时，这些角色是企业协作方，定义的编写与回放由 FDE 承担，口径、政策和授权仍由企业负责人批准。方法实现、适配器类型和契约的维护始终归 RDE。
 
 ## 按手头任务选入口
 
@@ -16,6 +20,7 @@
 | 负责某个服务 | 在[服务目录](#services)选择模块、数据模型、处理流程、契约与验收 | 内部端口、业务键、状态、配置、失败恢复、可替换适配器 |
 | 接入内部或外部 Agent | [调用和身份](../platform/capabilities/authorization.md#identity) → [六步字段绑定](../platform/capabilities/orchestration.md#binding) → [MCP 契约](../platform/contracts/README.md) → [24 个 Skill](../skills/README.md#skills) | 宿主可见工具、业务参数、返回与错误、强制检查和停止条件 |
 | 跑一次跨服务设计评审 | [三条业务链](../scenarios/README.md) → [16 个跨域反例](../scenarios/README.md#negative) → [故障注入](../platform/acceptance.md#acceptance) | 精确输入、预期输出、禁止触发的动作和恢复方式 |
+| 为一家企业配置这些能力（FDE） | [交付手册](../delivery/README.md#playbook) → [领域包内容与登记类别](../delivery/README.md#pack) → [扩展点与产品变更的界线](../delivery/README.md#extension) | 企业领域包、接入配置和交付验收记录 |
 | 判断新需求要不要开发 | [客服首次响应接入卡](../roadmap/README.md#intake) → [迁移示例](../scenarios/README.md#reuse) | 判断是业务定义、服务配置、来源适配、方法扩展还是新增外部效果 |
 
 <a id="services"></a>

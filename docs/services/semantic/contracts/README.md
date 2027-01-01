@@ -106,13 +106,13 @@ P1 v1 · 读 · [SEMANTIC-04 粒度与度量分解](../capabilities/measure-plan
 
 P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 发现工具。内部的发布、候选验证、依赖求解和绑定恢复不对 Agent 暴露。`group_by` 为空表示请求整体结果，`grain` 为空时整个范围至多一行。`units` 的键对应输出度量字段。比率的 `measure_kind` 为 `rate`，单位 `unit` 为 `ratio`，可与[分析契约](../../analytics/contracts/README.md#mcp)对齐。比率计划可返回可复核的分子分母，分析服务按同一目标粒度计算比例。金额度量的 `unit` 为 `minor_unit`，数值是最小货币单位的整数，币种写在 `currency`。`run_id` 可选，只在托管任务中出现。
 
-错误码按[平台登记](../../../platform/contracts/README.md#error-codes)分层。通用码对所有工具隐含适用，工具的 `errors` 只列领域码。本服务拥有 `DEFINITION_UNAVAILABLE`、`DEFINITION_VERSION_MISMATCH`、`FIRST_PAYMENT_UNKNOWN`，并使用数据服务拥有的共享码 `GRAIN_UNSUPPORTED`、`UNSAFE_JOIN`、`SNAPSHOT_UNAVAILABLE`。读取和计算工具不声明条件写才有的 `VERSION_CONFLICT`。
+错误码按[平台登记](../../../platform/contracts/README.md#error-codes)分层。通用码对所有工具隐含适用，工具的 `errors` 只列领域码。本服务拥有 `DEFINITION_UNAVAILABLE`、`DEFINITION_VERSION_MISMATCH`、`FIRST_EVENT_UNKNOWN`，并使用数据服务拥有的共享码 `GRAIN_UNSUPPORTED`、`UNSAFE_JOIN`、`SNAPSHOT_UNAVAILABLE`。读取和计算工具不声明条件写才有的 `VERSION_CONFLICT`。
 
 | 错误或业务状态 | 责任与处理 |
 | --- | --- |
 | 状态 `NEEDS_CLARIFICATION` | 维度或实体解析返回获准候选。Skill 澄清后重试，无最终查询引用。总览中的 `METRIC_AMBIGUOUS` 对应这个状态，不是错误 |
 | 通用码 `ACCESS_DENIED`、`CURSOR_INVALID`，领域码 `DEFINITION_UNAVAILABLE` | 保持不可见对象的外部响应一致。游标失效后从已授权目录重新检索 |
-| `DEFINITION_VERSION_MISMATCH`、`FIRST_PAYMENT_UNKNOWN` | 停止跨版或未知历史推导，取得合法回算条件或权威标签后重新规划 |
+| `DEFINITION_VERSION_MISMATCH`、`FIRST_EVENT_UNKNOWN` | 停止跨版或未知历史推导，取得合法回算条件或权威标签后重新规划 |
 | 共享码 `GRAIN_UNSUPPORTED`、`UNSAFE_JOIN` | 指出缺失键、唯一性或分摊依据，不能靠简单去重修复 |
 | 共享码 `SNAPSHOT_UNAVAILABLE`，通用码 `BUDGET_EXCEEDED` | 核实一致读取与预算。不得悄悄缩短业务窗口或替换数据 |
 
@@ -189,7 +189,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 | --- | --- |
 | 指标或角色有多种解释 | 指标搜索只返回可见列表，维度或实体解析有多个选项时返回 `NEEDS_CLARIFICATION`。Skill 只追问会改变结果的选项，确认前不生成最终计划 |
 | 实际输入版本与计划组不一致 | `SNAPSHOT_MISMATCH`。停止跨结果计算。获准重跑时让两份结果都绑定同一快照，重新验证控制总量 |
-| 只能读到局部历史 | `FIRST_PAYMENT_UNKNOWN`。说明缺少全局首付证据，允许改用经认证、已授权的标签。不得默默改成区域首购 |
+| 只能读到局部历史 | `FIRST_EVENT_UNKNOWN`。说明缺少全局首付证据，允许改用经认证、已授权的标签。不得默默改成区域首购 |
 | 汇总粒度过粗或关联膨胀 | `GRAIN_UNSUPPORTED` 或 `UNSAFE_JOIN`。指出缺失的键、分摊或预聚合条件。只有等价且获准的来源可以重新规划 |
 | 指标版本不兼容 | `DEFINITION_VERSION_MISMATCH`。列出变更点与可回算时段，由任务确认对比方式 |
 | 计划过期、失效或权限变化 | 这三种情况都由 `data.query` 报告。单纯到期是通用码 `REFERENCE_EXPIRED`，因定义变更或吊销而失效是数据服务的 `PLAN_EXPIRED`，两者都允许在原约束下重新规划。`ACCESS_DENIED` 停止，仅给可披露原因和追踪标识 |
@@ -206,7 +206,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 | `semantic.search_metrics` | `autonomous` | `sync` | `domain_ref`、`topic_ref` 为 `definition`，类别 `semantic.domain`、`semantic.topic` | 无 |
 | `semantic.get_metric_definition` | `autonomous` | `sync` | `metric_ref`、`metric_id` 为 `definition`，类别 `semantic.metric` | `DEFINITION_UNAVAILABLE`、`DEFINITION_VERSION_MISMATCH` |
 | `semantic.resolve_dimension` | `autonomous` | `sync` | `metric_ref` 为 `definition` | 上两项与 `GRAIN_UNSUPPORTED` |
-| `semantic.generate_query` | `autonomous` | `sync` | `metric_refs` 为 `definition`。`query_template_ref` 为 `definition`，类别 `data.query_template` | `DEFINITION_VERSION_MISMATCH`、`GRAIN_UNSUPPORTED`、`UNSAFE_JOIN`、`FIRST_PAYMENT_UNKNOWN`、`SNAPSHOT_UNAVAILABLE` |
+| `semantic.generate_query` | `autonomous` | `sync` | `metric_refs` 为 `definition`。`query_template_ref` 为 `definition`，类别 `data.query_template` | `DEFINITION_VERSION_MISMATCH`、`GRAIN_UNSUPPORTED`、`UNSAFE_JOIN`、`FIRST_EVENT_UNKNOWN`、`SNAPSHOT_UNAVAILABLE` |
 | `semantic.resolve_entity` | `autonomous` | `sync` | `domain_ref`、`metric_ref` 为 `definition` | `DEFINITION_UNAVAILABLE`、`DEFINITION_VERSION_MISMATCH` |
 | `semantic.get_metric_relationship` | `autonomous` | `sync` | `metric_ref`、`dimension_refs` 为 `definition`，类别 `semantic.metric`、`semantic.dimension` | 同 `resolve_dimension` |
 

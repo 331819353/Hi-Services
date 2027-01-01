@@ -1137,8 +1137,9 @@ steps:
           effective_from: '2026-06-08T10:00:00+08:00'
           known_from: '2026-06-08T10:10:00+08:00'
           scope:
-            channel: A
-            client: mobile
+            dimension_members:
+              channel: A
+              client: mobile
             configured_fraction: 0.2
           document_ref: doc_pay_release@1
           citation_ref: cit_pay_release_1_row7

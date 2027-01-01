@@ -2,7 +2,9 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/monitoring.yaml) · [本服务逐项评审](../../architecture/capability-review.md#monitoring)
 
-> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 监控服务](../../architecture/README.md#monitoring)。面向经营负责人、数据值班团队、分析师和 RDE。日期、阈值、时限与告警均为虚构案例，未配置监控或发送通知。
+> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 监控服务](../../architecture/README.md#monitoring)。面向 RDE、FDE，以及企业的经营负责人、数据值班团队和分析师。日期、阈值、时限与告警均为虚构案例，未配置监控或发送通知。
+
+> **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](../../delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
 
 > **v0.4 修订**　本目录已按[v0.4 修订决议](../../architecture/revision-v0.4.md)更新。三个写工具改为托管模式，事故状态机补全了每条迁移的入口，人工处置列入[管理接口](contracts/README.md#admin)，统计方法版本归分析服务，事实包由规则服务登记。
 
@@ -66,4 +68,4 @@ flowchart TB
 
 监控定义需要固定观测对象和统计责任。支付转化的对象是全站有效访客，缺货率的对象是试点店群。两者都能由 [MON-01](capabilities/window.md) 生成昨天与上周同日的窗口。[MON-02](capabilities/observation.md) 接收各自的必需来源清单。[MON-03](capabilities/detection.md) 调用同一两期比较方法，绑定不同分级政策。[MON-04](capabilities/incident.md) 依据政策结果维护事故。[MON-05](capabilities/subscription.md) 的订阅可独立变更。[MON-06](capabilities/corrections.md) 对两条路径均按证据版本寻找受影响窗口。
 
-需要监控供数质量时，[MON-02](capabilities/observation.md) 直接读取质量服务的有效来源结论和缺失范围。按获准的来源责任约定建立数据问题，禁止用部分业务数字生成经营事故。若引入新的检测方法或无法按现有日历描述的班次，则由 RDE 在分析服务的方法目录登记有版本的方法，或登记日历模块，另附边界、回放和成本测试。
+需要监控供数质量时，[MON-02](capabilities/observation.md) 直接读取质量服务的有效来源结论和缺失范围。按获准的来源责任约定建立数据问题，禁止用部分业务数字生成经营事故。若引入新的检测方法或无法按现有日历描述的班次，则属于产品变更，由 FDE 走[产品需求回流](../../delivery/README.md#extension)，RDE 在分析服务的方法目录登记有版本的方法，或登记日历模块，另附边界、回放和成本测试。

@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | 操作接收和返回什么 | 分析服务 | `analytics.trend` v2 接两个月窗，金额返回 `delta_minor` 与 `currency` |
 | 业务数字怎么算 | 语义、数据和分析各自负责 | 全企业首付月、支付时收货地、整月毛额及比较方法各有版本 |
-| 为什么选这项操作 | 分析师与 RDE 维护的 Skill | 先取同口径月表，核对后比较。需要解释才分解，缺证据就停 |
+| 为什么选这项操作 | RDE 维护的通用 Skill，企业变体由 FDE 在领域包中维护 | 先取同口径月表，核对后比较。需要解释才分解，缺证据就停 |
 | 这次谁可以用 | 平台与领域服务 | 只允许核准的华东汇总，结果通过检查后用于内部复盘 |
 
 [目录规范 v0.2](../platform/contracts/catalog.schema.json)规定每份目录有 `service`、`error_catalog`、`events` 和 `tools[]`。每个工具除身份、输入输出、例子和领域错误外，必填 `mode`、`execution` 和 `refs`，可选 `revision`。十二份领域目录共 76 个领域工具、77 组领域契约。平台目录 `docs/platform/contracts/platform.yaml` 另有 5 个平台工具，不计入前者。SDK 模型和操作文档都从此处取得定义。示例中 `analytics.trend@2` 表示主版本 2，与 `new_paid_amount@1` 这样的业务定义版本分开解析。实际 MCP 工具名不附加主版本。
@@ -626,12 +626,27 @@ CP03 受信流程      先定共同业务范围和两个分支，分配两个 st
 
 **目录级核对**　每个引用类输入字段都在 `refs` 中声明。`result` 类的来源工具确实在输出中返回该字段，不同名时按 `工具名#字段` 核对，唯一来源不能是工具自身。`authorization` 类只出现在 `managed` 工具。工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。这几项与[修订后的核对](../architecture/revision-v0.4.md#checks)一致，由契约检查工具执行。
 
+<a id="neutrality"></a>
+
+**行业词检查**　产品核心与行业无关，依据是[产品与交付分层 D3](../architecture/revision-v0.4.md#delivery)。契约检查对十三份目录的**规范性部分**逐词比对行业词表，命中即不能发布。
+
+| 项 | 约定 |
+| --- | --- |
+| 检查范围 | 工具名、输入输出的属性名、`enum` 与 `const` 的取值、`error_catalog` 的码、事件类型名与载荷属性名、`refs` 的字段名，以及[登记类别](../platform/capabilities/registry.md#kinds)名。通用 Skill 的机器名和产品原型的模板名、流程名按同一词表人工评审 |
+| 不检查 | `example`、`description`、`meaning` 等说明文字，示例领域包和企业领域包里的任何内容。行业内容只能出现在这些位置 |
+| 词表初版 | `campaign`、`coupon`、`refund`、`paid`、`payment`、`visitor`、`sku`、`store`、`shop`、`stock`、`inventory`、`cart`、`checkout`、`merchant`、`promo`、`retail`、`discount`、`purchase`、`buyer`、`seller`、`goods`、`shipment`、`gmv`，以及作为销售渠道含义的 `channel` |
+| 通用词，不算命中 | `order` 与 `order_by` 指排序。`warehouse` 指数据仓库这一来源类型。`item`、`member` 指清单项和维度成员。`user` 指系统用户。交付目标统一用 `target`，不用 `channel` |
+| 维护人 | 词表由 RDE 的契约维护人维护，随产品版本发布。[第二示例领域包](../roadmap/README.md#W23)回放中发现的行业假设逐条补进词表 |
+| 已改名的残留 | `incremental_vs_no_campaign` 改为 `incremental_vs_no_intervention`。`FIRST_PAYMENT_UNKNOWN` 改为 `FIRST_EVENT_UNKNOWN`。`rule.evaluate` 与 `rule.match` 入参的 `campaign` 改为 `program`。`knowledge.get_event_history` 输出里 `scope` 的 `channel`、`client` 改为通用的 `dimension_members`，键是企业登记的维度名 |
+
+当前十三份目录的命中数为 0，对应[产品验收 K10](../roadmap/acceptance.md#K10)。
+
 **日后联调**　用同一批正反例经 HTTP、MCP 和本地受控入口调用，比较业务对象、状态、限用范围及副作用。再测分区漂移、撤权、跨协议重试及回退，不能用静态校验代替运行证据。
 
 ### 评审时的责任分配
 
 - **领域负责人**核准操作条目、业务限制与已知答案。语义团队维护分解关系和可用路径，分析团队维护方法适用性，数据团队维护正式读取和实际快照，质量团队保有独立依据。
-- **RDE 与分析师**维护 Skill 方法及反例，声明分支所需操作、用户可见输出与证据。平台团队维护选版、受限委托、审计和运行恢复。
+- **RDE 的方法负责人与分析师**维护通用 Skill 的方法及反例，声明分支所需操作、用户可见输出与证据。企业的方法变体、标准答案与反例由现场交付工程师（FDE）与企业分析师在[企业领域包](../delivery/README.md#pack)中维护。平台团队维护选版、受限委托、审计和运行恢复。
 - **接入方**证明客户端能处理所选 Schema、结构化结果、错误与中断。若客户端不支持复杂条件，使用经验证的适配方案或停止该分支，不能直接删除条件后放行。
 
 [静态核验与独立复算](../roadmap/verification.md#engineering)列明已验证的样本范围。跨入口互操作、权限传递和故障恢复仍需在目标环境实测。

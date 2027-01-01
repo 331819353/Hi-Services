@@ -165,7 +165,7 @@ steps:
           analysis_ref: an_response_aug@1
           demand_analysis_ref: an_demand_aug@1
           metric_ref: new_paying_customer_count@1
-          effect: incremental_vs_no_campaign
+          effect: incremental_vs_no_intervention
           unit: person
           interaction: additive_assumed
           basis: identified_response
@@ -212,7 +212,7 @@ steps:
       run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       metric_ref: new_paying_customer_count@1
-      effect: incremental_vs_no_campaign
+      effect: incremental_vs_no_intervention
       unit: person
       uncertainty_kind: specified_scenarios_only
       scenario_refs:

@@ -12,7 +12,7 @@
 | 不归本模块的内容 | 单项直调不经过本模块，由 [CP07](audit.md#calls) 记调用记录。方法前置条件的来源是 Skill 的 `manifest.yaml` |
 | 领域必须提供的内容 | 前置依赖、可重试性、有效输出和终止条件 |
 | 失效时怎样处理 | 仅从已提交的合格结果恢复 |
-| RDE 与平台需要提供的接口或机制 | 顺序、分支、并发、人工等待、失败恢复、跨 Agent 上下文 |
+| 产品侧（RDE）需要提供的接口或机制 | 顺序、分支、并发、人工等待、失败恢复、跨 Agent 上下文 |
 | 首期可用的实现方式 | PostgreSQL 任务表、事务型 Outbox 和独立 Worker。P0 的任务记录只覆盖单个操作，P1 起支持具名流程 |
 
 按 [v0.4 修订决议](../../architecture/revision-v0.4.md#control)的 C3、C4、C5 和 [M2–M4](../../architecture/revision-v0.4.md#modes) 修订。

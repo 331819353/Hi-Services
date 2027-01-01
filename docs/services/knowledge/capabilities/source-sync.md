@@ -37,8 +37,8 @@ event_kind: configuration
 effective_from_field: activated_at
 time_zone: Asia/Shanghai
 field_mapping:
-  channel_code: channel
-  platform: client
+  channel_code: dimension_members.channel
+  platform: dimension_members.client
   target_ratio: configured_fraction
 ratio_unit: fraction
 authoritative_for: [configured_scope, activated_at]

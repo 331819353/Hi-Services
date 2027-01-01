@@ -2,15 +2,15 @@
 
 [文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [Skills](../skills/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
 
-> **版本**　v0.2 设计提案，已按 [v0.4 修订决议](../architecture/revision-v0.4.md)修订，配套[总架构](../architecture/README.md)。与决议冲突的表述以决议为准。面向负责沉淀方法的分析师、组装新专家的 RDE 和宿主接入方。本文描述方法与授权设计，不包含可安装的 Skill、可运行的 Agent 或已注册的工具。
+> **版本**　v0.2 设计提案，已按 [v0.4 修订决议](../architecture/revision-v0.4.md)修订，配套[总架构](../architecture/README.md)。与决议冲突的表述以决议为准。面向研发通用方法与专家原型的 [RDE](../roadmap/README.md#rde)、在企业现场组合专家的[现场交付工程师（FDE）](../roadmap/README.md#fde)和宿主接入方。文中以电商命名的模板、流程和数字属于[示例领域包](../delivery/README.md#pack)。本文描述方法与授权设计，不包含可安装的 Skill、可运行的 Agent 或已注册的工具。
 
-目标是让团队把一次可靠的分析方法交给不同成员复用。新专家从“为谁交付什么”开始定义。用户只要一张表时，查询到表就能结束。用户追问原因时，才根据证据选择分解、相关研究或因果评估。用户问是否应该发消息时，回答建议即可。
+目标是让企业把一次可靠的分析方法交给不同成员复用。产品提供行业无关的方法和专家原型，FDE 在企业领域包里把它们组合成该企业的专家。新专家从“为谁交付什么”开始定义。用户只要一张表时，查询到表就能结束。用户追问原因时，才根据证据选择分解、相关研究或因果评估。用户问是否应该发消息时，回答建议即可。
 
 [选入口](#routing) · [执行模式](#modes) · [权限载体](#carrier) · [24 项任务](../skills/README.md#skills) · [专家组合](#recipes) · [模板登记](#templates) · [完整示例](#example) · [多专家协作](#coordination) · [发布与评测](#review)
 
 ## 先选业务任务，再选运行它的宿主
 
-**专家模板定义谁要完成什么，宿主决定怎样与人和模型交互。** 团队可以用 [DeerFlow 可选模块](deerflow.md)承载下列专家。已有 Agent 的团队可以复用整套模板、自行组合 Skills 与 MCP，也可只使用一个领域操作。外部接入无须经过内部宿主。
+**专家模板定义谁要完成什么，宿主决定怎样与人和模型交互。** 企业可以用 [DeerFlow 可选模块](deerflow.md)承载下列专家。已有 Agent 的团队可以复用整套模板、自行组合 Skills 与 MCP，也可只使用一个领域操作。外部接入无须经过内部宿主。
 
 | 接入目标 | 设计入口 |
 | --- | --- |
@@ -90,7 +90,7 @@ flowchart TB
 
 ## 按交付边界组合专家
 
-每行表示一种可选的业务入口，编号对应[任务目录](../skills/README.md#skills)。只读入口、配置入口和外部动作入口分别授权。预置模板可以共用服务与检查，不能因为模板复用就继承更高权限。
+每行表示一种可选的业务入口，编号对应[任务目录](../skills/README.md#skills)。这 15 种组合是产品提供的行业无关原型，由 RDE 维护。FDE 在企业领域包里选用、裁剪或派生，入口的中文名称可以按企业的叫法另起。只读入口、配置入口和外部动作入口分别授权。预置模板可以共用服务与检查，不能因为模板复用就继承更高权限。
 
 | 业务入口 | 默认方法与可选分支 | 有效交付 | 必须另行授权或转交 |
 | --- | --- | --- | --- |
@@ -122,6 +122,8 @@ flowchart TB
 
 ### 15 种专家组合
 
+下表 15 个模板全部是**产品原型**，随产品核心发布，正文和工具范围不含行业内容。`growth-analyst` 指对象群体的转化、留存与分群分析，`marketing-strategist` 指资源投入方案的预测、情景与优选，两个标识沿用旧名，不限于营销业务。“转”字后面提到的 `budget-operator@1` 属于示例领域包。
+
 | 编号 | 业务入口 | 模板标识 | 所含 Skill | 模式 |
 | --- | --- | --- | --- | --- |
 | 01 | 智能取数 | `data-retrieval@1` | S01、S02 | 自主 |
@@ -144,25 +146,27 @@ S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这
 
 ### 场景与示例用到的模板
 
-| 模板标识 | 用在哪里 | 所含 Skill | 工具范围 | 模式 | 可提交的具名流程 |
-| --- | --- | --- | --- | --- | --- |
-| `metric-analyst@0.2.0` | [支付日报](../scenarios/payment.yaml) `review` | S01、S03 | 见[只读模板](#agents)的 11 个工具 | 自主。需要等待补数时托管 | `paid-daily-review@1` |
-| `east-new-customer-review@1.0` | [华东月报示例](#example) | S01、S03、S07、S04、S05 | 见[复盘模板](#example)的 15 个工具 | 自主，做到内部草稿 | `east-new-customer-review@1` |
-| `payment-monitor@1` | 支付日报 `monitor` | S15 | `monitoring.get_metric_status`、`monitoring.get_alerts`、`rule.evaluate`。事故登记与事实绑定是受信内部步骤 | 托管 | `paid-daily-evaluation@1` |
-| `daily-report@1` | 支付日报 `report` | S04、S05 | `visualization.create_table`、`visualization.render_report`、`quality.verify_evidence` | 自主，做到已核验的草稿与正文 | — |
-| `report-delivery-operator@1` | 支付日报 `delivery` | S16 的发送与发布分支 | `action.send_message`、`action.publish_report`、`action.get_task_status` | 托管 | `approved-report-delivery@1` |
-| `receipt-review@1` | 支付日报 `receipt` | S16 的查账分支 | `action.get_task_status` | 自主，只读 | — |
-| `knowledge-assistant@1` | 支付日报 `research` | S12 | `knowledge.search`、`knowledge.retrieve_document`、`knowledge.get_business_context`、`knowledge.get_event_history`、`semantic.get_metric_definition` | 自主 | — |
-| `inventory-admin@1` | [门店缺货](../scenarios/stockout.yaml) `setup` | S14 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` | 托管 | `stock-monitor-setup@1` |
-| `inventory-review@1` | 门店缺货 `review` | S01、S03 的日比率分支 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset`、`analytics.trend`、`quality.validate_calculation` | 自主 | — |
-| `stock-monitor@1` | 门店缺货 `monitor` | S15 | `rule.get`、`rule.evaluate`、`monitoring.get_alerts`、`monitoring.get_metric_status`。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 托管 | `stock-daily-evaluation@1` |
-| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 | `stock-investigation-ticket@1` |
-| `inventory-reconciliation@1` | 门店缺货 `audit` | S02、S13 | `processing.join`、`processing.transform`、`processing.aggregate`、`quality.validate_dataset`、`quality.reconcile_metrics` | 自主。样本按隔离验证运行，不保存共享数据集 | — |
-| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 | `budget-joint-planning@1` |
-| `budget-operator@1` | 投放预算 `execute` | 无方法包，执行具名流程步骤 | `rule.evaluate`、`action.trigger_workflow`、`action.get_task_status`。入口只接受 `choice_ref` | 托管 | `budget-limit-apply@1` |
-| `outcome-reviewer@1` | 投放预算 `review` | S23 | `action.get_task_status`、`analytics.trend`、`quality.validate_calculation`、`memory.track_outcome` | 自主。登记成效必带 `idempotency_key` | — |
-| `case-curator@1` | 投放预算 `curate` | S24 的候选分支 | `memory.save_verified_case` | 托管 | `case-candidate-curation@1` |
-| `knowledge-publisher@1` | 投放预算 `publish` | S24 的发布分支 | `knowledge.publish_case` | 托管 | `case-publication@1` |
+末列“归属”按[产品与交付分层 D6](../architecture/revision-v0.4.md#delivery)划分。**产品原型**随产品核心发布，行业无关。**示例领域包**的模板以电商业务命名，只随示例领域包用于文档、测试和演示，不部署到企业。企业自己的模板由 FDE 在[企业领域包](../delivery/README.md#pack)中登记，登记类别同为 `platform.expert_template`。
+
+| 模板标识 | 用在哪里 | 所含 Skill | 工具范围 | 模式 | 可提交的具名流程 | 归属 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `metric-analyst@0.2.0` | [支付日报](../scenarios/payment.yaml) `review` | S01、S03 | 见[只读模板](#agents)的 11 个工具 | 自主。需要等待补数时托管 | `paid-daily-review@1` | 产品原型 |
+| `east-new-customer-review@1.0` | [华东月报示例](#example) | S01、S03、S07、S04、S05 | 见[复盘模板](#example)的 15 个工具 | 自主，做到内部草稿 | `east-new-customer-review@1` | 示例领域包 |
+| `payment-monitor@1` | 支付日报 `monitor` | S15 | `monitoring.get_metric_status`、`monitoring.get_alerts`、`rule.evaluate`。事故登记与事实绑定是受信内部步骤 | 托管 | `paid-daily-evaluation@1` | 示例领域包 |
+| `daily-report@1` | 支付日报 `report` | S04、S05 | `visualization.create_table`、`visualization.render_report`、`quality.verify_evidence` | 自主，做到已核验的草稿与正文 | — | 示例领域包 |
+| `report-delivery-operator@1` | 支付日报 `delivery` | S16 的发送与发布分支 | `action.send_message`、`action.publish_report`、`action.get_task_status` | 托管 | `approved-report-delivery@1` | 产品原型 |
+| `receipt-review@1` | 支付日报 `receipt` | S16 的查账分支 | `action.get_task_status` | 自主，只读 | — | 产品原型 |
+| `knowledge-assistant@1` | 支付日报 `research` | S12 | `knowledge.search`、`knowledge.retrieve_document`、`knowledge.get_business_context`、`knowledge.get_event_history`、`semantic.get_metric_definition` | 自主 | — | 产品原型 |
+| `inventory-admin@1` | [门店缺货](../scenarios/stockout.yaml) `setup` | S14 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` | 托管 | `stock-monitor-setup@1` | 示例领域包 |
+| `inventory-review@1` | 门店缺货 `review` | S01、S03 的日比率分支 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset`、`analytics.trend`、`quality.validate_calculation` | 自主 | — | 示例领域包 |
+| `stock-monitor@1` | 门店缺货 `monitor` | S15 | `rule.get`、`rule.evaluate`、`monitoring.get_alerts`、`monitoring.get_metric_status`。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 托管 | `stock-daily-evaluation@1` | 示例领域包 |
+| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 | `stock-investigation-ticket@1` | 示例领域包 |
+| `inventory-reconciliation@1` | 门店缺货 `audit` | S02、S13 | `processing.join`、`processing.transform`、`processing.aggregate`、`quality.validate_dataset`、`quality.reconcile_metrics` | 自主。样本按隔离验证运行，不保存共享数据集 | — | 示例领域包 |
+| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 | `budget-joint-planning@1` | 示例领域包 |
+| `budget-operator@1` | 投放预算 `execute` | 无方法包，执行具名流程步骤 | `rule.evaluate`、`action.trigger_workflow`、`action.get_task_status`。入口只接受 `choice_ref` | 托管 | `budget-limit-apply@1` | 示例领域包 |
+| `outcome-reviewer@1` | 投放预算 `review` | S23 | `action.get_task_status`、`analytics.trend`、`quality.validate_calculation`、`memory.track_outcome` | 自主。登记成效必带 `idempotency_key` | — | 产品原型 |
+| `case-curator@1` | 投放预算 `curate` | S24 的候选分支 | `memory.save_verified_case` | 托管 | `case-candidate-curation@1` | 产品原型 |
+| `knowledge-publisher@1` | 投放预算 `publish` | S24 的发布分支 | `knowledge.publish_case` | 托管 | `case-publication@1` | 产品原型 |
 
 **与流程登记双向一致**　末列列出以该模板为 `template_ref` 的[具名流程](../engineering/workflow.md#registry)，每个流程只归一个模板。“—”表示该模板没有登记可提交的流程，它的运行由宿主直调。模式为托管的模板至少登记一个流程。`metric-analyst@0.2.0`、`east-new-customer-review@1.0` 和 `campaign-planner@1` 平时自主运行，需要等待、并行汇合或多专家协作时才提交所列流程，这些流程不含 `managed` 工具。能否提交由接入绑定登记的 `workflow_ref` 决定，不由模板单独决定。
 
@@ -195,7 +199,7 @@ S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这
 
 收到 `BLOCK` 时停止依赖该结果的步骤。`WARN` 只允许在预先批准的范围内带提示使用，其余情况转人工或受限诊断。
 
-**示例模板**采用 Hi-Services 的业务模板草案。宿主适配器按需转换为本地设置，模板不引用厂商配置、线程或私有工作区。下面的只读指标分析专家直接使用查询返回的两期汇总数据，没有开放加工工具。若输入只有明细，工作流须先取得满足要求的数据集或交给获准的加工步骤处理。维护者可以从该模板派生自动报告专家，增加报告生成及证据检查能力。
+**示例模板**采用 Hi-Services 的产品原型 `metric-analyst`。宿主适配器按需转换为本地设置，模板不引用厂商配置、线程或私有工作区。下面的只读指标分析专家直接使用查询返回的两期汇总数据，没有开放加工工具。若输入只有明细，工作流须先取得满足要求的数据集或交给获准的加工步骤处理。FDE 可以在企业领域包里从该模板派生自动报告专家，增加报告生成及证据检查能力。
 
 ```yaml
 name: metric-analyst
@@ -233,6 +237,8 @@ policy:
 <a id="example"></a>
 
 ## 组装一个能交付新客经营复盘的专家
+
+本节是示例领域包里的一个模板，演示 FDE 怎样用产品原型和通用 Skill 组合出企业专家。华东、新客、支付和渠道都是示例内容。
 
 ### 一句话拆成四种交付
 
@@ -323,16 +329,20 @@ policy:
 同一套读算任务也可以在单个宿主的主 Agent 中按自主模式串行执行。只有需要独立授权、专业核查、并行缩短耗时或隔离风险时，才值得拆成多个专家，此时一律走托管父运行。
 
 <a id="review"></a>
+<a id="additions"></a>
 
-## RDE 如何判断一项新需求需要增加什么
+## FDE 如何判断一项新需求需要增加什么
 
-| 变化 | 优先修改 | 通过条件 |
-| --- | --- | --- |
-| 从华东改为获准的华南 | 参数与授权范围 | 不能复用华东结果，方法保持一致 |
-| 从累计净额改为七日净额 | 语义定义与成熟窗口 | 两套指标可区分，未满窗口不会被当作零 |
-| 需要临时合并多份样本 | [S02](../skills/README.md#S02) 的变换分支 | 粒度、关联基数、异常去向和核对量齐备 |
-| 需要在新数据源执行同一计算 | 连接器和编译适配 | 同输入下单位、时区、空值和结果通过等价验证 |
-| 新分析方法有独立前提和评测集 | 评审独立 Skill | 现有任务无法表达新的专业分支或验收目标 |
-| 目标系统出现独立权限和回执 | 评审独立工具或适配器 | 操作效果、权限、失败恢复和责任边界可独立描述 |
+**先判断能不能用领域包解决。** 在已有登记类别下登记定义，用产品支持的适配器类型接入，用已有工具组合 Skill、专家模板和具名流程，这三类都由 FDE 在企业领域包里完成。需要新增或修改工具与契约字段、登记类别、适配器类型、分析或求解方法的实现、对外动作类型的，属于产品变更，FDE 走[产品需求回流](../delivery/README.md#extension)交给 RDE，不在现场改产品。下表的例子取自示例领域包。
 
-发布前由分析师给出标准答案与反例，RDE 验证依赖与最小权限，业务负责人确认交付边界，平台团队按[跨域检查](../platform/acceptance.md#checks)验证撤权、重试、版本变化和故障恢复。新增一个专家优先复用既有任务和工具。评估成本时同时记录人工准备工时、复用比例、错误放行、额外调用与减少的返工。
+| 变化 | 优先修改 | 谁来做 | 通过条件 |
+| --- | --- | --- | --- |
+| 从华东改为获准的华南 | 参数与授权范围 | FDE，领域包 | 不能复用华东结果，方法保持一致 |
+| 从累计净额改为七日净额 | 语义定义与成熟窗口 | FDE，领域包 | 两套指标可区分，未满窗口不会被当作零 |
+| 需要临时合并多份样本 | [S02](../skills/README.md#S02) 的变换分支 | FDE，领域包 | 粒度、关联基数、异常去向和核对量齐备 |
+| 需要在新数据源执行同一计算 | 已支持的适配器类型只登记来源与映射。新的适配器类型要做连接器和编译适配 | 前者 FDE，后者回流 RDE | 同输入下单位、时区、空值和结果通过等价验证 |
+| 现有方法要换参数、定义或步骤组合 | 企业 Skill 变体，只用已有工具 | FDE，领域包 | 变体的正反例回放通过，不放宽通用 Skill 的停止条件 |
+| 新分析方法有独立前提和评测集 | 评审通用 Skill 或方法实现 | 回流 RDE | 现有任务无法表达新的专业分支或验收目标 |
+| 目标系统出现独立权限和回执 | 已支持的适配器类型只登记目标。新的动作类型或适配器类型评审独立工具或适配器 | 前者 FDE，后者回流 RDE | 操作效果、权限、失败恢复和责任边界可独立描述 |
+
+领域包内的变更发布前，由企业分析师给出标准答案与反例，FDE 用[领域包工具链](../delivery/README.md#toolchain)验证依赖与最小权限，企业业务负责人确认交付边界，安全负责人确认授权。产品变更由 RDE 按[跨域检查](../platform/acceptance.md#checks)验证撤权、重试、版本变化和故障恢复后随产品版本发布。新增一个专家优先复用既有任务和工具。评估成本时同时记录人工准备工时、复用比例、错误放行、额外调用与减少的返工。

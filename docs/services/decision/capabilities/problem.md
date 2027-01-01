@@ -64,7 +64,7 @@
 ## 谁创建 `problem_ref`
 
 1. 业务负责人定义目标、时间、资源、基线和风险偏好。政策负责人提供适用规则及有效期。分析师登记响应方法、需求预测、样本支持域与限制。财务确认币种、费用边界和评价窗口。
-2. RDE 通过[平台定义发布流程](../../../platform/capabilities/registry.md#registry)登记模板、引用类型、可调整字段和允许方法。模板经评审后，获准的规划流程可以选择模板并绑定本次已验证事实。用户给的预算只能在权限和适用政策范围内取值。
+2. FDE 在领域包中通过[平台定义发布流程](../../../platform/capabilities/registry.md#registry)登记模板、引用类型、可调整字段和允许方法。模板经评审后，获准的规划流程可以选择模板并绑定本次已验证事实。用户给的预算只能在权限和适用政策范围内取值。
 3. 调用方在 `decision.simulate` 或 `decision.optimize` 中内联 `problem`，给出模板、窗口、事实包、规则约束集、变量、响应、环境和目标。DEC-01 核验依赖、截止时间、时间窗、单位及用途，解析全部版本，保存不可变实例并在输出返回 `problem_ref`。相同内容再次提交返回原引用。已有引用时直接传 `problem_ref`，两种写法互斥。其余三个工具只接受已登记的引用。四项必须分别留证的数据为业务目标、可控变量、外部假设和硬约束。目标或约束变更产生新实例。
 4. 宿主只将可见的精确引用交给决策工具。新 Agent 接管时需重新鉴权并检查时效。问题可脱离某次对话存续，但上游撤回、用途变化、事实迁移和保留期均可终止复用。
 
@@ -94,7 +94,7 @@ response:
   analysis_ref: an_response_aug@1
   demand_analysis_ref: an_demand_aug@1
   metric_ref: new_paying_customer_count@1
-  effect: incremental_vs_no_campaign
+  effect: incremental_vs_no_intervention
   unit: person
   interaction: additive_assumed
   basis: identified_response

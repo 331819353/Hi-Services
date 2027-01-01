@@ -41,6 +41,12 @@
 | [支付 P19](../scenarios/payment.yaml) `claim_manifest_ref` | P17 的 `mf_paid_table_42` | 质量服务核对最终报告上的论断位置。组件清单不覆盖报告全文 |
 | 支付 P23 `intent_ref` | [缺货 S20a](../scenarios/stockout.yaml) 的 `int_stock_ticket@1` | 交付服务核对意图的动作、目标和正文 |
 
+**v0.5 产品与交付分层后的重跑**　按[修订决议的产品与交付分层](../architecture/revision-v0.4.md#delivery)改名和改写后，重跑了 a、b、c、d、e、f、h、i 八项，结果全部为失败 0、断链 0，反向验证 14/14 被识别。链接检查覆盖新增的[交付与领域包](../delivery/README.md)。j、k 两项没有重跑，这次没有改动 SQL 代码块和 Mermaid 图的内容。
+
+| 编号 | 检查 | 方法 | 实测结果 |
+| --- | --- | --- | --- |
+| l | 契约行业词 | 一次性脚本 `scan_industry_words.py`。扫描 13 份目录的工具名、输入输出属性名、枚举与常量值、错误码、事件类型与载荷属性名，不含示例与说明文字 | 改名 4 处后，剩余命中全部是子串误报，例如 `RESTORE`、`file_store`、`promoted`、`summary_order`、`warehouse`，人工逐条确认不是行业词。脚本是子串匹配，尚未并入目录检查，词表见[统一契约](../engineering/contracts.md#neutrality) |
+
 **本轮没有做的事**
 
 - 没有重跑 v0.3 的错误变体、原报文兼容和组合复用。下文相应数字全部是 v0.3 记录。

@@ -8,7 +8,7 @@ error_catalog:
   DEFINITION_VERSION_MISMATCH:
     meaning: 请求的日期集合跨越不兼容的发布版本，或精确定义版本在指定业务日不适用
     retry: after_fix
-  FIRST_PAYMENT_UNKNOWN:
+  FIRST_EVENT_UNKNOWN:
     meaning: 缺少推导所需的全局历史依据或经认证的标签，无法按定义判断首次事件
     retry: after_fix
 
@@ -322,7 +322,7 @@ tools:
         limitations: [NO_SUM_ACROSS_DATES]
         estimated_scan_bytes: 16384
         expires_at: "2026-06-09T09:05:00+08:00"
-    errors: [DEFINITION_VERSION_MISMATCH, GRAIN_UNSUPPORTED, UNSAFE_JOIN, FIRST_PAYMENT_UNKNOWN, SNAPSHOT_UNAVAILABLE]
+    errors: [DEFINITION_VERSION_MISMATCH, GRAIN_UNSUPPORTED, UNSAFE_JOIN, FIRST_EVENT_UNKNOWN, SNAPSHOT_UNAVAILABLE]
 
   - name: semantic.resolve_entity
     version: 1

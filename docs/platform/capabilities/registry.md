@@ -12,10 +12,10 @@
 | 不归本模块的内容 | 定义的内容及其 `DRAFT`、`IN_REVIEW`、`APPROVED` 归各领域。本模块不提供草稿和内容评审命令 |
 | 领域必须提供的内容 | 已批准的精确版本及内容摘要、校验配置、服务兼容范围、业务生效时间和迁移办法 |
 | 失效时怎样处理 | 无唯一有效版本就不绑定 |
-| RDE 与平台需要提供的接口或机制 | 工具和 Skill 版本、归属、输入输出、依赖、权限、退役状态 |
+| 产品侧（RDE）需要提供的接口或机制 | 工具和 Skill 版本、归属、输入输出、依赖、权限、退役状态 |
 | 首期可用的实现方式 | 代码库清单与自动校验，后续增加搜索及自助接入 |
 
-按 [v0.4 修订决议](../../architecture/revision-v0.4.md#owners)的 O9、[R3–R4](../../architecture/revision-v0.4.md#closure)、[C5](../../architecture/revision-v0.4.md#control) 和 [P9](../../architecture/revision-v0.4.md#protocol) 修订。
+按 [v0.4 修订决议](../../architecture/revision-v0.4.md#owners)的 O9、[R3–R4](../../architecture/revision-v0.4.md#closure)、[C5](../../architecture/revision-v0.4.md#control) 和 [P9](../../architecture/revision-v0.4.md#protocol) 修订。[领域包](#packs)与[行业中立检查](#neutrality)按 [D3、D4、D7](../../architecture/revision-v0.4.md#delivery) 增补。
 
 **协作模块**　[CP08 评测与变更](evaluation.md) · [CP03 任务编排](orchestration.md)
 
@@ -97,6 +97,46 @@
 
 **三张平台登记表**　`platform.skill`、`platform.workflow` 和 `platform.expert_template` 的条目分别登记在 [Skill 登记表](../../skills/README.md#registry)、[具名流程登记表](../../engineering/workflow.md#registry)和[专家模板登记](../../agents/README.md#templates)。三者都由 `ResolveRelease` 按环境、用途和业务时点经生效绑定解析成精确版本，运行开始时锁定。Skill 与专家模板不经 `platform.list_refs` 向模型暴露。具名流程是 `platform.submit_task` 的入参，获准提交者可以用 `platform.list_refs` 发现，与[平台目录](../contracts/platform.yaml)里 `workflow_ref` 的 `refs` 声明一致。流程的 `template_ref` 与 `skill_refs` 必须分别在另两张表登记，否则不能发布。
 
+<a id="packs"></a>
+
+### 领域包是一组登记类别下的版本集合
+
+按[产品与交付分层裁决](../../architecture/revision-v0.4.md#delivery)的 D3、D4 和 D7 增补。领域包的结构、工具链和交付流程见[交付与领域包](../../delivery/README.md#pack)。以下机制为设计，尚未实现。
+
+**领域包不是新的登记类别。** 它是上表已有类别下一组精确版本的集合，外加一份清单 `pack.yaml`。包内每一项的内容和内容状态仍归该类别的主人服务，生效状态仍归本模块。包里出现 `cp_kind` 中不存在的类别时拒绝登记。新增类别是产品变更，由 RDE 完成，FDE 不能在现场新增。
+
+**经同一发布流程生效。** 领域包没有单独的发布通道。包内各项先在所属领域走完 `DRAFT → IN_REVIEW → APPROVED`，再逐项经 `RegisterApproved` 登记。包清单经 `SubmitPackRelease` 形成一份候选清单，此后与其他候选清单一样，经 CP08 评测、`RecordReleaseApproval` 和 `ActivateRelease` 生效，经 `RollbackBinding` 回退。作者与批准人分离的要求不变，FDE 只能作为作者提交。
+
+| 对象 | 本模块保存什么 | 校验 |
+| --- | --- | --- |
+| 包清单 | `cp_pack`：`pack_ref`、包类型（`sample` 或 `enterprise`）、包版本、`product_compat`、依赖声明、所有者、允许的环境、逐项清单及其摘要、清单摘要 | 清单摘要与逐项摘要一致。同名同版本异摘要拒绝。`sample` 类型只能激活到非生产环境 |
+| 兼容范围 | `product_compat` 与当前部署的产品版本 | 登记、激活和产品升级前各比对一次。不满足时分别拒绝登记、把候选留在待启用、不开始升级 |
+| 依赖声明 | 包用到的登记类别、工具及主版本、适配器类型、引用的产品自带定义 | 类别在 `cp_kind` 存在。工具主版本可用且未退役。产品自带定义能解析到 `ACTIVE` 版本 |
+| 来源标记 | `cp_definition` 的来源，取 `product` 或某个 `pack_ref` 的名称 | 领域包不得登记或覆盖来源为 `product` 的定义，也不得覆盖其他包的定义。只能引用它们 |
+
+包级操作有三个，都是 `hi-api` 的受限管理接口，不进入 MCP 目录，由[领域包工具链](../../delivery/README.md#toolchain)调用。
+
+| 操作 | 输入与约束 | 成功结果或失败处理 |
+| --- | --- | --- |
+| `ValidatePack` | 包清单与逐项摘要 | 校验清单结构、`product_compat`、依赖声明、来源标记和命名空间。返回逐项错误路径，不登记 |
+| `PlanPackRelease` | 包清单、目标环境 | 预演。对包内各项执行 `ValidateRegistration`，返回将登记的版本、将切换的绑定、受影响的流程与模板、所需的批准角色。不登记、不生效 |
+| `SubmitPackRelease` | 包清单、已登记的各项 `revision_ref`、目标环境、请求键 | 核对包内各项均已登记且摘要一致后生成候选清单，返回 `release_ref`。有任一项未登记或摘要不符时拒绝。重复提交同一清单摘要返回原引用 |
+
+**升级兼容。** [版本、修订与弃用](#compat)的规则同样保护领域包。产品升级不得使已生效的领域包失效。破坏性变更只随产品主版本出现，并且必须带迁移说明和可执行的迁移检查。升级前检查读取部署中全部已生效的包，任一包的 `product_compat` 不覆盖目标版本时升级不开始，步骤见[升级与兼容](../../delivery/README.md#upgrade)。
+
+<a id="neutrality"></a>
+
+**行业中立规则是目录检查项。** 产品核心的工具名、字段名、枚举、错误码、事件、登记类别、通用 Skill 和产品级专家原型不得出现行业词。行业内容只能出现在示例值、示例领域包和企业领域包里。目录检查按下表执行，任一项不通过即检查失败。
+
+| 检查 | 对象 | 不通过的例子 |
+| --- | --- | --- |
+| 类别名中立 | `cp_kind` 的全部类别名 | 出现以某个行业的业务对象命名的类别 |
+| 契约标识中立 | 十三份目录中的工具名、字段名、枚举值、错误码和事件类型 | 规则入参以某个行业的活动名称作字段名 |
+| 产品自带定义中立 | 来源为 `product` 的 Skill、专家原型、方法和默认模板的名称与正文 | 通用 Skill 正文写死某个行业的指标名 |
+| 包不进入产品命名空间 | 领域包清单与逐项内容 | 包声明新的工具名、登记类别、错误码、事件类型，或覆盖来源为 `product` 的定义 |
+
+行业词表由 RDE 维护，随契约检查执行。示例值、`packs/` 下的示例领域包和企业领域包不在前三项的检查范围内。
+
 ### 定义、发布、运行和结果分开存
 
 一项指标可以有多个定义版本。它的一次发布绑定兼容的映射、方法、工具和检查集。每次运行引用确定的发布清单，并补录当时读到的真实快照。发布清单不提前假定未来数据都已到齐。
@@ -106,7 +146,8 @@
 | 逻辑表 | 主键与常用字段 | 唯一性、索引及写入约束 |
 | --- | --- | --- |
 | `cp_kind` | 登记类别 `主人服务.类别`、主人服务、对应的领域表、可发现性档位（是、受限、否）及受限时可返回的字段 | 类别名唯一。新增类别是管理操作，不由领域运行时创建 |
-| `cp_definition` | `definition_id`，登记类别、稳定名称、所属域、所有者、敏感级别 | 域内类别和稳定名称唯一，另建别名表处理重名与歧义 |
+| `cp_definition` | `definition_id`，登记类别、稳定名称、所属域、所有者、敏感级别、来源（`product` 或所属领域包的名称） | 域内类别和稳定名称唯一，另建别名表处理重名与歧义。来源登记后只读，[领域包](#packs)不得覆盖来源为 `product` 的定义 |
+| `cp_pack` | `pack_ref`，包类型、包版本、`product_compat`、依赖声明、所有者、允许的环境、逐项清单与清单摘要 | 包名称与版本唯一，清单登记后只读。只保存清单与摘要，不保存定义内容。见[领域包](#packs) |
 | `cp_revision` | `revision_ref`，定义 ID、序号、Schema 版本、内容引用及摘要、领域批准记录的引用、生效状态、有效区间、记录时间、`row_version` | 同一定义和序号唯一。只接受领域已批准的版本，登记后内容摘要只读。不保存内容状态。生效状态变化附加审计 |
 | `cp_dependency` | 使用方版本、依赖角色、被依赖版本、是否必需、兼容约束 | 同一来源、角色和目标唯一，按目标反查。发布前验证无非法环 |
 | `cp_release_approval` | `approval_ref`，发布清单与摘要、批准角色、批准人、结论、理由、时间、到期 | 只记录“是否让这份清单生效”的发布批准，不记录定义内容的评审。按清单、冻结摘要、角色和批准人去重。作者与发布批准人分离 |

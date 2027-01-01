@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) · [业务总体架构](../architecture/README.md) · [能力评审](../architecture/capability-review.md#modules) · [建设顺序](../roadmap/README.md#sequence) · [核验记录](../roadmap/verification.md#engineering)
 
-**工程评审稿**　面向分析团队的 RDE、领域工程师、平台和运维人员。建议采用单一产品仓库，按领域维护源代码，按制品独立发布，按实际负载和信任边界部署。下文工程路径相对拟议的仓库根目录。当前仓库只保存设计文档、契约和模拟样本，尚未创建应用、注册工具或部署服务。
+**工程评审稿**　面向 RDE 产品团队的领域工程师、方法负责人、平台和运维人员。本页描述的是产品仓库。企业领域包不进产品仓库，由现场交付工程师（FDE）在企业侧维护，见[交付与领域包](../delivery/README.md)。建议采用单一产品仓库，按领域维护源代码，按制品独立发布，按实际负载和信任边界部署。下文工程路径相对拟议的仓库根目录。当前仓库只保存设计文档、契约和模拟样本，尚未创建应用、注册工具或部署服务。
 
 > **v0.4 修订**　本篇及 [Service](service.md)、[统一契约](contracts.md)、[Control](control.md) 已按 **[v0.4 修订决议](../architecture/revision-v0.4.md)** 改写，与该页冲突的旧表述以该页为准。工程侧的要点有六项。工具分[自主与托管两种执行模式](../architecture/revision-v0.4.md#modes)，另有 5 个平台工具。[引用字段按四类闭合](../architecture/revision-v0.4.md#closure)。[对象各有唯一主人](../architecture/revision-v0.4.md#owners)。[直调不经过 CP03，编排引擎定了首期基线](../architecture/revision-v0.4.md#control)。[接入层、Outbox、契约真源和拆分形态的落位](../architecture/revision-v0.4.md#engineering)。[首期收窄到 M0 垂直切片](../architecture/revision-v0.4.md#product)。其余四份专题（MCP、Skills、DeerFlow、托管工作流）由各自的修订同步。
 
@@ -156,7 +156,10 @@ Hi-Services/
 ├── skills/<name>/                      一个方法包一个目录
 ├── agents/{templates,hosts}/           专家模板及宿主适配
 ├── workflows/                          片段、具名流程、调度
+├── packs/
+│   └── samples/chengchuan-retail/      示例领域包，只用于文档、测试和演示
 ├── tooling/                            生成、验证、打包、影响分析
+│   └── packs/                          领域包工具链：校验、差异、预演、发布、回退
 ├── releases/                           候选、兼容与证据引用
 ├── deploy/                             目标、身份、路由、环境差异
 ├── tests/                              跨包及故障验收
@@ -167,6 +170,8 @@ Hi-Services/
 **目录的粒度**　目录表示责任位置。简单能力可用同名文件开始。没有跨进程消费方时可只保留本地端口。每项能力无需另建进程、数据库或公开 API。
 
 **仓库外**　DeerFlow 上游、实际凭证、业务数据、模拟环境以外的运行记录及正式制品分开管理。源码版本、制品摘要、部署配置和运行引用可以互相追查。
+
+**领域包放哪里**　`packs/samples/` 只放 RDE 维护的示例领域包。`packs/samples/chengchuan-retail/` 是电商样例“澄川零售”，用于文档、测试和演示，不随产品部署到企业。用于证明行业中立的第二个非电商示例领域包也放在 `packs/samples/` 下，名称由 RDE 确定。**企业领域包不进产品仓库**，由现场交付工程师（FDE）放在企业侧仓库，目录结构与示例领域包相同。`tooling/packs/` 是领域包工具链的源码，属于产品范围，随产品发布，它只调用 `hi-api` 的受限管理接口。结构与用法见[交付与领域包](../delivery/README.md#pack)（[D2、D4、D10](../architecture/revision-v0.4.md#delivery)）。
 
 **接入层的归属**　接入层是 CP02 提供的入口流水线，放在 `control/authorization/entry/`，由 `apps/api` 装配。它不是第九个控制模块。MCP Server 的形态统一表述为一个纯协议层的 `hi-mcp` 加一个承载领域模块的 `hi-api`（[E1、E2](../architecture/revision-v0.4.md#engineering)）。六个阶段见[入口顺序](control.md#context)。
 
@@ -201,6 +206,8 @@ packages/
 | --- | --- | --- |
 | `docs/decisions/`、`docs/migration/` | 领域及架构负责人 | 设计决策、契约归属和交接证据 |
 | `tooling/{contracts,impact,architecture,packaging,skills,hosts,workflows,releases}/` | 工程效能与平台团队 | 生成、验证、差异分析和封装。构建工具不进入在线依赖 |
+| `tooling/packs/` | RDE | [领域包工具链](../delivery/README.md#toolchain)。作为独立命令行制品发布给 FDE，不进入在线依赖，不含企业内容 |
+| `packs/samples/` | RDE | 示例领域包及其标准答案与反例。只含合成数据。行业词只允许出现在这里和文档示例值中 |
 | `releases/{proposals,compatibility,policies,evidence-refs,retirement}/` | 发布与独立审核人 | 候选意图、兼容矩阵、证据引用与退役条件。生效记录只由 CP01 写入 |
 | `ci/{checks,build,release,promotion}/` | 工程效能与安全团队 | 可移植检查、可信构建、发布与环境晋级定义 |
 | `.github/` | 仓库维护人 | `CODEOWNERS`、PR 模板、按需配置的 CI 触发器。生产凭证由运行环境提供 |
@@ -422,6 +429,8 @@ flowchart LR
 | 模板与宿主投影 | 中立模板版、适配版、宿主上游修订及投影摘要 | 专家启用与客户端装载 |
 | 托管流程 | 流程版、片段版、编译器、计划格式与摘要 | CP03 和兼容工作池 |
 | 业务发布 | 指标、映射、方法、规则、质量检查集及其生效范围 | 领域服务、CP01 与评测 |
+| 领域包 | 包名、包版本、`product_compat`、逐项清单与清单摘要。示例领域包随产品仓库发布，企业领域包由 FDE 从企业侧仓库发布 | [CP01 的领域包清单](../platform/capabilities/registry.md#packs)、CP08 与[交付验收](../delivery/README.md#acceptance) |
+| 领域包工具链 | 工具版本、制品摘要、支持的包结构版本与产品版本范围 | FDE 与产品验收 |
 | 迁移与环境 | 结构版本、部署配置摘要、兼容读写范围 | 单次迁移工作及部署审查 |
 
 **版本规则**　操作主版本用正整数。兼容修正保留主版本、分配新修订，记入工具的 `revision`。新增可选输出字段属于兼容修订。包版本建议使用兼容的主、次、修订语义，Python 发行遵循 PEP 440。公共输入输出、业务含义、错误或效果不兼容时评估新主版本。既存模板和业务定义保留原格式。
@@ -489,6 +498,8 @@ external_delivery: deny
 ```
 
 这是单一分支的阅读节选，不能直接启用。完整 A 需列全套依赖、不可变摘要与读取方兼容范围。B 的评测及批准引用 A，**不回写 A 重新算摘要**。CP01 留存 A＋B 的正式发布记录，再更新 C。D 绑定原选择，当前身份与撤销状态仍要重验。
+
+**领域包也是发布对象**　领域包是一组登记类别下的版本集合加一份清单，经同一套 A 到 D 的对象生效，没有单独的发布通道。包清单经 CP01 的 `SubmitPackRelease` 形成候选组合 A，包内的标准答案与反例作为评测样本进入核验证据 B，生效绑定 C 仍由 CP01 唯一写入。CP01 在登记、激活和产品升级前核对清单的 `product_compat`。示例领域包随产品版本在产品的测试与评测环境发布，用于产品验收。企业领域包由现场交付工程师（FDE）经[领域包工具链](../delivery/README.md#toolchain)在企业部署内发布，用于[交付验收](../delivery/README.md#acceptance)。产品发布说明要写明对领域包的影响、弃用项和迁移检查，见[升级与兼容](../delivery/README.md#upgrade)。以上为设计，尚未实现。
 
 ### 审核次序和启用责任
 
@@ -654,7 +665,7 @@ M0 只交付一条垂直切片（[G3](../architecture/revision-v0.4.md#product)�
 
 | 里程碑 | 工程侧前提 | 主要不确定性 |
 | --- | --- | --- |
-| W00 需求校准 | 真实工单可取得，各系统负责人可配合 | 现有平台差距，建买评估结论 |
+| W00 产品需求校准 | FDE 与首批企业的需求可取得，差距分析所需的系统资料可取得 | 现有平台差距，建买评估结论 |
 | M0 垂直切片 | 企业 IdP、只读数仓连接和部署平台已可用，W00 已通过 | 数仓连接与快照能力，IdP 的限域委托 |
 | M1 只读分析 | M0 放行。挂起路径、`platform.get_task` 与 `platform.cancel_task` 在本里程碑交付 | 加工下推能力，回放评测环境，数据修复量 |
 | M2 主动运营（候选） | W00 证据确认 P1 范围。平台工程师能专职 CP03 与 CP04 | 审批系统与外部渠道的查账能力，编排引擎是否需要替换 |
@@ -706,7 +717,7 @@ M0 只交付一条垂直切片（[G3](../architecture/revision-v0.4.md#product)�
 
 | 要估的量 | 估算方法 | 输入来源 |
 | --- | --- | --- |
-| 直调峰值请求率 | 活跃用户数 × 每人每日问题数 × 每个问题的工具调用数 ÷ 每日工作秒数 × 峰值系数 | W00 的工单复盘给前两项。调用数取场景回放，月报是 14 次。峰值系数先取 3 到 5 |
+| 直调峰值请求率 | 活跃用户数 × 每人每日问题数 × 每个问题的工具调用数 ÷ 每日工作秒数 × 峰值系数 | W00 的产品需求校准给前两项的默认值，每家企业由 FDE 的现场复盘校准。调用数取场景回放，月报是 14 次。峰值系数先取 3 到 5 |
 | 定时任务并发 | 同一窗口内到期的计划数 × 每个计划的并行分支数 | 业务日历与订阅清单 |
 | `hi-api` 副本与连接池 | 并发请求数 = 请求率 × 平均处理时长。连接数 = 并发 × 每请求持有连接的占比，再留余量 | 分段时延来自试点实测，起步用 30 秒的取数上限倒推 |
 | Worker 池大小 | 在途步骤数 = 步骤到达率 × 平均步骤时长。池大小 = 在途步骤数 ÷ 目标利用率 | 见[工作流容量测算](workflow.md#capacity) |

@@ -1,18 +1,18 @@
 # 工具版本、模块、工作包和验收追踪
 
-[文档首页](../README.md)　　[工作包](README.md) · [业务验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md) · [契约移交](../engineering/contracts.md#layout) · [方法包依赖](../engineering/skills.md#catalog)
+[文档首页](../README.md)　　[工作包](README.md) · [产品验收](acceptance.md) · [设计核验](verification.md) · [服务目录](../services/README.md) · [契约移交](../engineering/contracts.md#layout) · [方法包依赖](../engineering/skills.md#catalog)
 
-> **工程规格 v0.2**　场景团队可从一个工具找到对应的领域模块、建设工作与验收入口。共 76 个领域工具、77 组领域契约，另有 5 个平台工具，覆盖原 24 个 Skill、45 个业务用例和 v0.4 新增的 8 个机制验收项。全部 80 个模块另有到工作包和阶段的映射。下表是追踪关系，结果仍待真实系统验收。
+> **工程规格 v0.2**　场景团队可从一个工具找到对应的领域模块、建设工作与验收入口。共 76 个领域工具、77 组领域契约，另有 5 个平台工具，覆盖原 24 个 Skill、45 个业务用例和 v0.4 新增的 8 个机制验收项，v0.5 另增 4 个行业中立与交付面验收项。全部 80 个模块另有到工作包和阶段的映射。下表是追踪关系，结果仍待真实系统验收。
 
-[服务目录](../services/README.md) · [工作包 W00–W20](README.md#packages) · [平台工具](#platform) · [具名流程](#workflows) · [候选工具](#candidates) · [模块映射](#module-map) · [Skill 编号](../skills/README.md#skills) · [业务验收编号](acceptance.md) · [三条联调样例](../scenarios/README.md)
+[服务目录](../services/README.md) · [工作包 W00–W25](README.md#packages) · [面向 FDE 的产品面](#product-surface) · [平台工具](#platform) · [具名流程](#workflows) · [候选工具](#candidates) · [模块映射](#module-map) · [Skill 编号](../skills/README.md#skills) · [业务验收编号](acceptance.md) · [三条联调样例](../scenarios/README.md)
 
-**读法**　每行仅标首建工作包。W00、W01 和 W20 负责需求校准、基准和综合验收，不单独占用工具。W02 及其后续部分 W02b、W02c 首建 5 个平台工具，W02d 不占用工具。任务列中的 S 编号按[Skill 业务契约](../skills/README.md#skills)直接列出的工具分支标注，编号与 [Skill 登记表](../skills/README.md#registry)一一对应，机器引用写作 `机器名@主版本`，例如 S01 即 `metric-query@1`，另有受控的直接调用、宿主检查和正式流程。单独授权的目录探查可以辅助取数或加工，不会因此成为该 Skill 的默认工具。关联业务用例可验证正常行为或应拒绝的边界，不能据此提前开放后续阶段的能力。例如 R06 用来验证只读任务不能发送。C06 对 v1 验证拒绝月度金额，对 v2 追加相容报文。S23 是 P2 的可选使用方，只有跨期且可比才按指标类型选对应版本。同窗预算与实投不用趋势工具。S13 可消费授权文件解析的结果，文件读取本身在流程中单独授权。
+**读法**　每行仅标首建工作包。W00、W01 和 W20 负责产品需求校准、基准和综合验收，不单独占用工具。W21 至 W25 是[面向 FDE 的产品面](#product-surface)，同样不占用工具。W02 及其后续部分 W02b、W02c 首建 5 个平台工具，W02d 不占用工具。任务列中的 S 编号按[Skill 业务契约](../skills/README.md#skills)直接列出的工具分支标注，编号与 [Skill 登记表](../skills/README.md#registry)一一对应，机器引用写作 `机器名@主版本`，例如 S01 即 `metric-query@1`，另有受控的直接调用、宿主检查和正式流程。单独授权的目录探查可以辅助取数或加工，不会因此成为该 Skill 的默认工具。关联业务用例可验证正常行为或应拒绝的边界，不能据此提前开放后续阶段的能力。例如 R06 用来验证只读任务不能发送。C06 对 v1 验证拒绝月度金额，对 v2 追加相容报文。S23 是 P2 的可选使用方，只有跨期且可比才按指标类型选对应版本。同窗预算与实投不用趋势工具。S13 可消费授权文件解析的结果，文件读取本身在流程中单独授权。
 
 **操作模式**　按[修订决议 M1](../architecture/revision-v0.4.md#modes) 标注。`autonomous` 表示获准宿主可以直接调用。`managed` 表示只能由托管任务中的受信步骤调用，不向宿主的工具发现暴露。全部执行工具，以及 `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor`、`knowledge.publish_case`、`processing.create_dataset` 和 `memory.save_verified_case` 为 `managed`，共 12 组。其余 65 组领域契约和 5 个平台工具为 `autonomous`。托管模式工具的“任务或入口”列所写的 Skill，指该 Skill 说明何时提交对应的具名流程，不表示宿主直接调用。
 
 **候选**　任务列带“候选”的工具没有场景和 Skill 驱动，[待 W00 证据确认](#candidates)。
 
-**编号范围**　业务验收 Q、C、R、B、D 来自原验收计划，K 是 v0.4 新增的[契约与控制机制验收](acceptance.md#mechanisms)。B11 与 B12 按[已启用渠道的子项](acceptance.md#channels)验收。末列以场景名区分样例步骤，编号只在各自文件内有效。“单项”表示借助对应 YAML 的 `example` 联调，可加领域反例，不要求把全部方法塞入三条场景。工具名后 @1、@2 为平台版本标注，实际调用使用原名。
+**编号范围**　业务验收 Q、C、R、B、D 来自原验收计划，K 是 v0.4 新增的[契约与控制机制验收](acceptance.md#mechanisms)，K09 至 K12 是 v0.5 新增的[行业中立与交付面验收](acceptance.md#neutrality)。B11 与 B12 按[已启用渠道的子项](acceptance.md#channels)验收。末列以场景名区分样例步骤，编号只在各自文件内有效。“单项”表示借助对应 YAML 的 `example` 联调，可加领域反例，不要求把全部方法塞入三条场景。工具名后 @1、@2 为平台版本标注，实际调用使用原名。
 
 [数据](#data) · [语义](#semantic) · [规则](#rule) · [数据加工](#processing) · [分析](#analytics) · [展示](#visualization) · [知识](#knowledge) · [质量](#quality) · [监控](#monitoring) · [决策](#decision) · [交付与执行](#action) · [记忆与反馈](#memory) · [平台工具](#platform)
 
@@ -245,11 +245,11 @@
 
 ## 候选工具，待 W00 证据确认
 
-下列 14 个工具首发在 P1 或 P2，既没有出现在三条联调场景中，也没有 Skill 把它作为必需分支，或者只有一项补充验收。它们的契约保留在目录中，标为**候选，待 W00 证据确认**。[W00](README.md#W00) 的工单复盘给出使用频率和真实样例后，才决定建设、合并或移出。确认之前不排期，不注册。
+下列 14 个工具首发在 P1 或 P2，既没有出现在三条联调场景中，也没有 Skill 把它作为必需分支，或者只有一项补充验收。它们的契约保留在目录中，标为**候选，待 W00 证据确认**。[W00](README.md#W00) 的产品需求校准给出使用频率和真实样例后，才决定建设、合并或移出。证据来自 FDE 与首批企业的需求，以及各次交付的现场复盘回流。确认之前不排期，不注册。
 
 | 服务 | 候选工具 | 保留在目录中的理由 | W00 需要给出的证据 |
 | --- | --- | --- | --- |
-| 数据 | `data.read_file` | 财务对账可能以登记文件为输入 | 真实工单中以文件为输入的比例和文件类型 |
+| 数据 | `data.read_file` | 财务对账可能以登记文件为输入 | FDE 与首批企业的需求中以文件为输入的比例和文件类型 |
 | 语义 | `semantic.resolve_entity` | 跨粒度复盘需要解析实体角色 | 需要单独解析实体的请求，能否由指标与维度解析覆盖 |
 | 规则 | `rule.calculate_score` | 固定权重评分卡 | 真实使用评分卡的业务政策 |
 | 数据加工 | `processing.create_dataset`、`processing.run_python` | 保存共享数据集，执行已审代码 | 跨任务复用派生数据集的频率。参数化变换无法表达的加工需求 |
@@ -342,13 +342,27 @@
 | [MEM-04 反馈与处置](../services/memory/capabilities/feedback.md) | 记忆与反馈 | 公开工具主模块 | [W18](README.md#W18) | — | M3，P2 | 候选 |
 | [MEM-05 措施复盘](../services/memory/capabilities/outcome.md) | 记忆与反馈 | 公开工具主模块 | [W19](README.md#W19) | — | M3，P2 | `memory.track_outcome` 的主模块 |
 | [MEM-06 候选与撤回](../services/memory/capabilities/case-governance.md) | 记忆与反馈 | 公开工具主模块 | [W19](README.md#W19) | [W02d](README.md#W02d) | M3，P2 | 发布 `memory.case.withdrawn`。登记共享案例候选为托管模式 |
-| [CP01 能力目录与发布](../platform/capabilities/registry.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02b](README.md#W02b)、[W02c](README.md#W02c) | M0，P0 | M0 为静态清单与 `platform.list_refs`。M1 增加发布与回滚。拥有定义的生效状态 |
-| [CP02 身份与授权](../platform/capabilities/authorization.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02c](README.md#W02c) | M0，P0 | M0 为入口流水线、`Authorize` 与 `CheckUse`。M2 增加审批占用账。接入层属于本模块 |
+| [CP01 能力目录与发布](../platform/capabilities/registry.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02b](README.md#W02b)、[W02c](README.md#W02c)、[W22](README.md#W22) | M0，P0 | M0 为静态清单与 `platform.list_refs`。M1 增加发布与回滚。拥有定义的生效状态。W22 增加包级校验、预演与发布的管理接口 |
+| [CP02 身份与授权](../platform/capabilities/authorization.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02c](README.md#W02c)、[W24](README.md#W24) | M0，P0 | M0 为入口流水线、`Authorize` 与 `CheckUse`。M2 增加审批占用账。接入层属于本模块。W24 增加 FDE 身份在受限管理接口上的权限边界 |
 | [CP03 任务编排](../platform/capabilities/orchestration.md) | 平台 | 平台模块 | [W02b](README.md#W02b) | [W02c](README.md#W02c)、[W20](README.md#W20) | M1，P0 | M0 不引入。M1 为单个操作的任务记录与 `platform.get_task`、`platform.cancel_task`。M2 增加多步流程与 `platform.submit_task`、`platform.resolve_task` |
 | [CP04 调度与事件](../platform/capabilities/events.md) | 平台 | 平台模块 | [W10](README.md#W10) | [W02d](README.md#W02d) | M2，P1 | M2 随监控引入。拥有投递协议与收件去重，各域持有本域 Outbox |
 | [CP05 计算与资源](../platform/capabilities/resources.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02b](README.md#W02b)、[W20](README.md#W20) | M0，P0 | M0 为静态限额。M1 增加预留与结算 |
 | [CP06 对象与血缘](../platform/capabilities/lineage.md) | 平台 | 平台模块 | [W02b](README.md#W02b) | [W02c](README.md#W02c)、[W02d](README.md#W02d) | M1，P0 | M0 不引入。M1 随首个派生数据集引入。唯一的跨域血缘索引 |
-| [CP07 审计与运行观测](../platform/capabilities/audit.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02b](README.md#W02b)、[W02c](README.md#W02c) | M0，P0 | M0 为调用记录与 `call_id`。M2 增加组合披露台账 |
-| [CP08 评测与变更](../platform/capabilities/evaluation.md) | 平台 | 平台模块 | [W02b](README.md#W02b) | [W02c](README.md#W02c)、[W02d](README.md#W02d) | M1，P0 | M0 不引入。M1 为回放评测。M3 拥有评测集及样本处置 |
+| [CP07 审计与运行观测](../platform/capabilities/audit.md) | 平台 | 平台模块 | [W02](README.md#W02) | [W02b](README.md#W02b)、[W02c](README.md#W02c)、[W24](README.md#W24) | M0，P0 | M0 为调用记录与 `call_id`。M2 增加组合披露台账。W24 增加面向 FDE 的诊断视图 |
+| [CP08 评测与变更](../platform/capabilities/evaluation.md) | 平台 | 平台模块 | [W02b](README.md#W02b) | [W02c](README.md#W02c)、[W02d](README.md#W02d)、[W22](README.md#W22) | M1，P0 | M0 不引入。M1 为回放评测。M3 拥有评测集及样本处置。W22 的领域包回放复用它的回放入口 |
 
-[W00](README.md#W00)、[W01](README.md#W01) 和 [W20](README.md#W20) 分别负责需求校准、基准样本和综合验收，不首建模块。
+[W00](README.md#W00)、[W01](README.md#W01) 和 [W20](README.md#W20) 分别负责产品需求校准、基准样本和综合验收，不首建模块。
+
+<a id="product-surface"></a>
+
+## 面向 FDE 的产品面到模块和验收
+
+[W21 至 W25](README.md#product-surface) 不首建模块，也不新增工具。它们落在已有平台模块、工程工具和文档上，下表给出对应关系。依据是[产品与交付分层 D10](../architecture/revision-v0.4.md#delivery)。
+
+| 工作包 | 主要落在哪里 | 扩展的模块 | 里程碑 | 产品验收 |
+| --- | --- | --- | --- | --- |
+| [W21](README.md#W21) 示例领域包与行业中立检查 | 产品仓库的示例领域包目录。[契约检查](../engineering/contracts.md#neutrality)的行业词检查 | 不扩展模块。示例内容从产品核心移出 | M0 | [K10](acceptance.md#K10) |
+| [W22](README.md#W22) 领域包工具链 | 工程工具 `tooling/packs/`，见[工程目录](../engineering/README.md#layout)。[工具链设计](../delivery/README.md#toolchain) | [CP01](../platform/capabilities/registry.md) 的包级管理接口与兼容范围检查。[CP08](../platform/capabilities/evaluation.md) 的回放入口 | M0 校验与回放子集，M1 其余 | [K11](acceptance.md#K11)、[K12](acceptance.md#K12) |
+| [W23](README.md#W23) 第二示例领域包 | 产品仓库的示例领域包目录 | 不扩展模块。发现的行业假设回到所属模块修正 | M1 放行前 | [K09](acceptance.md#K09) |
+| [W24](README.md#W24) 管理接口、处置台与诊断观测 | `hi-api` 的受限管理接口和处置台，见[人工处置入口](../platform/README.md#manual) | [CP02](../platform/capabilities/authorization.md) 的 FDE 权限边界。[CP07](../platform/capabilities/audit.md) 的诊断视图。[CP03](../platform/capabilities/orchestration.md) 的等待与接管入口 | M1 诊断子集，M2 处置台 | [K11](acceptance.md#K11)、[K08](acceptance.md#K08) |
+| [W25](README.md#W25) 交付文档与需求回流 | [交付与领域包](../delivery/README.md)及其后续指南。[候选清单](#candidates)接收回流结论 | 不扩展模块 | M1 起，每个里程碑更新 | 产品指标中的工具链可用性与分诊时效，见[成功指标](README.md#targets) |

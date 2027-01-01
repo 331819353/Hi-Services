@@ -374,12 +374,11 @@ tools:
                 additionalProperties: false
                 properties:
                   scope_ref: *ref
-                  channel: *ref
-                  client: *ref
+                  dimension_members: {type: object, minProperties: 1, maxProperties: 8, propertyNames: {pattern: '^[a-z][a-z0-9_]{0,63}$'}, additionalProperties: *ref}
                   configured_fraction: {type: number, minimum: 0, maximum: 1}
                 anyOf:
                   - required: [scope_ref]
-                  - required: [channel, client]
+                  - required: [dimension_members]
               document_ref: *ref
               citation_ref: *ref
               conflict_group: *ref
@@ -410,7 +409,7 @@ tools:
             event_kind: configuration
             effective_from: "2026-06-08T10:00:00+08:00"
             known_from: "2026-06-08T10:10:00+08:00"
-            scope: {channel: A, client: mobile, configured_fraction: 0.20}
+            scope: {dimension_members: {channel: A, client: mobile}, configured_fraction: 0.20}
             document_ref: doc_pay_release@1
             citation_ref: cit_pay_release_1_row7
             conflict_group: pay_coverage_0608

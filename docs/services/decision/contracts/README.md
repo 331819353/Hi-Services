@@ -91,7 +91,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 ### 受控配置与响应的逐项校验
 
 - `solver_ref` 绑定适用变量类型、搜索策略、停止条件和证明形式。`proof_ref` 指向可核验的域和界、候选清单或冲突证据。求解结果中的 `scenario_refs` 按返回上限提供可见项，完整性以受控证明为准。若 `OPTIMAL` 还只是一项求解结果，须等候独立复核与政策判定。校验未通过时不得交付为正式建议。
-- `decision.simulate` 单批最多 256 项，每项最多 64 个变量，输出每项至多 64 个环境值。变量和环境键使用字母开头、最长 32 个字符的英文标识，后续只接受字母、数字或下划线。`allocation_steps` 必须与问题定义的变量键精确匹配。额外字段、遗漏变量和重复请求键在批次入口拒绝，合法结构中的越界档位按项返回 `REJECTED`。每项的 `estimates` 须完整覆盖要求的环境。排班的 `effect=estimated_level` 是处理能力水平，预算例 `incremental_vs_no_campaign` 是相对无投放对照的增量。
+- `decision.simulate` 单批最多 256 项，每项最多 64 个变量，输出每项至多 64 个环境值。变量和环境键使用字母开头、最长 32 个字符的英文标识，后续只接受字母、数字或下划线。`allocation_steps` 必须与问题定义的变量键精确匹配。额外字段、遗漏变量和重复请求键在批次入口拒绝，合法结构中的越界档位按项返回 `REJECTED`。每项的 `estimates` 须完整覆盖要求的环境。排班的 `effect=estimated_level` 是处理能力水平，预算例 `incremental_vs_no_intervention` 是相对无投放对照的增量。
 - `cost_basis_ref` 绑定财务口径和获准对照，`risk_profile_ref` 绑定压力条件、风险阈值与必需证据。`assessment_ref` 标识一种情景评价，比较时核对每项要求的覆盖。`comparison_ref` 指向逐项表，保留冲突、不可比、排序与敏感性。未提供货币计量依据的排班问题可以只比较服务能力与风险。
 - `REJECTED` 记录该候选无法试算的具体原因。`OUT_OF_SUPPORT` 表示响应研究没有覆盖，`INCOMPATIBLE_ALLOCATION` 表示与已登记域不相容，`UNAVAILABLE_INPUT` 和 `NUMERIC_FAILURE` 分别表示该项依赖缺失与数值失败。未完成试算不能当作已证明违反经营约束。
 - 整体依赖失效时不进行部分排名。`PROBLEM_VERSION_MISMATCH` 先重新绑定条件，`MISSING_CONSTRAINT` 补齐政策，`COST_BASIS_MISMATCH` 和 `INCOMPATIBLE_COMPARATOR` 统一财务边界与对照。`INCOMPLETE_ASSESSMENT` 要补齐缺少的评价。结构错误和授权失败不自动重试。
@@ -133,7 +133,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 | --- | --- | --- |
 | `RegisterChoice` | 获权的业务负责人 | 在一条有效建议的可选范围内选定一个 `scenario_ref`，写明理由、目标账户、有效期和预期选择代次，返回 `choice_ref` 并发布 `decision.choice.recorded`。托管流程停在“等待业务选择”时，负责人用 `platform.resolve_task` 提交选择，受信步骤据此调用本接口。没有托管任务时由负责人在管理界面直接调用 |
 | `WithdrawChoice` | 原选择人或其上级 | 撤回尚未执行的选择，保留沿革 |
-| `PublishTemplate`、`PublishSolver`、`PublishCostBasis`、`PublishRiskProfile` | RDE、财务与风险负责人 | 登记问题模板、求解方法、成本口径和风险画像的版本。内容状态归本域，生效状态由 CP01 持有 |
+| `PublishTemplate`、`PublishSolver`、`PublishCostBasis`、`PublishRiskProfile` | 求解方法为 RDE。问题模板、成本口径和风险画像为 FDE 与企业财务、风险负责人 | 登记问题模板、求解方法、成本口径和风险画像的版本。求解方法的实现随产品发布，其余三类属于领域包内容。内容状态归本域，生效状态由 CP01 持有 |
 | `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DEC-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的问题版本、情景、搜索记录、评价、建议与业务选择中涉及的对象。受影响建议发布 `decision.recommendation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [DEC-06 的本域执行](../capabilities/decision-record.md#erasure) |
 
 `platform.resolve_task` 只能提交选择和澄清，不能用来提供批准。批准仍由企业审批系统在托管流程内取得。
@@ -211,7 +211,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
       "run_id": "run_budget_aug_01",
       "problem_ref": "budget_aug_plan@1",
       "metric_ref": "new_paying_customer_count@1",
-      "effect": "incremental_vs_no_campaign",
+      "effect": "incremental_vs_no_intervention",
       "unit": "person",
       "uncertainty_kind": "specified_scenarios_only",
       "scenario_refs": ["sc_budget_aug_s4_f4@1", "sc_budget_aug_s5_f3@1"],

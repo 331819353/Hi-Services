@@ -10,7 +10,7 @@
 
 ## 24 个任务型 Skill 的业务契约
 
-按[目录评审](#skill-review)沿用现有名称。编号便于评审追踪，不是新的调用入口。各表列出典型可用分支，不能把同一行的工具全部设为每次必调。所有任务共用[平台的身份、质量、证据和状态管理](../platform/capabilities/authorization.md#gates)。
+**24 个 Skill 是产品的通用方法**，由 [RDE](../roadmap/README.md#rde) 随产品核心维护，正文不含行业内容。行业细节通过语义、规则和模板的定义引用进入，企业的方法变体由现场交付工程师（FDE）在[企业领域包](../delivery/README.md#pack)中提供。表中带“示例”字样的内容取自示例领域包。按[目录评审](#skill-review)沿用现有名称。编号便于评审追踪，不是新的调用入口。各表列出典型可用分支，不能把同一行的工具全部设为每次必调。所有任务共用[平台的身份、质量、证据和状态管理](../platform/capabilities/authorization.md#gates)。
 
 **编号与模式**　本页的 S01–S24 一律指 Skill。[门店缺货样本](../scenarios/stockout.yaml)的步骤号也用 S 开头，引用时写成“缺货步骤 S06”，两者不通用。工具分支里标注“经托管流程”的是 `managed` 工具，不向宿主的工具发现暴露，只能经 [`platform.submit_task`](../platform/contracts/README.md#platform-tools) 提交具名流程后由受信步骤调用。没有标注的分支在自主模式下可由获准宿主直接调用。只装 Skill 的宿主做到草稿为止。具体模式以各工具契约的 `mode` 字段为准。
 
@@ -18,11 +18,11 @@
 
 | 编号与 Skill | 接收与判断 | 工具分支 | 验收和停止条件 |
 | --- | --- | --- | --- |
-| <a id="S01"></a>S01 `metric-query` | 业务词、日期、角色、目标粒度和用途。先检查是否有可复用结果 | 未知口径用 [`semantic.search_metrics`](../services/semantic/contracts/README.md#search_metrics)，再用 [`semantic.get_metric_definition`](../services/semantic/contracts/README.md#get_metric_definition)、[`semantic.resolve_dimension`](../services/semantic/contracts/README.md#resolve_dimension)、[`semantic.generate_query`](../services/semantic/contracts/README.md#generate_query)、[`data.query`](../services/data/contracts/README.md#query)。已有引用可用 [`data.get_dataset`](../services/data/contracts/README.md#get_dataset) | 输出已检查的口径、快照、数据集和范围。缺少全局首次支付依据时拒绝用区域首次支付代替 |
-| <a id="S02"></a>S02 `dataset-preparation` | 输入版本、目标键、保留顺序与业务控制量。先判断目标是否已存在 | [`processing.transform`](../services/processing/contracts/README.md#transform)、[`processing.aggregate`](../services/processing/contracts/README.md#aggregate)。P1 需要时加 [`processing.join`](../services/processing/contracts/README.md#join) 或 [`processing.pivot`](../services/processing/contracts/README.md#pivot) | 交付派生版本及变换记录。关联复制金额或意外丢失分母时停止 |
+| <a id="S01"></a>S01 `metric-query` | 业务词、日期、角色、目标粒度和用途。先检查是否有可复用结果 | 未知口径用 [`semantic.search_metrics`](../services/semantic/contracts/README.md#search_metrics)，再用 [`semantic.get_metric_definition`](../services/semantic/contracts/README.md#get_metric_definition)、[`semantic.resolve_dimension`](../services/semantic/contracts/README.md#resolve_dimension)、[`semantic.generate_query`](../services/semantic/contracts/README.md#generate_query)、[`data.query`](../services/data/contracts/README.md#query)。已有引用可用 [`data.get_dataset`](../services/data/contracts/README.md#get_dataset) | 输出已检查的口径、快照、数据集和范围。缺少全局首次事件依据时拒绝用局部范围的首次事件代替（示例：不用区域首次支付代替全局首次支付） |
+| <a id="S02"></a>S02 `dataset-preparation` | 输入版本、目标键、保留顺序与业务控制量。先判断目标是否已存在 | [`processing.transform`](../services/processing/contracts/README.md#transform)、[`processing.aggregate`](../services/processing/contracts/README.md#aggregate)。P1 需要时加 [`processing.join`](../services/processing/contracts/README.md#join) 或 [`processing.pivot`](../services/processing/contracts/README.md#pivot) | 交付派生版本及变换记录。关联复制度量值或意外丢失分母时停止 |
 | <a id="S03"></a>S03 `metric-analysis` | 同口径可比期、单位、样本与基准。区分百分点和相对变化 | [`analytics.trend`](../services/analytics/contracts/README.md#trend) 及有效的 [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation) 记录 | 交付变化、限制和证据。基期为零时相对变化留空，缺分母时退回取数 |
 | <a id="S04"></a>S04 `report-generation` | 通过检查的数值、证据、受众和用途。按阅读任务组织结论 | [`visualization.create_table`](../services/visualization/contracts/README.md#create_table)、[`visualization.create_chart`](../services/visualization/contracts/README.md#create_chart)、[`visualization.render_report`](../services/visualization/contracts/README.md#render_report)，P1 可用 [`visualization.create_dashboard`](../services/visualization/contracts/README.md#create_dashboard)。没有现成 `claims_ref` 时向 `render_report` 传内联 `claims` 登记论断 | 草稿明确数据截止时间、版本和限制。缺关键依据只给问题说明，禁止自动发布 |
-| <a id="S05"></a>S05 `report-review` | 既有报告及证据。逐项识别事实、解释、假设和建议 | [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation)、[`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence)，必要时回查原始定义 | 对应到原句和原版本出具审稿意见，指出“改版导致下降”缺失的因果证据。改稿后重审 |
+| <a id="S05"></a>S05 `report-review` | 既有报告及证据。逐项识别事实、解释、假设和建议 | [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation)、[`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence)，必要时回查原始定义 | 对应到原句和原版本出具审稿意见，指出因果表述缺失的证据（示例：“改版导致下降”）。改稿后重审 |
 
 ### P1　复盘、政策和持续运营
 
@@ -45,19 +45,19 @@
 | 编号与 Skill | 接收与判断 | 工具分支 | 验收和停止条件 |
 | --- | --- | --- | --- |
 | <a id="S17"></a>S17 `causal-evaluation` | 干预、估计对象、对照构造、识别假设与反例 | [`analytics.causal_inference`](../services/analytics/contracts/README.md#causal_inference) | 给出效应估计、敏感性与适用人群。缺有效对照时只描述观察差异 |
-| <a id="S18"></a>S18 `demand-forecasting` | 时间序列、可用信息截止、预测时距和业务日历 | [`analytics.forecast`](../services/analytics/contracts/README.md#forecast) | 输出区间、朴素基线和滚动回测。需求预测不能单独决定广告预算的边际收益 |
-| <a id="S19"></a>S19 `user-segmentation` | 客户样本、允许使用的特征、时间窗、最小群体规模 | [`analytics.segment`](../services/analytics/contracts/README.md#segment) | 输出稳定性、群组特征和适用范围。探索标签不自动进入生产分层和营销名单 |
+| <a id="S18"></a>S18 `demand-forecasting` | 时间序列、可用信息截止、预测时距和业务日历 | [`analytics.forecast`](../services/analytics/contracts/README.md#forecast) | 输出区间、朴素基线和滚动回测。预测结果不能单独决定资源投入的边际收益（示例：需求预测不决定广告预算） |
+| <a id="S19"></a>S19 `user-segmentation` | 对象样本、允许使用的特征、时间窗、最小群体规模 | [`analytics.segment`](../services/analytics/contracts/README.md#segment) | 输出稳定性、群组特征和适用范围。探索标签不自动进入生产分层和触达名单 |
 | <a id="S20"></a>S20 `text-analysis` | 授权语料、采样框、可见范围与脱敏规则 | [`analytics.text_topics`](../services/analytics/contracts/README.md#text_topics) | 输出主题、分母、核验样本和偏差，保护原文与小群体。反馈数不代表总体故障率 |
 | <a id="S21"></a>S21 `scenario-analysis` | 基线、备选、响应关系与风险偏好 | [`decision.simulate`](../services/decision/contracts/README.md#simulate) 试算，按需 [`decision.evaluate_roi`](../services/decision/contracts/README.md#evaluate_roi)、[`decision.evaluate_risk`](../services/decision/contracts/README.md#evaluate_risk)、[`decision.compare_strategies`](../services/decision/contracts/README.md#compare_strategies) | 共同单位和成本边界下比较。假设不可比或情景失败时分开说明 |
 | <a id="S22"></a>S22 `strategy-optimization` | 已批准目标、硬约束、预测、响应、决策粒度 | [`rule.evaluate`](../services/rule/contracts/README.md#evaluate)、[`decision.optimize`](../services/decision/contracts/README.md#optimize)，与 [S21](#S21) 迭代 | 输出 `search_ref`、可行方案与代价，缺约束或无解则停止，禁止自动放宽硬约束或直接执行。执行入口只接受业务选择登记的 `choice_ref` |
-| <a id="S23"></a>S23 `outcome-review` | 决策、回执、实投事实和完整观察期。先查真实实施范围 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 和已核验实绩。同窗额度与实际由登记模板核对，仅跨期可比时选 [`analytics.trend`](../services/analytics/contracts/README.md#trend)。有识别条件时加 [S11](#S11) 或 [S17](#S17)。获准后用 [`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) 登记成效，它按契约是 `autonomous` 写入，必带 `idempotency_key`。被复盘的执行动作本身和转入 [S24](#S24) 的案例登记经托管流程 | 区分推荐、配置、生效、实绩和增量。只有受理回执时等待对账 |
+| <a id="S23"></a>S23 `outcome-review` | 决策、回执、实际实施事实和完整观察期。先查真实实施范围 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 和已核验实绩。同窗额度与实际由登记模板核对，仅跨期可比时选 [`analytics.trend`](../services/analytics/contracts/README.md#trend)。有识别条件时加 [S11](#S11) 或 [S17](#S17)。获准后用 [`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) 登记成效，它按契约是 `autonomous` 写入，必带 `idempotency_key`。被复盘的执行动作本身和转入 [S24](#S24) 的案例登记经托管流程 | 区分推荐、配置、生效、实绩和增量。只有受理回执时等待对账 |
 | <a id="S24"></a>S24 `case-curation` | 取得复用许可的分析记录、失败反例和修正依据 | [`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) 仅登记候选，团队审核后由独立权限调用 [`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case)。两项都经托管流程。自主模式只整理候选稿 | 发布有来源、适用边界、期限和撤回方式的案例。个人偏好和待核实反馈不得发布 |
 
 ### 哪些能力保留为工具或平台检查
 
 资源发现、文件读取、结构查看、实体消歧、策略读取、评分、办公格式导出、状态查询和只写本人范围的单项写入，可以在目标与参数明确时直接调用。保存共享数据集和全部对外动作属于 `managed` 工具，经托管流程执行。直接执行不等于降低风险。具体对应关系沿用[原目录的 18 个候选去向](#skill-review)。
 
-| 请求 | 入口 | 防止误选 |
+| 示例请求 | 入口 | 防止误选 |
 | --- | --- | --- |
 | “看看客户表有哪些字段” | [`data.search_tables`](../services/data/contracts/README.md#search_tables)、[`data.get_schema`](../services/data/contracts/README.md#get_schema) | 无须生成指标、读取客户行或新建分析任务 |
 | “发布已审批的周报到指定空间” | 目标、版本和受众完全确定时提交具名交付流程，由托管步骤执行 [`action.publish_report`](../services/action/contracts/README.md#publish_report) | 需要判断版本、受众变化或处理交付异常时启用 [S16](#S16) |
@@ -69,7 +69,7 @@
 
 ## Skill 登记表
 
-下表是 CP01 登记的 24 个 Skill 包，登记类别为 [`platform.skill`](../platform/capabilities/registry.md#kinds)。场景、专家模板和具名流程里的 `skill_refs` 都要能在这里解析。未在此登记的标识不能通过场景校验，也不能写入流程或模板。
+下表是 CP01 登记的 24 个 Skill 包，登记类别为 [`platform.skill`](../platform/capabilities/registry.md#kinds)。24 个包全部归属**产品核心**，是行业无关的通用方法。`demand-forecasting` 指对任意时间序列的预测，`user-segmentation` 指对任意分析对象的分群，两个机器名沿用旧称，不限于需求和用户。企业 Skill 由 FDE 在企业领域包中登记，类别同为 `platform.skill`，只能引用已有工具，且不得放宽所派生通用 Skill 的前置与停止条件。场景、专家模板和具名流程里的 `skill_refs` 都要能在这里解析。未在此登记的标识不能通过场景校验，也不能写入流程或模板。
 
 | 编号 | 机器名 | `package_version` | 引用写法 | 阶段 | 所需工具主版本范围 | 登记类别 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -121,7 +121,7 @@
 
 建议按可单独评测的业务任务组织 Skill。简单 Skill 可只维护 `SKILL.md` 和评测用例。有复杂公式、模板或长篇背景时，再按需加载对应资源。
 
-**跨宿主交付**　方法正文、获准参考材料、任务反例和版本依赖由 RDE 统一维护。发布清单用任务名、修订号、内容摘要、许可范围、必需与可选的标准操作及兼容主版本定位一个包。外部团队可单独领取有分发许可的包，无须取得平台内部账户凭据或某个 Agent 的工作区。
+**跨宿主交付**　通用 Skill 的方法正文、获准参考材料、任务反例和版本依赖由 RDE 统一维护，企业 Skill 由 FDE 在企业领域包中维护。发布清单用任务名、修订号、内容摘要、许可范围、必需与可选的标准操作及兼容主版本定位一个包。外部团队可单独领取有分发许可的包，无须取得平台内部账户凭据或某个 Agent 的工作区。
 
 - 正文引用领域操作的标准名称和业务对象，文件使用包内相对路径。厂商的配置键、工具前缀、会话号、模型、绝对路径、私有凭据与宿主插件放在包外。脚本是可选辅助材料，执行须另获许可。
 - 宿主能读 `SKILL.md` 时直接装载，只有文本指令时交付保留前提、分支及停止条件的版本。仅支持工具调用时可按[接入能力](../agents/host-integration.md#paths)选择单项调用或托管流程。
@@ -146,7 +146,7 @@ skills/metric-analysis/
 
 **发布与兼容性**
 
-- 每个 Skill 指定业务负责人、技术维护人、适用场景、必需和可选工具、可见范围、评测集及支持的工具契约版本。注册前检查依赖能否解析，缺少必需工具时不开放对应任务。
+- 每个 Skill 指定负责人、技术维护人、适用场景、必需和可选工具、可见范围、评测集及支持的工具契约版本。注册前检查依赖能否解析，缺少必需工具时不开放对应任务。
 - 运行开始时锁定本次适用的任务范围、Skill、工具契约、指标和规则版本。使用专家模板时另锁定模板版本。新增可选字段需要通过旧消费者兼容测试。删除字段、改变单位或更改默认口径应发布新版本，保留旧版回放能力或记录迁移限制。
 - 每次发布保留变更记录与回滚版本。回滚后对未完成任务逐个判断能否安全续跑。已经生效的外部操作按目标系统的补偿流程处理。
 - Skill 升级时，沿 `workflow.yaml` 的 `skill_refs` 和模板登记的 `skill_refs` 反查受影响的流程与模板，重新生成 `requires` 并回放，见[版本与发布](../engineering/skills.md#release)。
@@ -176,7 +176,7 @@ skills/metric-analysis/
 | **验证政策变更** [S06](#S06) | `rule-validation` | 选择边界和冲突样本，对比新旧政策并解释影响范围。只作试算。 |
 | **贡献分解** [S07](#S07) | `attribution-analysis`<br>`metric-decomposition` | 选择可加的拆解路径，核对残差，区分贡献、同期事件和待验证原因。 补充背景时通过 [S12](#S12) 查询 [`knowledge.get_event_history`](../services/knowledge/contracts/README.md#get_event_history)。 |
 | **漏斗诊断** [S08](#S08) | `funnel-analysis` | 确定事件顺序、重入和转化窗口，验证流失发生在哪个步骤。 |
-| **留存分析** [S09](#S09) | `retention-analysis` | 定义同期群和成熟观察窗，保留未回访用户，说明哪些同期群可比较。 |
+| **留存分析** [S09](#S09) | `retention-analysis` | 定义同期群和成熟观察窗，保留未回访成员，说明哪些同期群可比较。 |
 | **关联研究** [S10](#S10) | `relationship-analysis` | 根据变量类型、混杂因素和诊断结果选择方法，交付关联强度与局限。 |
 | **随机实验评估** [S11](#S11) | `experiment-evaluation` | 检查分流、样本比例、观察期和检验时点，判断效应及不确定性。前提失败时停止推断。 |
 | **业务背景核查** [S12](#S12) | `knowledge-lookup`<br>`business-context`<br>`case-retrieval` | 对齐事件与指标时间，核查资料时效、来源冲突和案例适用范围，交付带引用的回答。 |
@@ -190,8 +190,8 @@ skills/metric-analysis/
 | 正式任务 | v0.1 候选来源 | 整合依据和交付边界 |
 | --- | --- | --- |
 | **因果评估** [S17](#S17) | `causal-evaluation` | 论证对照构造与识别假设，检查敏感性。条件不足时降低结论强度。 |
-| **需求预测** [S18](#S18) | `demand-forecasting` | 选择预测时距、基线和滚动回测区间，说明误差与适用范围。 |
-| **用户分群** [S19](#S19) | `user-segmentation` | 选特征、检查稳定性和可解释性。未经确认的分群只作为探索结果。 |
+| **时间序列预测** [S18](#S18) | `demand-forecasting` | 选择预测时距、基线和滚动回测区间，说明误差与适用范围。 |
+| **对象分群** [S19](#S19) | `user-segmentation` | 选特征、检查稳定性和可解释性。未经确认的分群只作为探索结果。 |
 | **文本分析** [S20](#S20) | `text-analysis` | 抽样核验主题与代表性，披露脱敏和选择偏差。 |
 | **情景比较** [S21](#S21) | `scenario-analysis`<br>`strategy-comparison` | 以共同基线设置情景，统一成本、收益和风险口径，解释排序对假设的敏感性。 |
 | **策略优化** [S22](#S22) | `strategy-optimization` | 区分硬约束和偏好，复核可行性。无解时返回冲突约束并停止。 |

@@ -1,8 +1,10 @@
 # Hi-Services 分析团队通用能力设计
 
-> **v0.4 方案评审稿**　面向从分析开发转向 [RDE](roadmap/README.md#rde) 的工程师、业务负责人、分析师与平台团队。本文档集只描述目标架构、业务规则、接口契约与验收方法。v0.4 按[修订决议](architecture/revision-v0.4.md)改正 v0.3 全量评审发现的问题，只改设计，不代表任何系统已实现或通过验收。澄川零售及所有业务数据均为虚构样例。
+> **v0.4 方案评审稿**　Hi-Services 是一个产品，由产品研发方 [RDE](roadmap/README.md#rde) 研发，由[现场交付工程师（FDE）](roadmap/README.md#fde)带到企业现场交付。本文档集面向 RDE、FDE，以及企业侧与 FDE 协作的业务负责人、分析师、数据与安全负责人。本文档集只描述目标架构、业务规则、接口契约与验收方法。v0.4 按[修订决议](architecture/revision-v0.4.md)改正 v0.3 全量评审发现的问题，只改设计，不代表任何系统已实现或通过验收。澄川零售及所有业务数据均为虚构样例。
 
-**目标是让团队用同一套业务定义和可信结果，组合出不同职责的专家 Agent。** 一次支付转化率查询，经营人员只需要看数字，分析师要解释差异，值班人员需要判断是否告警，主管还要决定是否采取措施。四种工作可以复用同一份合格数据，却需要不同的方法、证据和权限。
+> **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
+
+**目标是让每家企业用同一套业务定义和可信结果，组合出不同职责的专家 Agent。** 产品核心与行业无关，企业的口径、政策、模板和专家组合由 FDE 写进[企业领域包](delivery/README.md#pack)。以示例领域包为例，一次支付转化率查询，经营人员只需要看数字，分析师要解释差异，值班人员需要判断是否告警，主管还要决定是否采取措施。四种工作可以复用同一份合格数据，却需要不同的方法、证据和权限。
 
 **Agent 基座可替换。** 团队可以选用 [DeerFlow](agents/deerflow.md) 作为内部对话和专家协作模块。外部 Agent 可[按自身能力接入](agents/host-integration.md)，独立获取 Skill 包、调用 MCP 工具或使用获准的服务 API。平台独立提供这些能力，不要求任何接入方安装或经过 DeerFlow。
 
@@ -10,17 +12,18 @@
 
 | 工作目标 | 从这里开始 |
 | --- | --- |
-| 了解团队分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) · [v0.4 修订决议](architecture/revision-v0.4.md) |
+| 了解产品与交付的分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) · [v0.4 修订决议](architecture/revision-v0.4.md) |
 | 规划产品仓库和独立发布 | [工程架构总体设计](engineering/README.md) · [Service](engineering/service.md) · [统一契约](engineering/contracts.md) · [MCP Server](engineering/mcp.md) |
 | 组织专家和长任务 | [Skills](engineering/skills.md) · [DeerFlow 与专家 Agent](engineering/deerflow.md) · [托管工作流](engineering/workflow.md) · [Control](engineering/control.md) |
 | 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
 | 核对各服务共同依赖的机制 | [8 个平台模块](platform/README.md#modules) · [公共对象与调用协议](platform/contracts/README.md) · [故障演练](platform/acceptance.md) |
 | 查 v0.4 新增的公共约定 | [引用四类与签发方标识](platform/contracts/README.md#ref-classes) · [登记类别总表](platform/capabilities/registry.md#kinds) · [通用错误码](platform/contracts/README.md#error-codes) · [5 个平台工具与挂起结果](platform/contracts/README.md#platform-tools) · [控制端口目录](platform/contracts/README.md#ports) · [事件目录与总表](platform/contracts/README.md#event-catalog) · [租户](platform/README.md#tenant) · [状态迁移入口](platform/README.md#transitions) · [人工处置入口](platform/README.md#manual) |
+| 到企业现场交付（FDE） | [交付与领域包](delivery/README.md) · [领域包](delivery/README.md#pack) · [交付手册](delivery/README.md#playbook) · [扩展点与产品变更的界线](delivery/README.md#extension) · [工具链](delivery/README.md#toolchain) · [交付验收](delivery/README.md#acceptance) |
 | 把工作方法交给 Agent | [24 个任务型 Skill](skills/README.md#skills) · [15 种专家组合](agents/README.md#recipes) |
 | 接入自有 Agent 或评估内部基座 | [接入方式与权限](agents/host-integration.md#paths) · [DeerFlow 模块设计](agents/deerflow.md) · [停用和替换验收](platform/acceptance.md#hosts) |
 | 沿业务案例核对上下游 | [门店缺货、支付日报、投放复盘](scenarios/README.md) · [经营分析与交付案例](scenarios/analysis.md) |
-| 拆解建设计划并验证范围 | [需求校准、分期和工作包](roadmap/README.md) · [规划假设与止损条件](roadmap/README.md#assumptions) · [76 个领域工具、77 组领域契约与 5 个平台工具](roadmap/traceability.md) · [80 个模块的归属](roadmap/traceability.md#module-map) · [候选工具](roadmap/traceability.md#candidates) · [按渠道放行](roadmap/acceptance.md#channels) · [业务验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
+| 拆解产品路线图并验证范围（RDE） | [产品需求校准、分期和工作包](roadmap/README.md) · [规划假设与止损条件](roadmap/README.md#assumptions) · [76 个领域工具、77 组领域契约与 5 个平台工具](roadmap/traceability.md) · [80 个模块的归属](roadmap/traceability.md#module-map) · [候选工具](roadmap/traceability.md#candidates) · [按渠道放行](roadmap/acceptance.md#channels) · [产品验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
 
 **维护规则**　每个服务的首页说明职责与模块划分。跨模块流程写在架构页，具体步骤、异常恢复和验证方法写在各自的能力页。共享表与约束由数据模型页维护，工具字段和示例以所属服务的契约 YAML 为准。身份、调度、审批等公共约束由平台目录统一维护。[工程设计](engineering/README.md#topics)维护源码分层、投影生成、发布和部署边界，拟议路径以工程总览为准。改动接口时，同步检查任务分支、追踪表和联调样例。
 
@@ -48,10 +51,12 @@
 
 | 读者要决定的事 | 建议顺序 |
 | --- | --- |
-| 业务负责人要判断范围与投入 | [需求覆盖与边界](architecture/README.md#scope) → [审查与待决项](architecture/review.md) → [阶段放行](roadmap/acceptance.md#gates) |
+| 企业业务负责人要判断范围与投入 | [需求覆盖与边界](architecture/README.md#scope) → [审查与待决项](architecture/review.md) → [阶段放行](roadmap/acceptance.md#gates) |
+| RDE 要研发产品核心并判断一次变更影响 | [产品与交付分层](architecture/revision-v0.4.md#delivery) → [产品路线图](roadmap/README.md#sequence) → [统一契约](engineering/contracts.md) → [产品验收](roadmap/acceptance.md) |
 | 研发和运维要判断一次变更影响 | [工程目录](engineering/README.md#layout) → [依赖方向](engineering/README.md#dependencies) → [变更影响](engineering/README.md#changes) → [发布和回退](engineering/README.md#release) |
-| RDE 要组装一个专家 | [选择入口](agents/README.md#routing) → [15 种专家组合](agents/README.md#recipes) → [华东新客模板](agents/README.md#example) → [多专家协作](agents/README.md#coordination) |
-| 指标与数仓负责人要厘清谁生成 SQL | [四个语义模型](services/semantic/architecture.md#models) → [取数规划](services/data/capabilities/query-planner.md#planning) → [统一计算框架](services/data/capabilities/query-planner.md#compute) → [数据集生命周期](services/data/capabilities/dataset.md#lifecycle) |
+| FDE 要为一家企业建立领域包 | [交付手册](delivery/README.md#playbook) → [领域包内容](delivery/README.md#pack) → [工具链](delivery/README.md#toolchain) → [交付验收](delivery/README.md#acceptance) → [升级兼容](delivery/README.md#upgrade) |
+| FDE 要组装一个专家 | [先判断能否用领域包解决](agents/README.md#additions) → [15 种产品原型组合](agents/README.md#recipes) → [示例模板（华东新客）](agents/README.md#example) → [多专家协作](agents/README.md#coordination) |
+| 企业指标与数仓负责人要厘清谁生成 SQL | [四个语义模型](services/semantic/architecture.md#models) → [取数规划](services/data/capabilities/query-planner.md#planning) → [统一计算框架](services/data/capabilities/query-planner.md#compute) → [数据集生命周期](services/data/capabilities/dataset.md#lifecycle) |
 | 分析师要解释一个数字 | [月报复盘](services/semantic/architecture.md#walkthrough) → [截止日对账](services/data/architecture.md#walkthrough) → [退款关联反例](services/processing/architecture.md#case) → [解释和推断](services/analytics/architecture.md#case) |
 | 安全与平台团队要审外部接入 | [身份与隔离](platform/capabilities/authorization.md#trust) → [状态与恢复](platform/capabilities/orchestration.md#runtime) → [最终放行](services/quality/capabilities/evidence-review.md#release) → [外部对账](services/action/capabilities/reconciliation.md#reconciliation) → [撤回与删除](services/memory/capabilities/case-governance.md#deletion) |
 | 管理层要评估经营决策 | [预算可行性](services/decision/architecture.md#case) → [受控执行](services/action/architecture.md#budget) → [实绩与增量](services/memory/architecture.md#case) → [案例共享](services/knowledge/capabilities/publication.md#publish) |
@@ -91,7 +96,7 @@
 | 概念 | 判断方法 | 例子 |
 | --- | --- | --- |
 | Agent 宿主 | 由什么应用承载对话、模型和交互 | 同一指标分析专家可在多个获准宿主运行，宿主不决定数据权限 |
-| 专家 Agent | 为谁达成什么目标，可用到哪些步骤 | 经营分析专家能解释渠道变化，默认不能发群消息 |
+| 专家 Agent | 为谁达成什么目标，可用到哪些步骤 | 示例领域包的经营分析专家能解释渠道变化，默认不能发群消息 |
 | Skill | 哪个任务需要可复用的专业判断与退出条件 | 贡献分解（S07）要选可加维度、验残差、限制因果表述 |
 | MCP 工具 | 哪一步有清晰的输入、输出、权限和失败语义 | [`analytics.attribution`](services/analytics/contracts/README.md#attribution) 返回贡献和残差，[`action.send_message`](services/action/contracts/README.md#send_message) 提交外部消息 |
 | 领域服务 | 谁维护业务对象、版本和决策依据 | 语义服务维护口径，规则服务维护政策，质量服务记录可用性 |
@@ -111,6 +116,6 @@
 | P1 业务专家 | 11 / 36 | 政策验证、经营监控、贡献分解、对账、实验与受控交付 | 数据迟到与经营异常分离，回执可追踪，第二种宿主不扩大权限 |
 | P2 决策复盘 | 8 / 21 | 预测、约束求解、受控执行、效果复盘和知识复用 | 无解会停止，实绩有依据，未识别增量不冒充收益，经验可撤回 |
 
-工具列只计领域工具。平台工具 P0 另有 3 个，P1 另有 2 个。进入 P0 建设前先完成[需求校准与差距分析 W00](roadmap/README.md#W00)。W00 通过前，P1 与 P2 的详设是候选，不投入建设。各阶段的[初始目标值和项目级止损条件](roadmap/README.md#targets)待真实基线校准。
+工具列只计领域工具。平台工具 P0 另有 3 个，P1 另有 2 个。三阶段是 RDE 的产品路线图，每家企业的交付节奏见[交付手册](delivery/README.md#playbook)。进入 P0 建设前先完成[产品需求校准 W00](roadmap/README.md#W00)。W00 通过前，P1 与 P2 的详设是候选，不投入建设。各阶段的[初始目标值和项目级止损条件](roadmap/README.md#targets)待真实基线校准。
 
 **评审边界**　仓库里的图、契约示例、可复算 SQL 与验收样本服务于方案评审。当前没有注册工具、启动服务或连接企业系统。设计内已经核验的事项和仍须真实业务、治理及工程验证的事项分别列在[审查记录](architecture/review.md#verification)和[验收计划](roadmap/acceptance.md)。

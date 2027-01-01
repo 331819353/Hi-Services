@@ -187,7 +187,7 @@ events:
     event_kind: configuration
     effective_from: "2026-06-08T10:00:00+08:00"
     known_from: "2026-06-08T10:10:00+08:00"
-    scope: {channel: A, client: mobile, configured_fraction: 0.20}
+    scope: {dimension_members: {channel: A, client: mobile}, configured_fraction: 0.20}
     document_ref: doc_pay_release@1
     citation_ref: cit_pay_release_1_row7
     conflict_group: pay_coverage_0608

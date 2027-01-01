@@ -234,11 +234,11 @@ tools:
                   fields: {type: array, items: *ref, uniqueItems: true, minItems: 1, maxItems: 128}
         subject_ref: *ref
         business_at: *instant
-        campaign: *ref
+        program: *ref
         scenario: *ref
       allOf:
         - oneOf:
-            - required: [campaign]
+            - required: [program]
             - required: [scenario]
         - oneOf:
             - required: [facts_ref]
@@ -261,7 +261,7 @@ tools:
         rule_ref: coupon_repeat@2
         facts_ref: facts_coupon_0716@1
         subject_ref: U07
-        campaign: repeat_2026
+        program: repeat_2026
         business_at: "2026-07-16T10:00:00+08:00"
       result:
         rule_ref: coupon_repeat@2
@@ -298,14 +298,14 @@ tools:
         fact_bindings: *fact_bindings
         subject_ref: *ref
         subject_set_ref: *ref
-        campaign: *ref
+        program: *ref
         scenario: *ref
         business_at: *instant
         mode: &mode {type: string, enum: [SIMULATE, REPLAY, OFFICIAL]}
         original_evaluation_ref: *ref
       allOf:
         - oneOf:
-            - required: [campaign]
+            - required: [program]
             - required: [scenario]
         - oneOf:
             - required: [subject_ref]

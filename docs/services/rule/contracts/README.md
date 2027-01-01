@@ -84,7 +84,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 
 ## 跨入口约束与错误处理
 
-**传输与服务端校验**　`rule.match` 的 `trace_ref` 指向可核验的条款输入、证据、真值和未求值原因。命中、不满足和未知三个集合不重叠。受限投影与求值短路都不能被下游误解为不存在该条件。`rule.evaluate` 的单项输入可用登记的 `campaign` 或 `scenario` 标明适用场景，两者互斥。批量时提供获准主体集合引用，结果以受限集合记录替代逐行传输。`evaluation_ref` 可索引每个分片的主体、条款、理由和输出。按政策直接取得约束时返回 `CONSTRAINTS` 和 `constraint_set_ref`。对具体候选的约束判定返回 `SATISFIED` 或 `VIOLATED`，并附理由。无论使用哪种入口，都不能将自动执行许可写入业务输出。
+**传输与服务端校验**　`rule.match` 的 `trace_ref` 指向可核验的条款输入、证据、真值和未求值原因。命中、不满足和未知三个集合不重叠。受限投影与求值短路都不能被下游误解为不存在该条件。`rule.evaluate` 的单项输入可用登记的 `program`（适用项目，如一次活动或一项制度）或 `scenario` 标明适用场景，两者互斥。批量时提供获准主体集合引用，结果以受限集合记录替代逐行传输。`evaluation_ref` 可索引每个分片的主体、条款、理由和输出。按政策直接取得约束时返回 `CONSTRAINTS` 和 `constraint_set_ref`。对具体候选的约束判定返回 `SATISFIED` 或 `VIOLATED`，并附理由。无论使用哪种入口，都不能将自动执行许可写入业务输出。
 
 `rule.validate` 的 `VALID` 表示本次检查范围已完整执行且未发现违反定义的结果。数据确实未知仍可按政策产生 `UNKNOWN`。例如[领券试算](../architecture.md#case)中两版都可核实的 7 人有 2 人改变资格，另 1 人两版都未知。`matrix_ref` 按主体归入唯一的旧、新判定组合，`changed_count` 只计两边都已确定且业务值改变的对象，`unresolved_count` 计任一侧未确定的对象。关联规则判断异常或与必测预期不符时为 `INVALID`，缺分片或缺预期对照时为 `INCOMPLETE`。仅完整有效的 `COMPARE` 响应携带 `diff`。其他状态查 `diagnostics` 与获准的验证记录，不能将半份矩阵当成可用结论。
 
@@ -210,7 +210,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
       "rule_ref": "coupon_repeat@2",
       "facts_ref": "facts_coupon_0716@1",
       "subject_ref": "U01",
-      "campaign": "repeat_2026",
+      "program": "repeat_2026",
       "business_at": "2026-07-16T10:00:00+08:00",
       "mode": "SIMULATE"
     }

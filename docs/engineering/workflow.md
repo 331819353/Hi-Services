@@ -32,15 +32,15 @@
 
 **用户说“明早提醒我”**　若只需私人提醒，且宿主允许，可使用 DeerFlow 自身的调度。若要查企业数据、生成正式报告并等待审批，由获授权计划在平台启动。个人提醒可以开启任务页，不能再执行一遍同一份日报。
 
-“支付日报”这个名称同时涵盖方法、角色、时间与交付要求。把每项责任放回对应的版本对象，RDE 才能只修改真正发生变化的部分。
+“支付日报”这个名称同时涵盖方法、角色、时间与交付要求。把每项责任放回对应的版本对象，RDE 和现场交付工程师（FDE）才能各自只修改真正发生变化的部分。下表的日报例子取自[示例领域包](../delivery/README.md#pack)。
 
 | 设计对象 | 谁负责，定义什么 | 日报例子 |
 | --- | --- | --- |
-| Skill | 分析师与 RDE 定义何时适用、怎么判断、何时停止 | S03 `metric-analysis` 确认基期、分母、百分点与限制 |
+| Skill | RDE 定义通用方法何时适用、怎么判断、何时停止。企业变体由 FDE 与企业分析师在领域包中提供 | S03 `metric-analysis` 确认基期、分母、百分点与限制 |
 | 领域操作 | 领域团队提供可验证的输入、输出和执行语义 | `analytics.trend@1` 负责日比率计算 |
-| 专家模板 | 业务负责人与 RDE 确定可用方法、操作上限及禁止事项 | `metric-analyst@0.2.0` 允许 11 个候选操作 |
-| 流程片段 | RDE 固定一组可重用步骤、字段来源及核验要求 | `two_day_rate_check@1` 可供支付和库存共用 |
-| 具名工作流 | 流程负责人定义受理条件、交付目标、等待、失败与授权边界 | 提议 `paid-daily-review@1` 仅交付经核验的比较 |
+| 专家模板 | 产品原型由 RDE 确定可用方法、操作上限及禁止事项。企业模板由 FDE 与企业业务负责人在领域包中确定 | `metric-analyst@0.2.0` 允许 11 个候选操作 |
+| 流程片段 | RDE 固定一组行业无关的可重用步骤、字段来源及核验要求 | `two_day_rate_check@1` 可供支付和库存共用 |
+| 具名工作流 | 产品原型由 RDE 定义，企业流程由 FDE 在领域包中定义受理条件、交付目标、等待、失败与授权边界 | 提议 `paid-daily-review@1` 仅交付经核验的比较 |
 | 调度与事件订阅 | 具名责任人指定日历、窗口、漏跑政策和事件范围 | 08:20 受理，补齐事件可唤醒原等待 |
 | 运行实例 | CP03 保存这一次的发布组合、输入、步骤、证据和控制方 | `run_42` 经历来源批次 41 和 42，始终是同一个比较任务 |
 
@@ -83,7 +83,7 @@ workflows/
 
 `definitions/` 下共 11 个定义，每个目录对应[具名流程登记表](#registry)的一行，目录结构都与 `paid-daily-review/` 相同。本页给出样稿或展开说明的有四个，`paid-daily-review@1` 见[第一份定义](#definition)，`east-new-customer-review@1` 见[月报](#month)，`approved-report-delivery@1` 见[发送与查账](#delivery)，`budget-joint-planning@1` 见[联合规划](#joint)。其余七个由[三份场景](../scenarios/README.md)逐步演示。流程名与专家模板名分属两个登记类别，`east-new-customer-review@1` 是流程，`east-new-customer-review@1.0` 是模板。
 
-**由谁维护**　RDE 和业务负责人共同审查 `workflows/`。平台团队负责 `control/`、任务契约和运行迁移。领域团队维护各自的操作、数据和回执。`apps/` 负责依赖注入、路由、身份与生命周期。
+**由谁维护**　`workflows/` 里的产品原型和示例领域包流程由 RDE 维护。企业的流程定义不进产品仓库，由 FDE 与企业业务负责人在[企业领域包](../delivery/README.md#pack)中维护和审查。RDE 的平台团队负责 `control/`、任务契约和运行迁移。领域团队维护各自的操作、数据和回执。`apps/` 负责依赖注入、路由、身份与生命周期。
 
 **避免双份定义**　`bindings.yaml` 引用已发布定义，禁止复制指标 SQL、规则、审批内容和数仓凭据。`workflow.yaml` 不重写 Skill 的核验要求，只用 `skill_refs` 引用。编译后的图、生成文件及真实运行记录分开保存。当前仓库权威来源仍是 `docs/`，以上目录是未来工程提案。
 
@@ -113,21 +113,21 @@ workflows/
 
 ## 具名流程登记表
 
-下表是 CP01 登记的全部具名流程，共 11 个，登记类别为 [`platform.workflow`](../platform/capabilities/registry.md#kinds)。`platform.submit_task` 的 `workflow_ref` 和场景里托管运行的 `workflow_ref` 都要能在这里解析。未登记的流程名在提交时被拒绝。
+下表是 CP01 登记的全部具名流程，共 11 个，登记类别为 [`platform.workflow`](../platform/capabilities/registry.md#kinds)。`platform.submit_task` 的 `workflow_ref` 和场景里托管运行的 `workflow_ref` 都要能在这里解析。未登记的流程名在提交时被拒绝。末列“归属”按[产品与交付分层 D6](../architecture/revision-v0.4.md#delivery)划分，3 个是随产品核心发布的**产品原型**，8 个以电商业务命名的属于**示例领域包**，只用于文档、测试和演示。企业的具名流程由现场交付工程师（FDE）在[企业领域包](../delivery/README.md#pack)中登记，类别同为 `platform.workflow`，只能使用已有工具和受信步骤。
 
-| 标识与版本 | 用途 | 触发 | `template_ref` | `skill_refs` | `managed` 工具 | 等待点 | 阶段 | 场景与说明 | 登记类别 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `paid-daily-review@1` | 两日支付转化率比较，缺分区时等补数后重算 | 提交 | `metric-analyst@0.2.0` | `metric-query@1`、`metric-analysis@1` | 无。只有读、算和质量核验步骤 | 补数。`source_wait` 等缺失分区，09:00 截止 | P1 | [支付](../scenarios/payment.yaml) `review`，P00–P13。[样稿](#definition) | `platform.workflow` |
-| `paid-daily-evaluation@1` | 支付来源事故与经营告警的日常判定 | 日历。CP04 按业务窗触发，上游证据经事件推进 | `payment-monitor@1` | `alert-triage@1` | 无。事故登记与事实绑定是受信内部步骤 | 无人工等待。等分析运行交来的来源证据和复核证据 | P1 | 支付 `monitor`，P03–P16 | `platform.workflow` |
-| `approved-report-delivery@1` | 把已核验的报告或正文送到指定目标 | 提交 | `report-delivery-operator@1` | `report-delivery@1` | `action.send_message`、`action.publish_report` | 审批。意图登记后等企业审批。对账。结果未知时保持未决，由独立查账运行核对原操作 | P1 | 支付 `delivery`，P21a–P23。[发送与查账](#delivery) | `platform.workflow` |
-| `east-new-customer-review@1` | 华东新客月度支付金额比较、两路分解和内部草稿 | 提交 | `east-new-customer-review@1.0` | `metric-query@1`、`metric-analysis@1`、`attribution-analysis@1`、`report-generation@1`、`report-review@1` | 无。做到内部草稿 | 汇合。两路分解和复核全部达标才交制稿。人工补充。审稿退修经 `platform.resolve_task` | P1 | 未进三份场景。[月报](#month)与[审稿](#human) | `platform.workflow` |
-| `stock-monitor-setup@1` | 登记缺货监控、等定义生效后订阅事件 | 提交 | `inventory-admin@1` | `monitor-setup@1` | `monitoring.create_monitor`、`monitoring.subscribe_event`。停用分支用 `monitoring.disable_monitor` | 审批。监控定义经领域评审和 CP01 发布批准，`ActivateRelease` 生效后才订阅 | P1 | [缺货](../scenarios/stockout.yaml) `setup`，缺货步骤 S00–S03 | `platform.workflow` |
-| `stock-daily-evaluation@1` | 缺货比较结果的使用核对、正式判定、事故登记和订阅匹配 | 日历。CP04 按业务窗触发，上游证据经事件推进 | `stock-monitor@1` | `alert-triage@1` | 无。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 无人工等待。等分析运行交来的比较和同版核验证据 | P1 | 缺货 `monitor`，缺货步骤 S13–S18、S24 | `platform.workflow` |
-| `stock-investigation-ticket@1` | 把已核验的缺货调查记录建成一张调查工单 | 提交 | `stock-investigation@1` | `alert-triage@1` | `action.create_ticket` | 审批。意图登记后等企业审批。对账。按原业务键查工单是否已建 | P1 | 缺货 `ticket`，缺货步骤 S18a–S23 | `platform.workflow` |
-| `budget-joint-planning@1` | 多专家联合规划，五种专业责任各出证据，合成内部审阅稿 | 提交 | `campaign-planner@1` | `demand-forecasting@1`、`rule-validation@1`、`scenario-analysis@1`、`strategy-optimization@1`、`report-generation@1`、`report-review@1` | 无。止于审阅稿 | 人工补充。澄清与业务选择经 `platform.resolve_task` | P2 | 未进三份场景。[联合规划](#joint) | `platform.workflow` |
-| `budget-limit-apply@1` | 按已登记的业务选择，一次切换两个渠道的预算上限 | 提交 | `budget-operator@1` | 空列表 `[]` | `action.trigger_workflow` | 人工选择。`platform.resolve_task` 带回选案并登记 `choice_ref`。审批。对账。`ACCEPTED` 后等 `APPLIED` | P2 | [投放](../scenarios/campaign.yaml) `execute`，C11a–C16。[投放复盘](#campaign) | `platform.workflow` |
-| `case-candidate-curation@1` | 核对保留依据和脱敏稿，登记待审核的案例候选 | 提交 | `case-curator@1` | `case-curation@1` | `memory.save_verified_case` | 人工复核。独立复核人经记忆服务的受限管理接口登记核验结论 | P2 | 投放 `curate`，C19a–C21 | `platform.workflow` |
-| `case-publication@1` | 独立审核后把案例候选登记为共享版本 | 提交 | `knowledge-publisher@1` | `case-curation@1` | `knowledge.publish_case` | 审批。发布批准经企业审批。对账。发布记录成立后索引仍可能是 `PENDING` | P2 | 投放 `publish`，C21a–C23 | `platform.workflow` |
+| 标识与版本 | 用途 | 触发 | `template_ref` | `skill_refs` | `managed` 工具 | 等待点 | 阶段 | 场景与说明 | 登记类别 | 归属 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `paid-daily-review@1` | 两日支付转化率比较，缺分区时等补数后重算 | 提交 | `metric-analyst@0.2.0` | `metric-query@1`、`metric-analysis@1` | 无。只有读、算和质量核验步骤 | 补数。`source_wait` 等缺失分区，09:00 截止 | P1 | [支付](../scenarios/payment.yaml) `review`，P00–P13。[样稿](#definition) | `platform.workflow` | 示例领域包 |
+| `paid-daily-evaluation@1` | 支付来源事故与经营告警的日常判定 | 日历。CP04 按业务窗触发，上游证据经事件推进 | `payment-monitor@1` | `alert-triage@1` | 无。事故登记与事实绑定是受信内部步骤 | 无人工等待。等分析运行交来的来源证据和复核证据 | P1 | 支付 `monitor`，P03–P16 | `platform.workflow` | 示例领域包 |
+| `approved-report-delivery@1` | 把已核验的报告或正文送到指定目标 | 提交 | `report-delivery-operator@1` | `report-delivery@1` | `action.send_message`、`action.publish_report` | 审批。意图登记后等企业审批。对账。结果未知时保持未决，由独立查账运行核对原操作 | P1 | 支付 `delivery`，P21a–P23。[发送与查账](#delivery) | `platform.workflow` | 产品原型 |
+| `east-new-customer-review@1` | 华东新客月度支付金额比较、两路分解和内部草稿 | 提交 | `east-new-customer-review@1.0` | `metric-query@1`、`metric-analysis@1`、`attribution-analysis@1`、`report-generation@1`、`report-review@1` | 无。做到内部草稿 | 汇合。两路分解和复核全部达标才交制稿。人工补充。审稿退修经 `platform.resolve_task` | P1 | 未进三份场景。[月报](#month)与[审稿](#human) | `platform.workflow` | 示例领域包 |
+| `stock-monitor-setup@1` | 登记缺货监控、等定义生效后订阅事件 | 提交 | `inventory-admin@1` | `monitor-setup@1` | `monitoring.create_monitor`、`monitoring.subscribe_event`。停用分支用 `monitoring.disable_monitor` | 审批。监控定义经领域评审和 CP01 发布批准，`ActivateRelease` 生效后才订阅 | P1 | [缺货](../scenarios/stockout.yaml) `setup`，缺货步骤 S00–S03 | `platform.workflow` | 示例领域包 |
+| `stock-daily-evaluation@1` | 缺货比较结果的使用核对、正式判定、事故登记和订阅匹配 | 日历。CP04 按业务窗触发，上游证据经事件推进 | `stock-monitor@1` | `alert-triage@1` | 无。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 无人工等待。等分析运行交来的比较和同版核验证据 | P1 | 缺货 `monitor`，缺货步骤 S13–S18、S24 | `platform.workflow` | 示例领域包 |
+| `stock-investigation-ticket@1` | 把已核验的缺货调查记录建成一张调查工单 | 提交 | `stock-investigation@1` | `alert-triage@1` | `action.create_ticket` | 审批。意图登记后等企业审批。对账。按原业务键查工单是否已建 | P1 | 缺货 `ticket`，缺货步骤 S18a–S23 | `platform.workflow` | 示例领域包 |
+| `budget-joint-planning@1` | 多专家联合规划，五种专业责任各出证据，合成内部审阅稿 | 提交 | `campaign-planner@1` | `demand-forecasting@1`、`rule-validation@1`、`scenario-analysis@1`、`strategy-optimization@1`、`report-generation@1`、`report-review@1` | 无。止于审阅稿 | 人工补充。澄清与业务选择经 `platform.resolve_task` | P2 | 未进三份场景。[联合规划](#joint) | `platform.workflow` | 示例领域包 |
+| `budget-limit-apply@1` | 按已登记的业务选择，一次切换两个渠道的预算上限 | 提交 | `budget-operator@1` | 空列表 `[]` | `action.trigger_workflow` | 人工选择。`platform.resolve_task` 带回选案并登记 `choice_ref`。审批。对账。`ACCEPTED` 后等 `APPLIED` | P2 | [投放](../scenarios/campaign.yaml) `execute`，C11a–C16。[投放复盘](#campaign) | `platform.workflow` | 示例领域包 |
+| `case-candidate-curation@1` | 核对保留依据和脱敏稿，登记待审核的案例候选 | 提交 | `case-curator@1` | `case-curation@1` | `memory.save_verified_case` | 人工复核。独立复核人经记忆服务的受限管理接口登记核验结论 | P2 | 投放 `curate`，C19a–C21 | `platform.workflow` | 产品原型 |
+| `case-publication@1` | 独立审核后把案例候选登记为共享版本 | 提交 | `knowledge-publisher@1` | `case-curation@1` | `knowledge.publish_case` | 审批。发布批准经企业审批。对账。发布记录成立后索引仍可能是 `PENDING` | P2 | 投放 `publish`，C21a–C23 | `platform.workflow` | 产品原型 |
 
 **怎样读这张表**
 
@@ -138,6 +138,7 @@ workflows/
 - **`managed` 工具**　只列按契约为 `managed` 的工具。流程里的读、算和质量核验工具按模板的工具范围取用，不在此重复。
 - **触发**　“提交”指经 `platform.submit_task`，“日历”指 [CP04 计划](#events)。日历或事件触发的流程不含 `managed` 工具。
 - **等待点**　批准只能经企业审批系统取得，入口见[人工处置入口](../platform/README.md#manual)。
+- **归属**　产品原型的正文不含行业内容，换一份已核验内容、目标或候选即可复用。示例领域包的流程演示 FDE 怎样用同一批工具组合企业流程。
 - **阶段**　取流程内最晚工具的首发阶段，且不早于 `platform.submit_task` 的 P1。P0 没有具名流程，支付日报的 P0 裁剪按直调执行。到工作包的对应见[追踪表](../roadmap/traceability.md#workflows)。
 
 **合并与保留**　场景原先自拟的 `paid-report-delivery@1` 与本页的 `approved-report-delivery@1` 用途相同，合并为后者，场景已改引用。换一份已核验内容或换一个目标，替换绑定即可，不另建流程。`paid-daily-evaluation@1` 与 `stock-daily-evaluation@1` 的模板、事实契约和正式政策都不同，保留为两个流程。`case-candidate-curation@1` 与 `case-publication@1` 是两项权限，分开登记。
@@ -856,7 +857,7 @@ CP03 的受信端口分为两组，以[任务编排](../platform/capabilities/or
 
 | 建议阶段 | 主要交付与责任 | 放行依据 |
 | --- | --- | --- |
-| W02　受理与控制 | 平台、安全与 RDE 建立 P0 的三个平台工具、发布解析、请求防重和原始审计。`platform.submit_task` 与 `platform.resolve_task` 在 P1 加入 | 同键相同内容查原请求，同键异参拒绝。未授权不能查原任务。挂起操作经 `platform.get_task` 取得终态 |
+| W02　受理与控制 | RDE 的平台与安全工程师建立 P0 的三个平台工具、发布解析、请求防重和原始审计。`platform.submit_task` 与 `platform.resolve_task` 在 P1 加入 | 同键相同内容查原请求，同键异参拒绝。未授权不能查原任务。挂起操作经 `platform.get_task` 取得终态 |
 | W06–08　支付比较 | 服务团队核对取数、六步片段和独立复核。早期用受控测试信号演练 | 缺 6 月 8 日 B 时不出结果。补齐前后两版可追踪，核回 −2 个百分点 |
 | W10–12　事件与调查 | 接入 CP04、来源事故、月金额与两种分解 | 同一天只触发一次。两份月表属同一比较，两路各自核回 −70 元 |
 | W14　交付及换端 | 业务和渠道团队核准作者、受众、签署及隔离交付目标 | 旧批准失效，断网后只查原单。DeerFlow 停用后另一端可按权限接续 |
