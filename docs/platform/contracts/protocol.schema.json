@@ -1,42 +1,90 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Hi-Services 可信宿主与服务端交换对象 v0.1",
-  "description": "按端口匹配具体定义。不是新增的 MCP 传输字段。",
+  "title": "Hi-Services 可信宿主与服务端交换对象 v0.2",
+  "description": "按端口匹配具体定义。不是新增的 MCP 传输字段。每个公共对象都带自身的 schema_version，与工具契约版本、事件载荷版本和业务定义版本互相独立。",
   "oneOf": [
     {"$ref": "#/$defs/CallContext"},
     {"$ref": "#/$defs/UseDecision"},
     {"$ref": "#/$defs/ToolFailure"},
+    {"$ref": "#/$defs/PendingResult"},
     {"$ref": "#/$defs/RunWait"},
-    {"$ref": "#/$defs/DomainEvent"}
+    {"$ref": "#/$defs/DomainEvent"},
+    {"$ref": "#/$defs/AuthorizeRequest"},
+    {"$ref": "#/$defs/AuthorizeDecision"},
+    {"$ref": "#/$defs/CheckUseRequest"},
+    {"$ref": "#/$defs/CheckApprovalRequest"},
+    {"$ref": "#/$defs/ApprovalDecision"},
+    {"$ref": "#/$defs/ReserveRequest"},
+    {"$ref": "#/$defs/ReserveResult"},
+    {"$ref": "#/$defs/SettleRequest"},
+    {"$ref": "#/$defs/SettleResult"},
+    {"$ref": "#/$defs/ResolveReleaseRequest"},
+    {"$ref": "#/$defs/ResolveReleaseResult"},
+    {"$ref": "#/$defs/RegisterEdgesRequest"},
+    {"$ref": "#/$defs/RegisterEdgesResult"},
+    {"$ref": "#/$defs/AppendAuditRequest"},
+    {"$ref": "#/$defs/AppendAuditResult"}
   ],
   "$defs": {
     "ref": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^\\S+$"},
     "clock": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"},
     "refs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
-    "CallContext": {
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "schemaVersion": {"type": "integer", "minimum": 1},
+    "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+    "kind": {"description": "登记类别或对象类别，写作 主人服务.类别。", "type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"},
+    "measure": {
+      "description": "通用的名称、单位和值三元组。金额用最小货币单位的整数，单位写 ISO 4217 币种。",
       "type": "object", "additionalProperties": false,
-      "required": ["tenant_id", "principal_ref", "delegation_ref", "host_ref", "purpose",
-        "run_id", "step_id", "attempt_id", "policy_rev", "deadline_at", "budget_ref", "trace_id"],
+      "required": ["name", "unit", "value"],
       "properties": {
+        "name": {"$ref": "#/$defs/ref"},
+        "unit": {"$ref": "#/$defs/ref"},
+        "value": {"type": "integer", "minimum": 0}
+      }
+    },
+    "measures": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/measure"}},
+    "CallContext": {
+      "description": "受信入口为每次调用构造。运行前的授权调用和单项直调可以不带运行、步骤、尝试、委托和预算字段。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "call_id", "tenant_id", "principal_ref", "purpose", "deadline_at"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "call_id": {"$ref": "#/$defs/ref"},
         "tenant_id": {"$ref": "#/$defs/ref"},
         "principal_ref": {"$ref": "#/$defs/ref"},
-        "delegation_ref": {"$ref": "#/$defs/ref"},
-        "host_ref": {"$ref": "#/$defs/ref"},
         "purpose": {"$ref": "#/$defs/ref"},
+        "deadline_at": {"$ref": "#/$defs/clock"},
+        "host_ref": {"$ref": "#/$defs/ref"},
+        "delegation_ref": {"$ref": "#/$defs/ref"},
+        "policy_rev": {"$ref": "#/$defs/ref"},
         "run_id": {"$ref": "#/$defs/ref"},
         "step_id": {"$ref": "#/$defs/ref"},
         "attempt_id": {"$ref": "#/$defs/ref"},
-        "policy_rev": {"$ref": "#/$defs/ref"},
-        "deadline_at": {"$ref": "#/$defs/clock"},
+        "task_ref": {"$ref": "#/$defs/ref"},
         "budget_ref": {"$ref": "#/$defs/ref"},
+        "reservation_ref": {"$ref": "#/$defs/ref"},
         "trace_id": {"$ref": "#/$defs/ref"}
+      },
+      "dependentRequired": {
+        "step_id": ["run_id"],
+        "attempt_id": ["run_id", "step_id"],
+        "reservation_ref": ["budget_ref"]
       }
     },
     "UseDecision": {
+      "description": "CheckUse 的响应。只对签发时绑定的主体、受众、用途和策略代次有效，不能转交给其他调用取得授权。",
       "type": "object", "additionalProperties": false,
-      "required": ["target_ref", "use", "required_checks", "quality_refs", "missing",
+      "required": ["schema_version", "decision_id", "issuer", "principal_ref", "audience_ref", "policy_rev",
+        "target_ref", "use", "required_checks", "quality_refs", "missing",
         "decision", "reason_code", "checked_at"],
       "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "decision_id": {"$ref": "#/$defs/ref"},
+        "issuer": {"$ref": "#/$defs/ref"},
+        "principal_ref": {"$ref": "#/$defs/ref"},
+        "audience_ref": {"$ref": "#/$defs/ref"},
+        "policy_rev": {"$ref": "#/$defs/ref"},
         "target_ref": {"$ref": "#/$defs/ref"},
         "use": {"$ref": "#/$defs/ref"},
         "required_checks": {"$ref": "#/$defs/refs"},
@@ -66,25 +114,42 @@
     },
     "ToolFailure": {
       "type": "object", "additionalProperties": false,
-      "required": ["code", "retryable", "message", "trace_id"],
+      "required": ["schema_version", "code", "retryable", "message", "trace_id"],
       "properties": {
-        "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "code": {"$ref": "#/$defs/code"},
         "retryable": {"type": "boolean"},
         "message": {"type": "string", "minLength": 1, "maxLength": 512},
         "trace_id": {"$ref": "#/$defs/ref"},
+        "call_id": {"$ref": "#/$defs/ref"},
         "retry_after_ms": {"type": "integer", "minimum": 0}
       },
       "if": {"properties": {"retryable": {"const": false}}},
       "then": {"not": {"required": ["retry_after_ms"]}}
     },
+    "PendingResult": {
+      "description": "声明 execution: async_capable 的工具可以用它代替领域结果。终态用 platform.get_task 取得，并按原工具的 outputSchema 校验。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "status", "task_ref", "poll_after"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "status": {"const": "PENDING"},
+        "task_ref": {"$ref": "#/$defs/ref"},
+        "poll_after": {"$ref": "#/$defs/clock"},
+        "expires_at": {"$ref": "#/$defs/clock"},
+        "tool": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*@[1-9][0-9]*$"}
+      }
+    },
     "RunWait": {
       "type": "object", "additionalProperties": false,
-      "required": ["run_id", "step_id", "wait_id", "state", "condition_ref",
+      "required": ["schema_version", "run_id", "step_id", "wait_id", "state", "condition_ref",
         "owner_ref", "next_review_at", "row_version"],
       "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
         "run_id": {"$ref": "#/$defs/ref"},
         "step_id": {"$ref": "#/$defs/ref"},
         "wait_id": {"$ref": "#/$defs/ref"},
+        "task_ref": {"$ref": "#/$defs/ref"},
         "state": {"enum": ["WAITING_INPUT", "WAITING_DATA", "WAITING_APPROVAL", "WAITING_RECONCILIATION"]},
         "condition_ref": {"$ref": "#/$defs/ref"},
         "owner_ref": {"$ref": "#/$defs/ref"},
@@ -93,21 +158,295 @@
       }
     },
     "DomainEvent": {
+      "description": "事件封套。schema_version 是封套版本，event_version 是载荷结构版本，revision 是业务对象进度。",
       "type": "object", "additionalProperties": false,
-      "required": ["producer", "event_id", "event_type", "event_version", "aggregate_id",
-        "revision", "occurred_at", "recorded_at", "payload_ref", "cause_ref", "trace_id"],
+      "required": ["schema_version", "tenant_id", "producer", "event_id", "event_type", "event_version",
+        "aggregate_id", "revision", "occurred_at", "recorded_at", "payload_ref", "payload_digest",
+        "cause_ref", "chain_depth", "trace_id"],
       "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "tenant_id": {"$ref": "#/$defs/ref"},
         "producer": {"$ref": "#/$defs/ref"},
         "event_id": {"$ref": "#/$defs/ref"},
-        "event_type": {"$ref": "#/$defs/ref"},
+        "event_type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}$"},
         "event_version": {"type": "integer", "minimum": 1},
         "aggregate_id": {"$ref": "#/$defs/ref"},
         "revision": {"type": "integer", "minimum": 1},
         "occurred_at": {"$ref": "#/$defs/clock"},
         "recorded_at": {"$ref": "#/$defs/clock"},
         "payload_ref": {"$ref": "#/$defs/ref"},
+        "payload_digest": {"$ref": "#/$defs/digest"},
         "cause_ref": {"$ref": "#/$defs/ref"},
+        "parent_event_id": {"$ref": "#/$defs/ref"},
+        "chain_depth": {"type": "integer", "minimum": 0, "maximum": 16},
         "trace_id": {"$ref": "#/$defs/ref"}
+      },
+      "if": {"properties": {"chain_depth": {"const": 0}}},
+      "then": {"not": {"required": ["parent_event_id"]}},
+      "else": {"required": ["parent_event_id"]}
+    },
+    "AuthorizeRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "operation", "resource_refs"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "operation": {"$ref": "#/$defs/ref"},
+        "resource_refs": {"$ref": "#/$defs/refs"},
+        "requested_scope_ref": {"$ref": "#/$defs/ref"},
+        "destination_ref": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "AuthorizeDecision": {
+      "description": "Authorize 的响应。effect 只取 PERMIT 或 DENY，与使用许可的 decision、规则判定的 outcome 是三套不同的词。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "authz_decision_ref", "issuer", "principal_ref", "operation",
+        "effect", "policy_rev", "reason_code", "decided_at"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "authz_decision_ref": {"$ref": "#/$defs/ref"},
+        "issuer": {"$ref": "#/$defs/ref"},
+        "principal_ref": {"$ref": "#/$defs/ref"},
+        "operation": {"$ref": "#/$defs/ref"},
+        "effect": {"enum": ["PERMIT", "DENY"]},
+        "policy_rev": {"$ref": "#/$defs/ref"},
+        "scope_ref": {"$ref": "#/$defs/ref"},
+        "obligations": {"$ref": "#/$defs/refs"},
+        "reason_code": {"$ref": "#/$defs/ref"},
+        "decided_at": {"$ref": "#/$defs/clock"},
+        "valid_until": {"$ref": "#/$defs/clock"}
+      },
+      "if": {"properties": {"effect": {"const": "PERMIT"}}},
+      "then": {"required": ["valid_until", "obligations"]}
+    },
+    "CheckUseRequest": {
+      "description": "响应为 UseDecision。所需检查集与有效结论由 CP02 经质量服务的只读接口 GetAttestation 取回，调用方只能追加检查。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "target_ref", "use", "audience_ref", "dependency_refs"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "target_ref": {"$ref": "#/$defs/ref"},
+        "use": {"$ref": "#/$defs/ref"},
+        "audience_ref": {"$ref": "#/$defs/ref"},
+        "dependency_refs": {"$ref": "#/$defs/refs"},
+        "extra_checks": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "CheckApprovalRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "approval_ref", "intent_ref", "approved_item",
+        "content_digest", "claim"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "approval_ref": {"$ref": "#/$defs/ref"},
+        "intent_ref": {"$ref": "#/$defs/ref"},
+        "approved_item": {"$ref": "#/$defs/ref"},
+        "content_digest": {"$ref": "#/$defs/digest"},
+        "audience_ref": {"$ref": "#/$defs/ref"},
+        "claim": {"type": "boolean"},
+        "claim_key": {"$ref": "#/$defs/ref"}
+      },
+      "if": {"properties": {"claim": {"const": true}}},
+      "then": {"required": ["claim_key"]},
+      "else": {"not": {"required": ["claim_key"]}}
+    },
+    "ApprovalDecision": {
+      "description": "CheckApproval 的响应。CLAIMED 表示批准有效且已被本意图原子占用。UNRESOLVED 表示占用或撤销状态未能查清，不得执行。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "approval_ref", "intent_ref", "approved_item", "issuer",
+        "status", "reason_code", "checked_at"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "approval_ref": {"$ref": "#/$defs/ref"},
+        "intent_ref": {"$ref": "#/$defs/ref"},
+        "approved_item": {"$ref": "#/$defs/ref"},
+        "issuer": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["VALID", "CLAIMED", "INVALID", "UNRESOLVED"]},
+        "claim_ref": {"$ref": "#/$defs/ref"},
+        "reason_code": {"$ref": "#/$defs/ref"},
+        "checked_at": {"$ref": "#/$defs/clock"},
+        "valid_until": {"$ref": "#/$defs/clock"}
+      },
+      "if": {"properties": {"status": {"const": "CLAIMED"}}},
+      "then": {"required": ["claim_ref"]},
+      "else": {"not": {"required": ["claim_ref"]}}
+    },
+    "ReserveRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "budget_ref", "reservation_key", "amounts", "expires_at"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "budget_ref": {"$ref": "#/$defs/ref"},
+        "reservation_key": {"$ref": "#/$defs/ref"},
+        "amounts": {"$ref": "#/$defs/measures"},
+        "expires_at": {"$ref": "#/$defs/clock"}
+      }
+    },
+    "ReserveResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "budget_ref", "reservation_key", "status", "reason_code"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "budget_ref": {"$ref": "#/$defs/ref"},
+        "reservation_key": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["RESERVED", "QUEUED", "REJECTED"]},
+        "reservation_ref": {"$ref": "#/$defs/ref"},
+        "amounts": {"$ref": "#/$defs/measures"},
+        "expires_at": {"$ref": "#/$defs/clock"},
+        "reason_code": {"$ref": "#/$defs/ref"}
+      },
+      "if": {"properties": {"status": {"const": "RESERVED"}}},
+      "then": {"required": ["reservation_ref", "amounts", "expires_at"]},
+      "else": {"not": {"required": ["reservation_ref"]}}
+    },
+    "SettleRequest": {
+      "description": "readings 是累计读数，不是增量。final 为真表示这是可信的最终读数或零提交证明。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "reservation_ref", "reading_seq", "readings", "final"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "reservation_ref": {"$ref": "#/$defs/ref"},
+        "reading_seq": {"type": "integer", "minimum": 1},
+        "readings": {"$ref": "#/$defs/measures"},
+        "final": {"type": "boolean"},
+        "evidence_ref": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "SettleResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "reservation_ref", "status", "accepted_seq"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "reservation_ref": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["OPEN", "SETTLED", "FROZEN"]},
+        "accepted_seq": {"type": "integer", "minimum": 0},
+        "settled": {"$ref": "#/$defs/measures"},
+        "reason_code": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "ResolveReleaseRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "kind", "name", "environment", "business_time", "known_as_of"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "kind": {"$ref": "#/$defs/kind"},
+        "name": {"$ref": "#/$defs/ref"},
+        "environment": {"$ref": "#/$defs/ref"},
+        "business_time": {"$ref": "#/$defs/clock"},
+        "known_as_of": {"$ref": "#/$defs/clock"},
+        "client_contracts": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "ResolveReleaseResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "status", "reason_code"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "status": {"enum": ["RESOLVED", "NEEDS_CLARIFICATION", "UNAVAILABLE"]},
+        "release_ref": {"$ref": "#/$defs/ref"},
+        "binding_rev": {"type": "integer", "minimum": 1},
+        "resolved": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["role", "ref", "activation_state"],
+            "properties": {
+              "role": {"$ref": "#/$defs/ref"},
+              "ref": {"$ref": "#/$defs/ref"},
+              "activation_state": {"enum": ["ACTIVE", "RETIRED"]}
+            }
+          }
+        },
+        "candidates": {"$ref": "#/$defs/refs"},
+        "limitations": {"$ref": "#/$defs/refs"},
+        "reason_code": {"$ref": "#/$defs/ref"}
+      },
+      "if": {"properties": {"status": {"const": "RESOLVED"}}},
+      "then": {"required": ["release_ref", "binding_rev", "resolved"]},
+      "else": {"not": {"anyOf": [{"required": ["release_ref"]}, {"required": ["resolved"]}]}}
+    },
+    "RegisterEdgesRequest": {
+      "description": "生产方在本域提交后调用。同一输出版本重复提交相同摘要返回原登记，摘要不同则隔离。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "context", "producer", "output_kind", "output_ref", "manifest_digest", "edges"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "context": {"$ref": "#/$defs/CallContext"},
+        "producer": {"$ref": "#/$defs/ref"},
+        "output_kind": {"$ref": "#/$defs/kind"},
+        "output_ref": {"$ref": "#/$defs/ref"},
+        "manifest_digest": {"$ref": "#/$defs/digest"},
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["input_kind", "input_ref", "role"],
+            "properties": {
+              "input_kind": {"$ref": "#/$defs/kind"},
+              "input_ref": {"$ref": "#/$defs/ref"},
+              "role": {"$ref": "#/$defs/ref"},
+              "method_ref": {"$ref": "#/$defs/ref"},
+              "observed_invalidation_rev": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "RegisterEdgesResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "registration_ref", "output_ref", "status", "invalidation_rev", "open_invalidations"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "registration_ref": {"$ref": "#/$defs/ref"},
+        "output_ref": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["REGISTERED", "PENDING_VERIFICATION", "QUARANTINED"]},
+        "invalidation_rev": {"type": "integer", "minimum": 0},
+        "open_invalidations": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "AppendAuditRequest": {
+      "description": "按生产者成链。prev_hash 指向同一生产者上一条记录的 record_hash，首条使用部署约定的起始值。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "tenant_id", "producer", "audit_id", "seq", "prev_hash", "record_hash",
+        "phase", "action", "outcome_class", "occurred_at", "call_id"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "tenant_id": {"$ref": "#/$defs/ref"},
+        "producer": {"$ref": "#/$defs/ref"},
+        "audit_id": {"$ref": "#/$defs/ref"},
+        "seq": {"type": "integer", "minimum": 1},
+        "prev_hash": {"$ref": "#/$defs/digest"},
+        "record_hash": {"$ref": "#/$defs/digest"},
+        "phase": {"enum": ["ENTRY", "AUTHORIZED", "STEP"]},
+        "action": {"$ref": "#/$defs/ref"},
+        "outcome_class": {"enum": ["PERMITTED", "DENIED", "SUCCEEDED", "FAILED", "UNKNOWN"]},
+        "occurred_at": {"$ref": "#/$defs/clock"},
+        "call_id": {"$ref": "#/$defs/ref"},
+        "trace_id": {"$ref": "#/$defs/ref"},
+        "principal_ref": {"$ref": "#/$defs/ref"},
+        "host_ref": {"$ref": "#/$defs/ref"},
+        "run_id": {"$ref": "#/$defs/ref"},
+        "step_id": {"$ref": "#/$defs/ref"},
+        "attempt_id": {"$ref": "#/$defs/ref"},
+        "related_refs": {"$ref": "#/$defs/refs"}
+      },
+      "dependentRequired": {"step_id": ["run_id"], "attempt_id": ["run_id", "step_id"]}
+    },
+    "AppendAuditResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "producer", "audit_id", "status", "acked_seq", "recorded_at"],
+      "properties": {
+        "schema_version": {"$ref": "#/$defs/schemaVersion"},
+        "producer": {"$ref": "#/$defs/ref"},
+        "audit_id": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["APPENDED", "DUPLICATE", "QUARANTINED"]},
+        "acked_seq": {"type": "integer", "minimum": 0},
+        "recorded_at": {"$ref": "#/$defs/clock"}
       }
     }
   }

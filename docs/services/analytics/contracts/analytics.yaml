@@ -1,11 +1,70 @@
 service: analytics
+error_catalog:
+  WINDOW_MISMATCH: {meaning: "比较窗口、统计粒度或日历与方法、样本或口径不相容。共享领域码，知识与决策服务引用", retry: after_fix}
+  MODEL_NOT_APPROVED: {meaning: "模型版本未登记、未获准用于本用途或已失效。共享领域码，知识与决策服务引用", retry: after_fix}
+  OUT_OF_SUPPORT: {meaning: "请求超出方法、模型或响应研究已验证的支持范围。共享领域码，知识与决策服务引用", retry: after_fix}
+  MISSING_DENOMINATOR: {meaning: "比率所需的分母或控制总量缺失，不能重构整体", retry: after_fix}
+  MEASURE_TYPE_MISMATCH: {meaning: "度量类别或单位与指标登记类型、工具版本支持范围不符", retry: after_fix}
+  NON_ADDITIVE_GROUPS: {meaning: "分组不互斥、不完整或不可相加，无法按所选路径分解", retry: after_fix}
+  RESIDUAL_MISMATCH: {meaning: "分项合计与独立控制总量的残差超出方法容差", retry: after_fix}
+  RESULT_LIMIT_EXCEEDED: {meaning: "结果超过契约规定的内嵌报文上限，需缩小已批准的问题范围", retry: after_fix}
+  SAMPLE_GRAIN_MISMATCH: {meaning: "样本粒度、统计单位或身份键与方法要求不符", retry: after_fix}
+  AMBIGUOUS_ORDER: {meaning: "事件先后无法确定且影响路径结论", retry: after_fix}
+  MISSING_COHORT: {meaning: "入组清单缺失或与回访事实范围不一致", retry: after_fix}
+  INVALID_FEATURE: {meaning: "变量为常量、类型不符、未登记或不允许用于本方法", retry: after_fix}
+  DESIGN_MISMATCH: {meaning: "请求参数与已登记研究设计不一致，或设计无法用本契约表达", retry: after_fix}
+  NOT_IDENTIFIABLE: {meaning: "模型秩不足、完全共线或完全分离，参数不可识别", retry: after_fix}
+  MODEL_NOT_CONVERGED: {meaning: "拟合在登记的迭代与容差内未收敛", retry: after_fix}
+  ASSIGNMENT_CONFLICT: {meaning: "同一单元出现跨组或重复分配，分配证据不成立", retry: after_fix}
+  OBSERVATION_NOT_COMPLETE: {meaning: "观察窗口未满或事件水位未覆盖预定截止点", retry: after_fix}
+  FEATURE_LEAKAGE: {meaning: "特征或基线使用了预测起点之后才可见的信息", retry: after_fix}
+  DISCLOSURE_RISK: {meaning: "结果含极小群或可反推个体的组合，按披露策略拒绝", retry: never}
+events:
+  - type: analytics.method.changed
+    version: 1
+    module: ANA-01
+    description: "方法、模型或分析定义版本发布、停用或撤销。生效状态读自 CP01"
+    ordering_key: definition_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [definition_id, definition_ref, category, change, revision]
+      properties:
+        definition_id: {type: string, minLength: 1}
+        definition_ref: {type: string, minLength: 1}
+        category: {type: string, enum: [analytics.method, analytics.model, analytics.path, analytics.cohort, analytics.backtest_plan, analytics.taxonomy, analytics.sampling_plan]}
+        change: {type: string, enum: [ACTIVATED, RETIRED, REVOKED]}
+        revision: {type: integer, minimum: 1}
+        superseded_by: {type: string, minLength: 1}
+    consumers: [monitoring, decision, quality, knowledge]
+  - type: analytics.record.invalidated
+    version: 1
+    module: ANA-06
+    description: "分析记录因上游补数、撤权、方法或模型失效而不可继续引用"
+    ordering_key: analysis_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [analysis_ref, reason, revision]
+      properties:
+        analysis_ref: {type: string, minLength: 1}
+        reason: {type: string, enum: [UPSTREAM_CORRECTED, UPSTREAM_REVOKED, METHOD_REVOKED, MODEL_REVOKED, ACCESS_REVOKED]}
+        revision: {type: integer, minimum: 1}
+        upstream_ref: {type: string, minLength: 1}
+        superseded_by: {type: string, minLength: 1}
+    consumers: [rule, monitoring, decision, visualization, knowledge, memory]
 tools:
   - name: analytics.trend
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: sync
     module: ANA-03
     description: "比较上海时区两个完整自然日的同口径比率"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
     inputSchema:
       type: object
       required: [dataset_ref, metric_ref, baseline_date, current_date, time_zone]
@@ -18,7 +77,7 @@ tools:
       additionalProperties: false
     outputSchema:
       type: object
-      required: [run_id, analysis_ref, baseline, current, delta_pp, relative_change, limitations, evidence_refs]
+      required: [analysis_ref, baseline, current, delta_pp, relative_change, limitations, evidence_refs]
       properties:
         run_id: {type: string}
         analysis_ref: {type: string, minLength: 1}
@@ -45,13 +104,19 @@ tools:
         relative_change: -0.2
         limitations: []
         evidence_refs: [ds_paid_by_channel_42]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, WINDOW_MISMATCH, MISSING_DENOMINATOR]
+    errors: [WINDOW_MISMATCH, MISSING_DENOMINATOR]
   - name: analytics.trend
     version: 2
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: ANA-03
-    description: "比较两个日历窗口，按比率、金额、计数互斥返回变化单位"
+    revision: 2
+    description: "比较两个日历窗口，按比率、金额、计数互斥返回变化单位。金额用最小货币单位整数与 ISO 4217 币种"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -75,7 +140,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, metric_ref, measure_kind, baseline, current, unit, relative_change, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, metric_ref, measure_kind, relative_change, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -87,36 +152,52 @@ tools:
         unit: {type: string, minLength: 1}
         delta_absolute: {type: [number, "null"]}
         delta_pp: {type: [number, "null"]}
+        baseline_minor: {type: [integer, "null"]}
+        current_minor: {type: [integer, "null"]}
+        delta_minor: {type: [integer, "null"]}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
         relative_change: {type: [number, "null"]}
         limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
         evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
       oneOf:
         - properties: {measure_kind: {const: rate}, unit: {const: ratio}}
-          required: [delta_pp]
-          not: {anyOf: [{required: [delta_absolute]}]}
-        - properties: {measure_kind: {const: amount}, unit: {type: string, pattern: "^[A-Z]{3}$"}}
-          required: [delta_absolute]
-          not: {anyOf: [{required: [delta_pp]}]}
+          required: [baseline, current, unit, delta_pp]
+          not: {anyOf: [{required: [delta_absolute]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
+        - properties: {measure_kind: {const: amount}}
+          required: [baseline_minor, current_minor, delta_minor, currency]
+          not: {anyOf: [{required: [baseline]}, {required: [current]}, {required: [unit]}, {required: [delta_pp]}, {required: [delta_absolute]}]}
         - properties:
             measure_kind: {const: count}
             baseline: {type: [integer, "null"], minimum: 0}
             current: {type: [integer, "null"], minimum: 0}
             delta_absolute: {type: [integer, "null"]}
             unit: {type: string, enum: [person, order, ticket, pair, event, item]}
-          required: [delta_absolute]
-          not: {anyOf: [{required: [delta_pp]}]}
+          required: [baseline, current, unit, delta_absolute]
+          not: {anyOf: [{required: [delta_pp]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
       allOf:
-        - if: {properties: {baseline: {const: 0}}}
+        - if:
+            anyOf:
+              - {required: [baseline], properties: {baseline: {const: 0}}}
+              - {required: [baseline_minor], properties: {baseline_minor: {const: 0}}}
           then: {properties: {relative_change: {type: "null"}, limitations: {minItems: 1}}}
-        - if: {anyOf: [{properties: {baseline: {type: "null"}}}, {properties: {current: {type: "null"}}}]}
+        - if:
+            anyOf:
+              - {required: [baseline], properties: {baseline: {type: "null"}}}
+              - {required: [current], properties: {current: {type: "null"}}}
+              - {required: [baseline_minor], properties: {baseline_minor: {type: "null"}}}
+              - {required: [current_minor], properties: {current_minor: {type: "null"}}}
           then:
             properties:
               delta_pp: {type: "null"}
               delta_absolute: {type: "null"}
+              delta_minor: {type: "null"}
               relative_change: {type: "null"}
               limitations: {minItems: 1}
-          else: {properties: {delta_pp: {type: number}, delta_absolute: {type: number}}}
-        - if: {properties: {baseline: {type: number, exclusiveMinimum: 0}, current: {type: number, minimum: 0}}}
+          else: {properties: {delta_pp: {type: number}, delta_absolute: {type: number}, delta_minor: {type: integer}}}
+        - if:
+            anyOf:
+              - {required: [baseline, current], properties: {baseline: {type: number, exclusiveMinimum: 0}, current: {type: number, minimum: 0}}}
+              - {required: [baseline_minor, current_minor], properties: {baseline_minor: {type: integer, exclusiveMinimum: 0}, current_minor: {type: integer, minimum: 0}}}
           then: {properties: {relative_change: {type: number}}}
         - if: {properties: {relative_change: {type: "null"}}}
           then: {properties: {limitations: {minItems: 1}}}
@@ -135,20 +216,28 @@ tools:
         method_ref: amount_difference@1
         metric_ref: new_paid_amount@1
         measure_kind: amount
-        baseline: 400
-        current: 330
-        unit: CNY
-        delta_absolute: -70
+        baseline_minor: 40000
+        current_minor: 33000
+        delta_minor: -7000
+        currency: CNY
         relative_change: -0.175
         limitations: [CALENDAR_MONTH_TOTALS_31_VS_30_DAYS]
         evidence_refs: [ds_east_total@1, snap_east_07]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, WINDOW_MISMATCH, MISSING_DENOMINATOR, MEASURE_TYPE_MISMATCH]
+    errors: [WINDOW_MISMATCH, MISSING_DENOMINATOR, MEASURE_TYPE_MISMATCH]
   - name: analytics.attribution
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: ANA-03
     description: "按核准路径拆分变化并核对总体差额"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      comparison_ref: {class: result, source: "analytics.trend"}
+      method_ref: {class: definition, source: "analytics.method"}
+      path_ref: {class: result, source: "semantic.get_metric_relationship"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -162,7 +251,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, comparison_ref, path_ref, total_change, unit, components, residual, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, comparison_ref, path_ref, total_change, unit, components, residual, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -206,13 +295,18 @@ tools:
         residual: 0
         limitations: []
         evidence_refs: [ds_stock_by_group@1, calc_stock_08, stockout_by_store_group@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, NON_ADDITIVE_GROUPS, RESIDUAL_MISMATCH, RESULT_LIMIT_EXCEEDED]
+    errors: [NON_ADDITIVE_GROUPS, RESIDUAL_MISMATCH, RESULT_LIMIT_EXCEEDED]
   - name: analytics.funnel
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-03
     description: "按锚点和关联键计算有序路径，未满窗口分开记录"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      path_ref: {class: definition, source: "analytics.path"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -229,7 +323,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, steps, pending_units, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, steps, pending_units, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -280,13 +374,19 @@ tools:
         pending_units: 1
         limitations: [INCOMPLETE_COHORT]
         evidence_refs: [ds_checkout_events@1, visit_order_pay_24h@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, AMBIGUOUS_ORDER, WINDOW_MISMATCH]
+    errors: [SAMPLE_GRAIN_MISMATCH, AMBIGUOUS_ORDER, WINDOW_MISMATCH]
   - name: analytics.retention
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-03
     description: "给出分批入组的成熟留存率及未完成窗口"
+    refs:
+      cohort_dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      event_dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      cohort_ref: {class: definition, source: "analytics.cohort"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -304,7 +404,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, cells, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, cells, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -361,13 +461,17 @@ tools:
             rate: null
         limitations: [OBSERVATION_IN_PROGRESS]
         evidence_refs: [ds_registrations@1, ds_returns@1, signup_return_day@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MISSING_COHORT, SAMPLE_GRAIN_MISMATCH, RESULT_LIMIT_EXCEEDED]
+    errors: [MISSING_COHORT, SAMPLE_GRAIN_MISMATCH, RESULT_LIMIT_EXCEEDED]
   - name: analytics.correlation
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: ANA-04
     description: "计算成对关联并区分相关系数无定义的情形"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -381,7 +485,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, pairs, coefficient, reason, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, pairs, coefficient, reason, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -408,30 +512,65 @@ tools:
         diagnostics_ref: diag_coupon_corr@1
         limitations: [UNADJUSTED_ASSOCIATION]
         evidence_refs: [ds_coupon_paid_pairs@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, INVALID_FEATURE]
+    errors: [SAMPLE_GRAIN_MISMATCH, INVALID_FEATURE]
   - name: analytics.regression
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-04
-    description: "按受控研究设计估计回归及诊断"
+    revision: 2
+    description: "按受控研究设计估计回归及诊断。研究设计可传引用或内联登记"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      study_ref: {class: result, source: "inline:study, analytics.regression, analytics.hypothesis_test, analytics.causal_inference"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, study_ref, outcome_role, feature_roles, family]
+      required: [dataset_ref, outcome_role, feature_roles, family]
+      oneOf:
+        - required: [study_ref]
+        - required: [study]
       properties:
         dataset_ref: {type: string, minLength: 1}
         study_ref: {type: string, minLength: 1}
+        study: &study
+          type: object
+          additionalProperties: false
+          required: [estimand, design, analysis_unit, assignment_unit]
+          properties:
+            estimand: {type: string, minLength: 1, maxLength: 512}
+            design: {type: string, enum: [randomized_experiment, observational_adjustment, difference_in_differences, matching, weighting, dose_response]}
+            analysis_unit: {type: string, minLength: 1}
+            assignment_unit: {type: string, minLength: 1}
+            cluster_role: {type: string, minLength: 1}
+            weight_role: {type: string, minLength: 1}
+            covariate_roles: {type: array, minItems: 0, maxItems: 256, uniqueItems: true, items: {type: string, minLength: 1}}
+            alternative: {type: string, enum: [two_sided, greater, less]}
+            alpha: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+            stopping_rule: {type: string, enum: [fixed_horizon, group_sequential]}
+            dose:
+              type: object
+              additionalProperties: false
+              required: [role, unit, reference_level, levels]
+              properties:
+                role: {type: string, minLength: 1}
+                unit: {type: string, minLength: 1}
+                reference_level: {type: number}
+                levels: {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: {type: number}}
+            assumptions: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
         outcome_role: {type: string, minLength: 1}
         feature_roles: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: {type: string, minLength: 1}}
         family: {type: string, enum: [linear, logistic, poisson]}
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, units, parameters, parameter_table_ref, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, study_ref, method_ref, units, parameters, parameter_table_ref, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
         method_ref: {type: string, minLength: 1}
         units: {type: integer, minimum: 1}
         parameters:
@@ -457,6 +596,7 @@ tools:
       result:
         run_id: run_coupon_adjusted
         analysis_ref: an_coupon_adjusted@1
+        study_ref: design_coupon_adjusted@1
         method_ref: linear_probability@1
         units: 2000
         parameters:
@@ -470,20 +610,31 @@ tools:
         diagnostics_ref: diag_coupon_adjusted@1
         limitations: [CONDITIONAL_ASSOCIATION_ONLY]
         evidence_refs: [ds_coupon_paid_pairs@1, design_coupon_adjusted@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, DESIGN_MISMATCH, NOT_IDENTIFIABLE, MODEL_NOT_CONVERGED]
+    errors: [SAMPLE_GRAIN_MISMATCH, DESIGN_MISMATCH, NOT_IDENTIFIABLE, MODEL_NOT_CONVERGED, OUT_OF_SUPPORT]
   - name: analytics.hypothesis_test
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: ANA-04
-    description: "按固定随机分配与检验设计交付效应、区间和检验结果"
+    revision: 2
+    description: "按固定随机分配与检验设计交付效应、区间和检验结果。研究设计可传引用或内联登记"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      study_ref: {class: result, source: "inline:study, analytics.regression, analytics.hypothesis_test, analytics.causal_inference"}
+      metric_ref: {class: definition, source: "semantic.metric"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, study_ref, metric_ref, assignment_unit, control, treatment, alternative, alpha]
+      required: [dataset_ref, metric_ref, assignment_unit, control, treatment, alternative, alpha]
+      oneOf:
+        - required: [study_ref]
+        - required: [study]
       properties:
         dataset_ref: {type: string, minLength: 1}
         study_ref: {type: string, minLength: 1}
+        study: *study
         metric_ref: {type: string, minLength: 1}
         assignment_unit: {type: string, minLength: 1}
         control: {type: string, minLength: 1}
@@ -493,10 +644,11 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, estimate, unit, interval, p_value, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, study_ref, method_ref, estimate, unit, interval, p_value, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
         method_ref: {type: string, minLength: 1}
         estimate: {type: number}
         unit: {type: string, minLength: 1}
@@ -526,6 +678,7 @@ tools:
       result:
         run_id: run_onboarding_d7
         analysis_ref: an_onboarding_d7@1
+        study_ref: design_onboarding_d7@1
         method_ref: independent_proportions@1
         estimate: 0.02
         unit: ratio
@@ -534,31 +687,43 @@ tools:
         diagnostics_ref: diag_onboarding_d7@1
         limitations: [INTERVAL_INCLUDES_ZERO]
         evidence_refs: [ds_onboarding_d7@1, design_onboarding_d7@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, ASSIGNMENT_CONFLICT, OBSERVATION_NOT_COMPLETE, DESIGN_MISMATCH]
+    errors: [ASSIGNMENT_CONFLICT, OBSERVATION_NOT_COMPLETE, DESIGN_MISMATCH]
   - name: analytics.causal_inference
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-04
-    description: "评估识别条件，返回可识别效果或缺失前提"
+    revision: 2
+    description: "评估识别条件，返回可识别效果或缺失前提。已识别且研究含剂量设计时可附按档位的响应曲线"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      study_ref: {class: result, source: "inline:study, analytics.regression, analytics.hypothesis_test, analytics.causal_inference"}
+      control_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, study_ref, treatment_role, control_ref, outcome_role, method]
+      required: [dataset_ref, treatment_role, control_ref, outcome_role, method]
+      oneOf:
+        - required: [study_ref]
+        - required: [study]
       properties:
         dataset_ref: {type: string, minLength: 1}
         study_ref: {type: string, minLength: 1}
+        study: *study
         treatment_role: {type: string, minLength: 1}
         control_ref: {type: string, minLength: 1}
         outcome_role: {type: string, minLength: 1}
-        method: {type: string, enum: [difference_in_differences, matching, weighting]}
+        method: {type: string, enum: [randomized_assignment, difference_in_differences, matching, weighting]}
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, identification, estimate, unit, interval, diagnostics_ref, missing_conditions, limitations, evidence_refs]
+      required: [analysis_ref, study_ref, method_ref, identification, estimate, unit, interval, diagnostics_ref, missing_conditions, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
         method_ref: {type: string, minLength: 1}
         identification: {type: string, enum: [ESTIMATED, UNIDENTIFIED]}
         estimate: {type: [number, "null"]}
@@ -574,6 +739,34 @@ tools:
             kind: {type: string, enum: [confidence, prediction]}
         diagnostics_ref: {type: string, minLength: 1}
         sensitivity_ref: {type: string, minLength: 1}
+        response_curve:
+          type: object
+          additionalProperties: false
+          required: [dose_role, dose_unit, outcome_unit, effect, reference_level, interaction, interpolation, points]
+          properties:
+            dose_role: {type: string, minLength: 1}
+            dose_unit: {type: string, minLength: 1}
+            currency: {type: string, pattern: "^[A-Z]{3}$"}
+            outcome_unit: {type: string, minLength: 1}
+            effect: {type: string, enum: [incremental_vs_reference, estimated_level]}
+            reference_level: {type: number}
+            interaction: {type: string, enum: [single_component, additive_assumed, joint_estimated]}
+            interpolation: {type: string, enum: [none, linear_within_support]}
+            points:
+              type: array
+              minItems: 1
+              maxItems: 512
+              items:
+                type: object
+                additionalProperties: false
+                required: [component_key, level, estimate]
+                properties:
+                  component_key: {type: string, minLength: 1}
+                  level: {type: number}
+                  estimate: {type: number}
+                  lower: {type: number}
+                  upper: {type: number}
+            curve_dataset_ref: {type: string, minLength: 1}
         missing_conditions: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
         limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
         evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
@@ -589,6 +782,7 @@ tools:
             estimate: {type: "null"}
             interval: {type: "null"}
             missing_conditions: {minItems: 1}
+            response_curve: false
     example:
       arguments:
         dataset_ref: ds_region_conversion@1
@@ -600,6 +794,7 @@ tools:
       result:
         run_id: run_rollout
         analysis_ref: an_rollout@1
+        study_ref: design_rollout@1
         method_ref: did@1
         identification: UNIDENTIFIED
         estimate: null
@@ -609,13 +804,20 @@ tools:
         missing_conditions: [PRE_TRENDS, INDEPENDENT_UNITS]
         limitations: [DESCRIPTIVE_DIFFERENCE_ONLY]
         evidence_refs: [ds_region_conversion@1, design_rollout@1, control_regions@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, DESIGN_MISMATCH, SAMPLE_GRAIN_MISMATCH]
+    errors: [DESIGN_MISMATCH, SAMPLE_GRAIN_MISMATCH, OUT_OF_SUPPORT]
   - name: analytics.forecast
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-05
     description: "按获准起点与时距预测并返回受控回测结果"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      model_ref: {class: definition, source: "analytics.model"}
+      backtest_ref: {class: definition, source: "analytics.backtest_plan"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -635,7 +837,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, model_ref, forecast_dataset_ref, validation_dataset_ref, interval_level, interval_kind, horizon, unit, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, model_ref, forecast_dataset_ref, validation_dataset_ref, interval_level, interval_kind, horizon, unit, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -674,13 +876,18 @@ tools:
         diagnostics_ref: diag_forecast@1
         limitations: []
         evidence_refs: [ds_stock_demand_history@1, baseline_stock@2, backtest_stock_rolling@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, FEATURE_LEAKAGE, OUT_OF_SUPPORT, MODEL_NOT_CONVERGED, WINDOW_MISMATCH]
+    errors: [MODEL_NOT_APPROVED, FEATURE_LEAKAGE, OUT_OF_SUPPORT, MODEL_NOT_CONVERGED, WINDOW_MISMATCH]
   - name: analytics.segment
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-05
     description: "按已冻结特征与分群规则交付获准画像和稳定性"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      model_ref: {class: definition, source: "analytics.model"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -698,7 +905,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, model_ref, profile_dataset_ref, selected_count, stability_ref, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, model_ref, profile_dataset_ref, selected_count, stability_ref, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -729,13 +936,20 @@ tools:
         diagnostics_ref: diag_segment@1
         limitations: [AGGREGATES_ONLY]
         evidence_refs: [ds_customer_features@1, rfm_grouping@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, INVALID_FEATURE, DISCLOSURE_RISK, MODEL_NOT_CONVERGED]
+    errors: [MODEL_NOT_APPROVED, INVALID_FEATURE, DISCLOSURE_RISK, MODEL_NOT_CONVERGED]
   - name: analytics.text_topics
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: ANA-05
     description: "按获准分类体系统计脱敏反馈的主题和覆盖"
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      model_ref: {class: definition, source: "analytics.model"}
+      taxonomy_ref: {class: definition, source: "analytics.taxonomy"}
+      sampling_ref: {class: definition, source: "analytics.sampling_plan"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -750,7 +964,7 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [run_id, analysis_ref, method_ref, model_ref, raw_count, usable_count, topic_dataset_ref, review_ref, diagnostics_ref, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, model_ref, raw_count, usable_count, topic_dataset_ref, review_ref, diagnostics_ref, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
@@ -783,4 +997,4 @@ tools:
         diagnostics_ref: diag_text_topics@1
         limitations: [SELF_SELECTED_SAMPLE]
         evidence_refs: [ds_masked_feedback@1, payment_feedback_classifier@1, feedback_topics@1, feedback_sampling@1]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, DISCLOSURE_RISK, INVALID_FEATURE, MODEL_NOT_CONVERGED]
+    errors: [MODEL_NOT_APPROVED, DISCLOSURE_RISK, INVALID_FEATURE, MODEL_NOT_CONVERGED]

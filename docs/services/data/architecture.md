@@ -63,6 +63,8 @@
 
 ### 质量由独立检查决定
 
+**请求、签发和强制是三件事。** Skill 按清单请求检查，质量服务签发结论，强制只在消费入口由服务端调用 CP02 `CheckUse` 完成。数据服务的预览和读取入口是其中之一，宿主和 Skill 不承担强制责任。
+
 **先检查能否安全计算，再检查计算结果。** 查询规划时只评估来源声明与预期批次。执行器锁定实际输入后，质量服务检查水位、分区与源端约束。若输入在查询结束后才能确定，结果先隔离，按原快照补检。无法回读的输入必须在读取时保留获准的控制证据，证据不足时阻断正式交付。检测到上游已知缺数时无需继续下游计算。
 
 | 阶段 | 应使用的工具 | 本例的通过条件 |
@@ -91,14 +93,14 @@
 
 | 步骤 | 操作和引用 | 预期检查点 |
 | --- | --- | --- |
-| 1. 受理 | 宿主建立 `run_east90_01`，锁定用途和 `east_new_asof@1` | 财务要求每位客户一行，累计至 7 月 1 日零时之前 |
+| 1. 受理 | 托管流程建立 `run_east90_01`，锁定用途和 `east_new_asof@1`。直调时没有运行记录，只有 `call_id` | 财务要求每位客户一行，累计至 7 月 1 日零时之前 |
 | 2. 选源 | 排除缺少支付键的月报和客户日汇总，选择首付标签、支付和退款 | 同批次、统一付款人、可查看首付时刻 |
-| 3. 编译 | `logical_east90_01` 对应的查询封装为 `q_east90_01` | 首付标签使用全局历史，退款先按原支付键汇总 |
+| 3. 编译 | `logical_east90_01` 对应的查询由 DATA-02 签发为 `q_east90_01` | 首付标签使用全局历史，退款先按原支付键汇总 |
 | 4. 执行 | `exec_east90_01` 读取 `snap_east90_01` 所列来源 | 16 条支付事件，经有效性、时间和华东条件筛选剩 11 笔，再按首付月筛选剩 9 笔 |
 | 5. 匹配 | 6 条退款事件中排除失败、右端点和非目标支付各 1 条 | 3 条退款命中 2 个原支付键。左关联后仍为 9 笔，合计支付 730 元 |
 | 6. 登记 | `ds_east90_customer@1` 按付款人汇总，状态为 `READY` | 7 位客户，退款 35 元，净额 695 元。结果仍处于受控核验范围 |
 | 7. 复核 | `qr_source_01`、`qr_keys_01`、`qr_amount_01` 分别核对来源、键与控制量 | 汇总已在读取与执行阶段完成的检查，核验输入和结果版本，补齐缺项并与独立基准比较 |
-| 8. 交付 | 验证当前用户、委托范围、财务用途、保留期和有效检查记录 | 按权限提供结果引用及摘要，查询、快照、变换和检查可沿运行记录追踪 |
+| 8. 交付 | 消费入口经 `CheckUse` 验证当前用户、委托范围、财务用途、保留期和有效检查记录 | 按权限提供结果引用及摘要，查询、快照、变换和检查可沿运行记录追踪 |
 
 ### 核对实际输出
 
@@ -154,7 +156,7 @@
 沿用[语义服务附录 A](../semantic/architecture.md#fixture)的支付样本。`payer_id` 是统一付款人键，`region` 是支付时收货大区。假设样本历史完整、事件已去重、时间已转为上海当地时间。示例把参数固定为字面值便于复算，生产执行使用绑定参数。
 
 ```sql
-WITH ledger(payment_id, payer_id, event_at, region, channel, amount_fen, status, is_test) AS (
+WITH ledger(payment_id, payer_id, event_at, region, channel, amount_minor, status, is_test) AS (
   VALUES
     ('P01','C1','2026-05-03 10:00:00','EAST', 'APP', 10000,'SUCCESS',0),
     ('P02','C1','2026-05-04 10:00:00','EAST', 'MINI', 4000,'SUCCESS',0),
@@ -173,7 +175,7 @@ WITH ledger(payment_id, payer_id, event_at, region, channel, amount_fen, status,
     ('P15','C4','2026-06-01 00:00:00','EAST', 'APP',  7000,'SUCCESS',0),
     ('P16','C9','2026-07-01 00:00:00','EAST', 'APP',  9000,'SUCCESS',0)
 ),
-refund_ledger(refund_id, payment_id, refunded_at, refund_fen, status) AS (
+refund_ledger(refund_id, payment_id, refunded_at, refund_minor, status) AS (
     VALUES
       ('R1', 'P07', '2026-06-04 12:00:00', 2000, 'SUCCESS'),
       ('R2', 'P07', '2026-06-05 12:00:00', 1000, 'SUCCESS'),
@@ -185,26 +187,26 @@ refund_ledger(refund_id, payment_id, refunded_at, refund_fen, status) AS (
 -- 以下三段模拟获准使用的数仓表。生产时使用经核验的同批次来源。
 dwd_payment_success AS (
     SELECT payment_id, payer_id, event_at AS paid_at, region AS ship_region,
-           amount_fen, is_test
+           amount_minor, is_test
     FROM ledger WHERE status = 'SUCCESS'
 ),
 dim_customer_first_paid AS (
     -- 先按全企业历史确定首付时间，不能先筛华东或近 90 天。
     SELECT payer_id, MIN(paid_at) AS first_paid_at
     FROM dwd_payment_success
-    WHERE is_test = 0 AND amount_fen > 0 AND paid_at < '2026-07-01 00:00:00'
+    WHERE is_test = 0 AND amount_minor > 0 AND paid_at < '2026-07-01 00:00:00'
     GROUP BY payer_id
 ),
 dwd_refund_success AS (
-    SELECT refund_id, payment_id, refunded_at, refund_fen
+    SELECT refund_id, payment_id, refunded_at, refund_minor
     FROM refund_ledger WHERE status = 'SUCCESS'
 ),
 -- 以下为查询主体。本例将参数固定为演示值，服务端用绑定参数执行。
 target AS (
-    SELECT p.payment_id, p.payer_id, p.paid_at, p.amount_fen, f.first_paid_at
+    SELECT p.payment_id, p.payer_id, p.paid_at, p.amount_minor, f.first_paid_at
     FROM dwd_payment_success p
     JOIN dim_customer_first_paid f ON f.payer_id = p.payer_id
-    WHERE p.is_test = 0 AND p.amount_fen > 0
+    WHERE p.is_test = 0 AND p.amount_minor > 0
       AND p.paid_at >= '2026-04-02 00:00:00' AND p.paid_at < '2026-07-01 00:00:00'
       AND p.ship_region = 'EAST'
       AND substr(p.paid_at, 1, 7) = substr(f.first_paid_at, 1, 7)
@@ -212,26 +214,26 @@ target AS (
 refund_by_payment AS (
     SELECT r.payment_id,
            CASE WHEN COUNT(r.refunded_at) = COUNT(*) AND MIN(r.refunded_at) >= MAX(p.paid_at)
-                     AND COUNT(r.refund_fen) = COUNT(*) AND MIN(r.refund_fen) > 0
-                     AND SUM(r.refund_fen) <= MAX(p.amount_fen)
-                THEN SUM(r.refund_fen) END AS refunded_fen
+                     AND COUNT(r.refund_minor) = COUNT(*) AND MIN(r.refund_minor) > 0
+                     AND SUM(r.refund_minor) <= MAX(p.amount_minor)
+                THEN SUM(r.refund_minor) END AS refunded_minor
     FROM dwd_refund_success r
     JOIN target p ON p.payment_id = r.payment_id
     WHERE r.refunded_at IS NULL OR r.refunded_at < '2026-07-01 00:00:00'
     GROUP BY r.payment_id
 )
 SELECT p.payer_id, p.first_paid_at,
-       SUM(p.amount_fen) AS paid_fen,
-       CASE WHEN COUNT(r.payment_id) = COUNT(r.refunded_fen)
-            THEN COALESCE(SUM(r.refunded_fen), 0) END AS refund_fen,
-       CASE WHEN COUNT(r.payment_id) = COUNT(r.refunded_fen)
-            THEN SUM(p.amount_fen) - COALESCE(SUM(r.refunded_fen), 0) END AS net_fen
+       SUM(p.amount_minor) AS paid_minor,
+       CASE WHEN COUNT(r.payment_id) = COUNT(r.refunded_minor)
+            THEN COALESCE(SUM(r.refunded_minor), 0) END AS refund_minor,
+       CASE WHEN COUNT(r.payment_id) = COUNT(r.refunded_minor)
+            THEN SUM(p.amount_minor) - COALESCE(SUM(r.refunded_minor), 0) END AS net_minor
 FROM target p
 LEFT JOIN refund_by_payment r ON r.payment_id = p.payment_id
 GROUP BY p.payer_id, p.first_paid_at
 ORDER BY p.payer_id;
 ```
 
-成功退款缺时间或早于原支付时保留在检查组中，将该组标为无效，避免被时间过滤抹去。右端点及以后是确知的窗口外事件，单独排除。支付键唯一时，`MAX(p.amount_fen)` 取得同一笔原支付的金额。检查失败的退款组保留支付键，金额为 `NULL`。外层比较命中的支付键数和有效退款金额数，避免把未知金额归零。正式流程还须按[安全与质量](#governance)阻断异常、验证完整性，不能把样例 SQL 的正常返回当作授权或质量证据。
+成功退款缺时间或早于原支付时保留在检查组中，将该组标为无效，避免被时间过滤抹去。右端点及以后是确知的窗口外事件，单独排除。支付键唯一时，`MAX(p.amount_minor)` 取得同一笔原支付的金额。检查失败的退款组保留支付键，金额为 `NULL`。外层比较命中的支付键数和有效退款金额数，避免把未知金额归零。正式流程还须按[安全与质量](#governance)阻断异常、验证完整性，不能把样例 SQL 的正常返回当作授权或质量证据。
 
-**独立核对方法**　只替换最后的 `SELECT`，保留前面的公共表表达式。对 `target` 检查 `COUNT(*)`、`COUNT(DISTINCT payment_id)`、`SUM(amount_fen)`，依次应得 9、9、73000。对 `refund_by_payment` 检查 `COUNT(*)`、`COUNT(refunded_fen)` 和 `SUM(refunded_fen)`，应得 2、2 和 3500。两项计数不同就停止，避免加总时忽略无效分组。再核对最终客户明细及合计，避免两笔方向相反的错误互相抵消。
+**独立核对方法**　只替换最后的 `SELECT`，保留前面的公共表表达式。对 `target` 检查 `COUNT(*)`、`COUNT(DISTINCT payment_id)`、`SUM(amount_minor)`，依次应得 9、9、73000。对 `refund_by_payment` 检查 `COUNT(*)`、`COUNT(refunded_minor)` 和 `SUM(refunded_minor)`，应得 2、2 和 3500。两项计数不同就停止，避免加总时忽略无效分组。再核对最终客户明细及合计，避免两笔方向相反的错误互相抵消。

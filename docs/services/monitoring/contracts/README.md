@@ -10,7 +10,7 @@
 
 [create_monitor](#create_monitor) · [subscribe_event](#subscribe_event) · [disable_monitor](#disable_monitor) · [detect_anomaly](#detect_anomaly) · [get_alerts](#get_alerts) · [get_metric_status](#get_metric_status) · [detect_change_point](#detect_change_point)
 
-[七项 v1 契约](monitoring.yaml)只列业务参数。创建和订阅使用已登记配置与批准变更单，提交前重查当前授权。工具参数中的审批和幂等标识必须与受信记录逐项一致。状态与事件读接口不触发任何确认、发送或停用。
+[七项 v1 契约](monitoring.yaml)只列业务参数，按[目录 v0.2](../../../architecture/revision-v0.4.md#catalog)登记 `mode`、`execution`、`refs`、领域错误码和事件。创建、订阅和停用三个写工具是 `managed`，只能在托管任务的受信步骤内调用，须带 `idempotency_key`，`approval_ref` 是 `authorization` 类引用，由企业审批系统签发并在提交前重查。两个检测工具和两个读工具是 `autonomous`，可直调，输出里的 `run_id` 一律可选。状态与事件读接口不触发任何确认、发送或停用。
 
 <a id="create_monitor"></a>
 
@@ -20,8 +20,8 @@ P1 v1 · 写 · [MON-01 定义与窗口](../capabilities/window.md) · [工作�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 对象、口径、范围、负责人、日历、基线、政策引用、恢复策略、变更授权、预期前版与幂等键 |
-| 正常结果 | `monitor_ref`、生效范围、登记或待激活状态 |
+| 必要输入 | 已登记的定义 `definition_ref`、预期前版 `expected_monitor_ref`（首次为 `null`）、首个业务日 `first_business_date`、批准 `approval_ref` 与幂等键。对象、口径、范围、负责人、日历、基线、政策引用和恢复策略都在定义里，不在本工具另传 |
+| 正常结果 | `monitor_ref`、首个业务日、内容状态 `content_state`。生效状态 `release_state` 读自 CP01，尚未激活时不返回 |
 | 失败、限制与恢复 | 日历重叠、依赖无权限、缺负责人或成本超限时拒绝。重试同一变更返回原版 |
 | 使用方式和交付 | [`monitor-setup`](../../../skills/README.md#S14) 登记定义与预期前版，返回版本、待审或待激活状态 |
 | 服务端检查 | 解析定义引用中[MON-01 定义与窗口](../capabilities/window.md)的完整配置、负责人、切换日、预算和依赖。不能用创建返回值声称已运行 |
@@ -34,8 +34,8 @@ P1 v1 · 写 · [MON-05 订阅与路由](../capabilities/subscription.md) · [�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 指定监控、事件类型、受众与模板引用、有效期、审批和幂等键 |
-| 正常结果 | `subscription_ref`、允许事件和生效状态 |
+| 必要输入 | 监控 `monitor_ref`、预期前版 `expected_subscription_ref`（首次为 `null`）、事件类型 `event_types`、路由 `route_ref`、受众 `audience_ref`、模板 `template_ref`、有效期 `valid_from` 与 `valid_until`、批准 `approval_ref` 和幂等键 |
+| 正常结果 | `subscription_ref`、允许事件、有效期、内容状态 `content_state` 和读自 CP01 的 `release_state` |
 | 失败、限制与恢复 | 受众越界、审批失效、模板不匹配或订阅重复时拒绝或返回原记录，不发送测试消息 |
 | 使用方式和交付 | [`monitor-setup`](../../../skills/README.md#S14) 分别登记获准事件、受众与模板 |
 | 服务端检查 | 只锁定订阅。重复请求只返回同一登记，目标变更重新审核 |
@@ -48,11 +48,11 @@ P1 v1 · 写 · [MON-01 定义与窗口](../capabilities/window.md) · [工作�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 精确版本、预期状态、停用原因、交接安排、授权和幂等键 |
-| 正常结果 | 停用记录、截止点、未结事故与在途操作摘要 |
+| 必要输入 | 精确版本 `monitor_ref`、预期状态 `expected_state`、处置 `disposition`、停用原因 `reason`、内联交接安排 `handoff`、批准 `approval_ref` 和幂等键 |
+| 正常结果 | 生效状态 `release_state`（`RETIRED` 或 `REVOKED`）、登记后的 `handoff_ref`、截止点、未结事故与在途操作数 |
 | 失败、限制与恢复 | 并发修改时刷新版本。重复停用返回确证结果，不关闭未结事故 |
 | 使用方式和交付 | 直接按精确版本停用，或由 [`monitor-setup`](../../../skills/README.md#S14) 处理复杂交接 |
-| 服务端检查 | 预期状态、负责人、批准和未结事项齐备。版本已变时拒绝覆盖 |
+| 服务端检查 | `disposition=RETIRE` 只适用于 `ACTIVE`，结果为 `RETIRED`。`disposition=REVOKE` 适用于 `IN_REVIEW`、`APPROVED` 或 `ACTIVE`，结果为 `REVOKED`。`expected_state` 与当前状态不符时返回 `VERSION_CONFLICT`。预期状态、负责人、批准和未结事项齐备。版本已变时拒绝覆盖 |
 
 <a id="detect_anomaly"></a>
 
@@ -62,11 +62,11 @@ P1 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 可用序列和当前窗、检测版本、历史截止点、业务日历、基线范围 |
-| 正常结果 | 得分、参考带、方向、适用性、异常依据和证据 |
+| 必要输入 | 序列 `dataset_ref`、指标 `metric_ref`、检测配置 `detector_ref`、对象 `object_key`、历史截止点 `history_end_exclusive`、当期 `current_date` 和时区 `time_zone`。基线范围和参数由检测配置固定 |
+| 正常结果 | `detection_ref`、所用方法版本 `method_ref`、得分、参考带、方向、适用性和证据 |
 | 失败、限制与恢复 | 数据缺失或尺度退化时无有效得分，质量阻断时拒绝，不产生生产事件 |
 | 使用方式和交付 | [`alert-triage`](../../../skills/README.md#S15) 或已知参数下的独立检测 |
-| 服务端检查 | 方法与序列版本相容。样本不足或零尺度时返回原因，不编造分数 |
+| 服务端检查 | `detector_ref` 绑定分析服务[方法目录](../../analytics/capabilities/method-registry.md#detection)中的方法版本和参数。方法与序列版本相容。样本不足或零尺度时返回原因，不编造分数。每次调用写一条[检测运行记录](../data-model.md#table-monitor-detection-run) |
 
 <a id="get_alerts"></a>
 
@@ -76,7 +76,7 @@ P1 v1 · 读 · [MON-04 事故与恢复](../capabilities/incident.md) · [工作
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 允许查看的监控、对象或事故，时间范围、状态、分页位置 |
+| 必要输入 | 监控 `monitor_ref`、对象 `object_key`、时间范围 `from_at` 与 `to_exclusive`。可选状态 `state`、分页 `limit` 与 `cursor` |
 | 正常结果 | 事故修订、状态、事件摘要、证据引用和下一页 |
 | 失败、限制与恢复 | 依调用者权限裁剪，不通过空结果泄露不可见事故，不隐式确认事故 |
 | 使用方式和交付 | 直接查看获准事故或为 [`alert-triage`](../../../skills/README.md#S15) 取得修订 |
@@ -90,8 +90,8 @@ P1 v1 · 读 · [MON-02 观测与完整性](../capabilities/observation.md) · [
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 精确监控、对象、目标业务窗，可选历史可知时刻 |
-| 正常结果 | 当前完整性、最近有效观测、判定、事故及滞后说明 |
+| 必要输入 | 监控 `monitor_ref`、对象 `object_key`、业务日 `business_date`，可选历史可知时刻 `as_of` |
+| 正常结果 | 当前完整性、最近有效观测、度量类型 `measure_kind`、两期值与差额、判定、事故及滞后说明 |
 | 失败、限制与恢复 | 未运行、受阻、历史不可重现或不可比均有原因，严禁默认正常 |
 | 使用方式和交付 | 查看指定对象在该业务日及可知时刻的完整性、等级和关联事件 |
 | 服务端检查 | 按[观测时点及状态映射](../capabilities/observation.md#window)读取。非 `EVALUATED` 时不披露两期数值、差额或等级。查询 08:20 不得返回 08:45 后才可知的数值 |
@@ -104,27 +104,96 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必要输入 | 可比长期序列、时间范围、季节处理、算法版本、最短分段和惩罚参数 |
+| 必要输入 | 序列 `dataset_ref`、指标 `metric_ref`、对象 `object_key`、方法 `method_ref`、`start_date`、`end_exclusive`、`time_zone`、最短分段 `min_segment_days` 和惩罚 `penalty`。季节处理由方法版本固定 |
 | 正常结果 | 候选变化位置、前后差异、持续长度、证据和限制 |
 | 失败、限制与恢复 | 样本不足或口径断裂时停止，未发现候选与无法判断分别表达 |
 | 使用方式和交付 | 在 [`alert-triage`](../../../skills/README.md#S15) 中选择长期检测，返回变化点和适用性 |
-| 服务端检查 | 最短分段、惩罚单位和数据连续性相符。候选不是事故确认 |
+| 服务端检查 | `method_ref` 取自分析服务的方法目录。最短分段、惩罚单位和数据连续性相符。候选不是事故确认。本工具为 `async_capable`，长序列返回挂起结果 |
 
 ## 跨入口约束与错误处理
 
-**没有公开工具的步骤**　事故接手、静默、复核归档、重建历史和事件分发由已授权控制面或平台工作流推进。[MON-06](../capabilities/corrections.md) 只经内部接口使用。调查任务若需要进一步拆分或查同期资料，分别转入 [`attribution-analysis`](../../../skills/README.md#S07)、[`knowledge-lookup`](../../../skills/README.md#S12)，禁止借调查权限修改订阅。
+**没有公开工具的步骤**　事故接手、静默、复核归档和重建历史经[管理接口](#admin)完成，事件分发由平台工作流推进。[MON-06](../capabilities/corrections.md) 只经内部接口使用。调查任务若需要进一步拆分或查同期资料，分别转入 [`attribution-analysis`](../../../skills/README.md#S07)、[`knowledge-lookup`](../../../skills/README.md#S12)，禁止借调查权限修改订阅。
 
 | 错误码或业务状态 | 调用者处理 |
 | --- | --- |
-| `ACCESS_DENIED`、`APPROVAL_INVALID` | 拒绝变更或读取，隐藏受限详情。不能改用服务账号继续 |
-| `VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT` | 加载精确现状。恢复同一请求时比较内容摘要，不能重放过时变更 |
+| `ACCESS_DENIED`、`APPROVAL_INVALID` | 拒绝变更或读取，隐藏受限详情。不能改用服务账号继续。`APPROVAL_INVALID` 由交付服务登记，本域三个写工具引用 |
+| `VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT` | 只会出现在三个写工具。加载精确现状。恢复同一请求时比较内容摘要，不能重放过时变更 |
 | `INVALID_DEFINITION`、`REFERENCE_EXPIRED`、`SERIES_INCOMPATIBLE` | 修正定义、窗口、单位或引用，重新核验受影响版本 |
 | `QUALITY_BLOCKED`、`BUDGET_EXCEEDED` | 计算请求停止。读状态工具仍可按权限描述来源受阻，不把诊断当成业务异常 |
+| `CURSOR_INVALID` | `monitoring.get_alerts` 的游标失效或与查询条件不符，从第一页重新读取 |
 | `INSUFFICIENT_HISTORY`、`ZERO_SCALE` | 合法的算法适用性结论，不以技术错误重试。缺历史时先补可比样本 |
+
+本域拥有的领域码是 `INVALID_DEFINITION` 和 `SERIES_INCOMPATIBLE`，登记在 YAML 的 `error_catalog`。其余为[平台通用码](../../../architecture/revision-v0.4.md#protocol)，对所有工具隐含适用，工具的 `errors` 不再重复列出。两个读工具不修改任何版本，不会返回 `VERSION_CONFLICT`。
+
+<a id="refs"></a>
+
+### 引用从哪里来
+
+| 字段 | 类别 | 来源与登记 |
+| --- | --- | --- |
+| `definition_ref` | `definition` | [`monitor_definition`](../data-model.md#table-monitor-definition) 的候选内容，类别 `monitoring.definition`。经[管理接口](#admin) `SubmitDefinition` 登记 |
+| `monitor_ref` | `result` | `monitoring.create_monitor` 的输出 |
+| `expected_monitor_ref`、`expected_subscription_ref` | `context` | 调用方读到的当前版本，服务端核对，首次登记为 `null` |
+| `approval_ref` | `authorization` | 企业审批系统针对本次变更签发，只在托管任务内使用 |
+| `route_ref` | `definition` | [`monitor_route_definition`](../data-model.md#table-monitor-route-definition)，类别 `monitoring.route` |
+| `audience_ref` | `definition` | 平台受众目录，类别 `platform.audience` |
+| `template_ref` | `definition` | 交付服务的模板目录，类别 `action.template` |
+| `detector_ref` | `definition` | [`monitor_detector`](../data-model.md#table-monitor-detector)，类别 `monitoring.detector`，绑定一个分析方法版本和参数 |
+| `method_ref` | `definition` | 分析服务的方法目录，类别 `analytics.method` |
+| `metric_ref` | `definition` | 语义服务的指标版本，类别 `semantic.metric` |
+| `dataset_ref` | `result` | 数据或加工服务登记的数据集版本 |
+
+`definition` 类引用用 `platform.list_refs` 按类别发现获准版本。交接安排不是引用输入。`monitoring.disable_monitor` 接受内联 `handoff`，登记后在输出返回 `handoff_ref`。
+
+<a id="money"></a>
+
+### 金额与单位
+
+`monitoring.get_metric_status` 用 `measure_kind` 说明度量类型。比率返回 `baseline`、`current` 和百分点差 `delta_pp`。计数返回 `baseline`、`current` 和 `delta_absolute`。金额返回最小货币单位的整数 `baseline_minor`、`current_minor`、`delta_minor` 并带 ISO 4217 的 `currency`，不返回浮点金额。检测工具的 `unit` 为 `minor` 时同样须带 `currency`。
+
+<a id="admin"></a>
+
+## 管理接口
+
+以下入口由 `hi-api` 的受限管理接口提供，不进入 MCP 目录，依据见[人工处置入口](../../../architecture/revision-v0.4.md#product)。每个接口都要求预期修订号并写审计。
+
+| 接口 | 调用方 | 作用与状态迁移 |
+| --- | --- | --- |
+| `SubmitDefinition` | 监控负责人 | 提交定义候选并取得 `definition_ref`。内容状态 `DRAFT`，送审后 `IN_REVIEW`，企业审批通过后 `APPROVED` |
+| `ActivateMonitor`、`ActivateSubscription` | 监控负责人 | 请求 CP01 按批准把 `APPROVED` 的版本激活为 `ACTIVE`，发布 `monitoring.definition.changed` 或 `monitoring.subscription.changed` |
+| `PauseSubscription`、`ResumeSubscription`、`RevokeSubscription` | 订阅负责人 | 暂停只阻止通知，监控继续。撤销后生效状态为 `REVOKED` |
+| `AcknowledgeIncident` | 获授权的值班处理人 | `OPEN → ACKNOWLEDGED`。以服务端提交时间为接手时间 |
+| `ReassignIncident` | 值班主管 | 更换负责人。按策略需要重新确认时 `ACKNOWLEDGED → OPEN`，确认轮次加一并重新计时 |
+| `SilenceIncident`、`LiftSilence` | 获授权的值班处理人 | 登记或解除静默。静默是事故的属性，不改变事故状态 |
+| `CloseIncident` | 复核负责人 | `RESOLVED → CLOSED`（复核归档），或 `OPEN`、`ACKNOWLEDGED → CLOSED`（误报或人工提前关闭，须写关闭类型和复核期限） |
+| `RetractIncident` | 复核负责人 | 确认 MON-06 提交的更正差异后追加 `RETRACTED` |
+| `RebuildHistory` | 数据值班负责人 | 受理补数后的历史重算，范围和分支由 MON-06 控制，不触发对外动作 |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 MON-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的观测、检测运行、事故修订和订阅中涉及的对象。不因此补发或撤回已送达通知，后者由交付服务处置。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+
+托管流程停在“等待值班人接手”或“等待复核”时，处理人也可以用 `platform.resolve_task` 提交处置结论，受信步骤据此调用同名管理接口。`platform.resolve_task` 不能用来提供批准。激活、订阅生效和停用的批准由企业审批系统给出。
+
+<a id="events"></a>
+
+## 发布的事件
+
+| 事件 | 订阅事件类型 | 发布模块 | 排序键 |
+| --- | --- | --- | --- |
+| `monitoring.incident.opened` | `OPENED` | MON-04 | `incident_key` |
+| `monitoring.incident.acknowledged` | `ACKNOWLEDGED` | MON-04 | `incident_key` |
+| `monitoring.incident.escalated` | `ESCALATED` | MON-04 | `incident_key` |
+| `monitoring.incident.reminded` | `REMINDED` | MON-04 | `incident_key` |
+| `monitoring.incident.recovered` | `RESOLVED` | MON-04 | `incident_key` |
+| `monitoring.incident.closed` | `CLOSED` | MON-04 | `incident_key` |
+| `monitoring.incident.corrected` | `CORRECTED` | MON-04 | `incident_key` |
+| `monitoring.incident.retracted` | `RETRACTED` | MON-04 | `incident_key` |
+| `monitoring.definition.changed` | 不可订阅为通知 | MON-01 | `monitor_id` |
+| `monitoring.subscription.changed` | 不可订阅为通知 | MON-05 | `subscription_id` |
+
+`incident_key` 由逻辑监控、对象和事故类型组成，同一事故的事件严格有序。监控服务订阅 `rule.definition.changed`、`rule.evaluation.invalidated`、`analytics.method.changed` 和 `analytics.record.invalidated`，据此标记受影响的窗口和检测配置。载荷结构见 [YAML 的 `events`](monitoring.yaml)。
 
 ## 业务调用与返回示例
 
-工具描述、输入输出 Schema、版本、权限和预算按[共享契约](../../../platform/contracts/README.md#contracts)登记。读操作重新验证可见范围。计算入口不得把一次手工检测写成正式事故。配置写入要求服务端核验审批、预期版本和幂等性，禁用后检查排队任务。业务状态迁移由受信监控工作流和获准人工操作完成。
+工具描述、输入输出 Schema、版本、权限和预算按[共享契约](../../../platform/contracts/README.md#contracts)登记。读操作重新验证可见范围。计算入口只登记检测运行记录，不得把一次手工检测写成正式事故。配置写入要求服务端核验审批、预期版本和幂等性，禁用后检查排队任务。业务状态迁移由受信监控工作流和[管理接口](#admin)上的获准人工操作完成。
 
 ### 一次只读查询
 
@@ -155,13 +224,13 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
       {"type": "text", "text": "完整窗口的正式判定为严重异常，尚未确认接手。"}
     ],
     "structuredContent": {
-      "run_id": "run_monitor_lookup_01",
       "monitor_ref": "mon_paid_day@1",
       "business_date": "2026-06-08",
       "time_zone": "Asia/Shanghai",
       "observation_ref": "obs_paid_0608@2",
       "window_status": "EVALUATED",
       "metric_ref": "paid_conversion@3",
+      "measure_kind": "rate",
       "snapshot_ref": "snap_paid_42",
       "baseline": 0.10,
       "current": 0.08,
@@ -186,7 +255,7 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 
 ## 两个任务型 Skills
 
-### `monitor-setup` 设计监控
+### `monitor-setup` 监控配置
 
 1. 明确异常对象、责任团队、可采取的处置和停止条件。若业务方只要一次分析，直接交给 [`metric-query`](../../../skills/README.md#S01) 或 [`metric-analysis`](../../../skills/README.md#S03)。
 2. 固定业务日历、指标与基线、最低覆盖、水位和迟到规则，关联正式政策。约定缺口、确认、升级、静默、恢复、订阅和停用时的处置。
@@ -200,4 +269,4 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 3. 需要拆分变化时转入 [`attribution-analysis`](../../../skills/README.md#S07)，调查同期信息时调用 [`knowledge-lookup`](../../../skills/README.md#S12)。交付变动量、可验证的线索、未证实的假设、后续动作和负责人建议。
 4. 需要通知或建立工单时另外完成意图、授权及审批。已有通知仅查回执。单纯读取状态直接使用读工具，无需启动调查流程。
 
-两项 Skill 都不能自行解除静默、改写政策、确认人工接手或将事故设为恢复。不同宿主可共用检查步骤，按会话授予不同工具范围。
+两项 Skill 都不能自行解除静默、改写政策、确认人工接手或将事故设为恢复，这些动作只能由获权人员经[管理接口](#admin)完成。不同宿主可共用检查步骤，按会话授予不同工具范围。

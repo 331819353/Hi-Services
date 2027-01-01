@@ -12,8 +12,8 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 谁调用，内部端口 | 获准工作流调用 `bindProblem` |
-| 输入 → 输出 | 已发布问题模板、获准参数、业务时点、事实与模型版本 → `ProblemSnapshot` |
+| 谁调用，内部端口 | `decision.simulate`、`decision.optimize` 收到内联 `problem` 时，以及获准工作流，调用 `bindProblem` |
+| 输入 → 输出 | 已发布问题模板、获准参数、业务窗口、事实包、规则约束集、响应分析记录 → `ProblemSnapshot` 与 `problem_ref` |
 | 退出条件 | 单位不相容、目标或授权不明确、模型缺失时不冻结可推荐问题 |
 | 核对记录 | [`decision_problem`](../data-model.md#table-decision-problem) · [`decision_dependency`](../data-model.md#table-decision-dependency) |
 | 协作模块 | [RUL-02 版本解析](../../rule/capabilities/version-selection.md) · [DEC-02 约束与判定](constraints.md) |
@@ -45,11 +45,11 @@
 | 已生效的硬约束 | 合作承诺、账户限额、最低承压值、投放资格 | 读取[已生效政策](../../rule/capabilities/scoring.md#policies)与当前事实。变更需走政策流程。假设另一个阈值只用于独立试算 |
 | 业务偏好 | 优先增量、优先利润、并列时优先抗风险 | 业务负责人明确后形成新问题版本。不得自行给多个目标加权 |
 | 可控变量 | 两个渠道的额度档数 | 在允许范围内生成候选，不能修改人群定义、费用归属或审批人 |
-| 预测与响应参数 | 需求环境、S 与 F 的预算响应表、模型适用条件 | 引用获准的 `analysis_ref`。人工假设另列来源、理由、时效和使用限制 |
-| 情景假设 | 搜索响应为基准的 60%、100% 或 110% | 保留设定者和压力测试版本。支撑硬约束的假设必须与政策一致 |
+| 预测与响应参数 | 需求环境、S 与 F 的预算响应表、模型适用条件 | 引用 [`analytics.causal_inference`](../../analytics/contracts/README.md#response-curve) 带响应曲线的 `analysis_ref`。人工假设另列来源、理由、时效和使用限制 |
+| 环境假设 | 搜索响应为基准的 60%、100% 或 110% | 登记为问题的 `environments`。保留设定者和压力测试版本。支撑硬约束的假设必须与政策一致 |
 | 外部事实 | 生效账户、剩余可配置额度、已占用预算、合同周期 | 读取权威事实包 `facts_ref`，执行前重验。模型不能直接修改 |
 
-金额示例按人民币元展示，接口用整数分并带币种。渠道配置步长是 1 万元，实际消耗无需满足档位步长，但不能超过各自上限。总额控制需核对同账户、同期间已占用与待提交额度。若额度来自受限专项资金，还要逐项校验可用范围。
+金额示例按人民币元展示，接口用最小货币单位的整数并带 ISO 4217 币种，字段以 `_minor` 结尾。渠道配置步长是 1 万元，实际消耗无需满足档位步长，但不能超过各自上限。总额控制需核对同账户、同期间已占用与待提交额度。若额度来自受限专项资金，还要逐项校验可用范围。
 
 <a id="boundary"></a>
 
@@ -59,18 +59,20 @@
 
 例如账户上限 8 万，现有两渠道共占 6 万，其他业务占 1 万，未分配 1 万。本次若能整体替换两渠道的 6 万元配置，最多可配 `1 + 6 = 7` 万，不能按余额 1 万或原始上限 8 万求解。[预算枚举](optimization.md#optimize)显示 7 万最高承压 866 人，未达 900。若仅能追加，1 万是新增额度，不能继续套用以最终配置总额为变量的替换问题。主例假定本次可配额度完整为 8 万。
 
+<a id="owner"></a>
+
 ## 谁创建 `problem_ref`
 
 1. 业务负责人定义目标、时间、资源、基线和风险偏好。政策负责人提供适用规则及有效期。分析师登记响应方法、需求预测、样本支持域与限制。财务确认币种、费用边界和评价窗口。
 2. RDE 通过[平台定义发布流程](../../../platform/capabilities/registry.md#registry)登记模板、引用类型、可调整字段和允许方法。模板经评审后，获准的规划流程可以选择模板并绑定本次已验证事实。用户给的预算只能在权限和适用政策范围内取值。
-3. DEC-01 核验依赖、截止时间、时间窗、单位及用途，解析全部版本，保存不可变实例并返回 `problem_ref`。四项必须分别留证的数据为业务目标、可控变量、外部假设和硬约束。目标或约束变更产生新实例。
+3. 调用方在 `decision.simulate` 或 `decision.optimize` 中内联 `problem`，给出模板、窗口、事实包、规则约束集、变量、响应、环境和目标。DEC-01 核验依赖、截止时间、时间窗、单位及用途，解析全部版本，保存不可变实例并在输出返回 `problem_ref`。相同内容再次提交返回原引用。已有引用时直接传 `problem_ref`，两种写法互斥。其余三个工具只接受已登记的引用。四项必须分别留证的数据为业务目标、可控变量、外部假设和硬约束。目标或约束变更产生新实例。
 4. 宿主只将可见的精确引用交给决策工具。新 Agent 接管时需重新鉴权并检查时效。问题可脱离某次对话存续，但上游撤回、用途变化、事实迁移和保留期均可终止复用。
 
 模板的发布批准只代表定义可被选用。假设性政策可以绑定为隔离的试算问题，必须在结果上保留限制，不能形成可提交执行的建议。历史回放固定当时可见的版本，不恢复旧执行权。
 
 ## 配置示例
 
-使用[预算规划算例](#model)演示一份冻结后的配置摘要。`response_table` 表示审查过的响应表适配器。环境参数是已指定的压力假设，不含发生概率。表格数据由响应引用解析。
+使用[预算规划算例](#model)演示一份冻结后的配置摘要。除 `problem_ref` 和 `constraint_projection` 由服务端生成外，其余就是内联 `problem` 的内容。环境系数是已指定的压力假设，不含发生概率。响应表由 `analysis_ref` 的响应曲线解析，问题里不重抄数值。台账口径在 `facts_ref` 中固定。
 
 ```yaml
 problem_ref: budget_aug_plan@1
@@ -82,28 +84,26 @@ window:
 facts_ref: facts_budget_aug_plan@1
 allocation_basis:
   operation: replace
-  balance_basis: unallocated_after_holds
-  available_for_plan_fen: 8000000
+  available_minor: 8000000
   currency: CNY
-  amount_scale: 2
-rule_ref: acq_budget@1
+constraint_set_ref: cs_acq_budget_aug@1
 variables:
-  - {key: S, unit: CNY_fen, step: 1000000, min_steps: 2, max_steps: 6}
-  - {key: F, unit: CNY_fen, step: 1000000, min_steps: 2, max_steps: 6}
+  - {key: S, unit: minor, currency: CNY, step: 1000000, min_steps: 2, max_steps: 6}
+  - {key: F, unit: minor, currency: CNY, step: 1000000, min_steps: 2, max_steps: 6}
 response:
-  adapter: response_table
   analysis_ref: an_response_aug@1
-  demand_ref: an_demand_aug@1
+  demand_analysis_ref: an_demand_aug@1
   metric_ref: new_paying_customer_count@1
   effect: incremental_vs_no_campaign
   unit: person
-  interaction: approved_additive
-  environments:
-    - {key: stress, S_factor: 0.6, F_factor: 1}
-    - {key: base, S_factor: 1, F_factor: 1}
-    - {key: upside, S_factor: 1.1, F_factor: 1}
-constraints:
-  - {constraint_id: total_cap, measure: allocated, op: le, threshold: 8000000, unit: CNY_fen}
+  interaction: additive_assumed
+  basis: identified_response
+environments:
+  - {key: stress, factors: [{component_key: S, factor: 0.6}, {component_key: F, factor: 1}]}
+  - {key: base, factors: [{component_key: S, factor: 1}, {component_key: F, factor: 1}]}
+  - {key: upside, factors: [{component_key: S, factor: 1.1}, {component_key: F, factor: 1}]}
+constraint_projection:
+  - {constraint_id: total_cap, measure: allocated, op: le, threshold_minor: 8000000, currency: CNY}
   - {constraint_id: stress_min, measure: response, environment: stress, op: ge, threshold: 900, unit: person}
 objectives:
   - {measure: response, environment: base, direction: max}
@@ -113,7 +113,7 @@ tie_policy: retain_all
 cost_basis_ref: acquisition_margin_30d@1
 ```
 
-本例金额接口以分为单位，单档为 1 万元。`amount_scale=2` 表示用 100 个最小单位表达 1 元。模板将金额精度与币种绑定，禁止用浮点金额直接检查额度。每个渠道 2 至 6 档的域限制与两条总约束共同来自 `acq_budget@1`。实例中的约束是核对过的政策投影，不能由 Agent 上传以替代原政策。若条款只能逐项调用规则服务核查，标注为不可下推，保留权威判定步骤。
+本例金额以最小货币单位的整数表示，币种 CNY 的最小单位是分，单档 1,000,000 分即 1 万元。禁止用浮点金额直接检查额度。每个渠道 2 至 6 档的域限制与两条总约束共同来自 `acq_budget@1`。以计划事实对该政策调用 [`rule.evaluate`](../../rule/contracts/README.md#evaluate)，得到 `DECIDED / CONSTRAINTS` 和 `constraint_set_ref = cs_acq_budget_aug@1`。问题只引用这个约束集，`constraint_projection` 由 [DEC-02](constraints.md) 从它逐项生成，调用方不能提交或改写。变量域超出约束集允许的范围时返回 `MISSING_CONSTRAINT`。若条款只能逐项调用规则服务核查，标注为不可下推，保留权威判定步骤。
 
 ## 验收方法
 

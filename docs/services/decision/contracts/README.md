@@ -10,9 +10,9 @@
 
 [simulate](#simulate) · [optimize](#optimize) · [evaluate_roi](#evaluate_roi) · [evaluate_risk](#evaluate_risk) · [compare_strategies](#compare_strategies)
 
-五个入口均为 P2 的计算操作。使用主体、租户、用途、授权、资源限额和 `run_id` 来自可信运行上下文。参数引用受控模型和问题定义，不能直接传入任意代码、审批标记、数据库凭据或由调用者自行声明的通过状态。
+五个入口均为 P2 的计算操作，`mode` 都是 `autonomous`，按[目录 v0.2](../../../architecture/revision-v0.4.md#catalog)登记 `execution`、`refs`、领域错误码和事件。使用主体、租户、用途、授权和资源限额来自可信调用上下文。输出里的 `run_id` 一律可选，只有托管任务才带。参数引用受控模型和问题定义，不能直接传入任意代码、审批标记、数据库凭据或由调用者自行声明的通过状态。
 
-[五个工具](decision.yaml)均在 P2 首发。问题实例始终由 [DEC-01](../capabilities/problem.md) 解析，[DEC-02](../capabilities/constraints.md) 对适用约束负责，[DEC-06](../capabilities/decision-record.md) 保存结果与引用。目标和参数已固定时允许在授权范围内直调。比较需要补充基线、成本或风险偏好时由 Skill 决定何处停下。
+[五个工具](decision.yaml)均在 P2 首发。问题实例始终由 [DEC-01](../capabilities/problem.md) 解析和登记，`decision.simulate` 与 `decision.optimize` 接受 `problem_ref` 或内联 `problem`（二选一）并返回 `problem_ref`。[DEC-02](../capabilities/constraints.md) 只把规则服务产出的约束集投影为求解器形式，[DEC-06](../capabilities/decision-record.md) 保存结果与引用。目标和参数已固定时允许在授权范围内直调。比较需要补充基线、成本或风险偏好时由 Skill 决定何处停下。
 
 <a id="simulate"></a>
 
@@ -22,11 +22,11 @@ P2 v1 · 算 · [DEC-03 情景计算](../capabilities/simulation.md) · [工作�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必需输入与判断 | 问题版本、基线、非空候选数组、版本化环境和模型。可由问题引用绑定共同参数 |
+| 必需输入与判断 | `problem_ref` 或内联 `problem`（二选一），以及非空候选方案数组 `scenarios`。基线、环境、响应和约束集都在问题里，不在本工具另传 |
 | 成功输出及证据 | 每项返回输入键、`scenario_ref` 或失败原因、各条件的估计、单位、支持范围、不确定性类型与证据 |
 | 需要拒绝或降级的情形 | 空数组、重复键、超出限额时拒绝。模型外推、单项参数越界按候选返回原因 |
 | Skill 与内部主模块 | [`scenario-analysis`](../../../skills/README.md#S21) → [DEC-03](../capabilities/simulation.md) |
-| 输入、交付和限制 | `problem_ref` 和非空候选数组。`request_key` 仅标识本批一项，`allocation_steps` 是变量名与整数档数的映射。按项返回 `COMPUTED` 或 `REJECTED`。试算成功不代表合规 |
+| 输入、交付和限制 | `request_key` 仅标识本批一项，`allocation_steps` 是变量名与整数档数的映射。按项返回 `COMPUTED` 或 `REJECTED`，顶层 `scenario_refs` 汇总本批已计算的候选方案引用。试算成功不代表合规。预估超出同步期限时返回挂起结果 |
 
 <a id="optimize"></a>
 
@@ -36,11 +36,11 @@ P2 v1 · 算 · [DEC-04 候选生成与优化](../capabilities/optimization.md) 
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必需输入与判断 | 目标及方向、变量及步长、政策与事实、预测与响应、约束、停止标准和并列处理 |
+| 必需输入与判断 | `problem_ref` 或内联 `problem`（二选一）、求解方法 `solver_ref`、可选计算上限 `max_candidates`。目标及方向、变量及步长、事实、响应、约束集和并列处理都在问题里，停止标准和证明形式由 `solver_ref` 固定 |
 | 成功输出及证据 | 搜索覆盖、可行性、目标与界、可行候选或无解证据、方法及条件版本 |
 | 需要拒绝或降级的情形 | 硬约束不全、无权限或无响应依据不能求解。超时按证明程度返回，禁止擅自松弛 |
 | Skill 与内部主模块 | [`strategy-optimization`](../../../skills/README.md#S22) → [DEC-04](../capabilities/optimization.md) |
-| 输入、交付和限制 | 问题、求解方法与可选计算上限 `max_candidates`。修改业务限制需新问题版本。返回求解状态、证据与求解记录的 `decision_ref`，未获核实的候选不能据此执行 |
+| 输入、交付和限制 | 修改业务限制需新问题版本。返回求解状态、证据与搜索记录 `search_ref`，候选方案列在 `scenario_refs`。搜索记录不是建议，未获核实的候选不能据此执行。本工具为 `async_capable`，续跑由平台任务承接 |
 
 <a id="evaluate_roi"></a>
 
@@ -50,11 +50,11 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必需输入与判断 | 情景、对照、增量归属、成本和收益口径、期间、币种、汇率与折现约定 |
+| 必需输入与判断 | `problem_ref`、候选方案 `scenario_ref`、成本口径 `cost_basis_ref`、环境键 `environment`、对照方式 `comparator`，对照为另一方案时加 `comparator_scenario_ref`。增量归属、期间、币种、汇率与折现约定由成本口径固定 |
 | 成功输出及证据 | 各项成本贡献、净值、比率、分母类型、假设与盈亏平衡点 |
 | 需要拒绝或降级的情形 | 成本或基线不一致时拒绝比较，分母为零时只交付有定义的差额 |
 | Skill 与内部主模块 | [`scenario-analysis`](../../../skills/README.md#S21) → [DEC-05](../capabilities/assessment.md) |
-| 输入、交付和限制 | 方案、参考对照或另一方案、环境和财务口径。输出同币种原始金额、净贡献及比率或未定义原因 |
+| 输入、交付和限制 | 输出同币种的最小货币单位整数金额（字段以 `_minor` 结尾并带 `currency`）、净贡献及比率或未定义原因 |
 
 <a id="evaluate_risk"></a>
 
@@ -64,11 +64,11 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必需输入与判断 | 情景、损失定义、风险阈值、适用人群、有无概率依据、依赖结构 |
+| 必需输入与判断 | `problem_ref`、候选方案 `scenario_ref`、风险画像 `risk_profile_ref`。损失定义、风险阈值、适用人群、概率依据和依赖结构由风险画像固定 |
 | 成功输出及证据 | 承压余量、约束违反项、敏感性与适用范围。有校准依据时给风险概率或区间 |
 | 需要拒绝或降级的情形 | 缺联合分布时不推断尾部概率，若概率是硬要求则停止推荐 |
 | Skill 与内部主模块 | [`scenario-analysis`](../../../skills/README.md#S21) → [DEC-05](../capabilities/assessment.md) |
-| 输入、交付和限制 | 方案与批准的风险要求。输出情景范围、判据余量及获准的概率估计，缺资料时不编造概率 |
+| 输入、交付和限制 | 输出各环境下的取值范围、每条约束的承压余量及获准的概率估计，缺资料时不编造概率。**承压余量只在本工具计算一次**，其他工具、规则判定和建议记录只引用 `assessment_ref` |
 
 <a id="compare_strategies"></a>
 
@@ -78,11 +78,11 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 必需输入与判断 | 至少两项可比方案、共同基线、可行性、已核验的成本与风险、排序和并列规则 |
+| 必需输入与判断 | `problem_ref`、至少两个 `scenario_refs`、评价 `assessment_refs`，声称域内最优时加搜索记录 `search_ref`。共同基线、排序和并列规则来自问题 |
 | 成功输出及证据 | 逐项对照、排除理由、取舍、条件变化点、建议和 `decision_ref` |
 | 需要拒绝或降级的情形 | 不同口径、缺关键情景或必须权衡而偏好未定时，不给唯一排序 |
 | Skill 与内部主模块 | [`scenario-analysis`](../../../skills/README.md#S21) → [DEC-05](../capabilities/assessment.md) |
-| 输入、交付和限制 | 至少两个方案和评价依据，按预设目标与风险要求给出排序或无法排序的原因。建议登记为独立的 `decision_ref` |
+| 输入、交付和限制 | 按预设目标与风险要求给出排序或无法排序的原因。建议登记为独立的 `decision_ref`。业务人员的选择另行登记为 `choice_ref`，见[管理接口](#admin) |
 
 ## 跨入口约束与错误处理
 
@@ -90,18 +90,70 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 ### 受控配置与响应的逐项校验
 
-- `solver_ref` 绑定适用变量类型、搜索策略、停止条件和证明形式。`proof_ref` 指向可核验的域和界、候选清单或冲突证据。求解结果中的 `candidate_refs` 按返回上限提供可见项，完整性以受控证明为准。若 `OPTIMAL` 还只是一项求解结果，须等候独立复核与政策判定。校验未通过时不得交付为正式建议。
+- `solver_ref` 绑定适用变量类型、搜索策略、停止条件和证明形式。`proof_ref` 指向可核验的域和界、候选清单或冲突证据。求解结果中的 `scenario_refs` 按返回上限提供可见项，完整性以受控证明为准。若 `OPTIMAL` 还只是一项求解结果，须等候独立复核与政策判定。校验未通过时不得交付为正式建议。
 - `decision.simulate` 单批最多 256 项，每项最多 64 个变量，输出每项至多 64 个环境值。变量和环境键使用字母开头、最长 32 个字符的英文标识，后续只接受字母、数字或下划线。`allocation_steps` 必须与问题定义的变量键精确匹配。额外字段、遗漏变量和重复请求键在批次入口拒绝，合法结构中的越界档位按项返回 `REJECTED`。每项的 `estimates` 须完整覆盖要求的环境。排班的 `effect=estimated_level` 是处理能力水平，预算例 `incremental_vs_no_campaign` 是相对无投放对照的增量。
 - `cost_basis_ref` 绑定财务口径和获准对照，`risk_profile_ref` 绑定压力条件、风险阈值与必需证据。`assessment_ref` 标识一种情景评价，比较时核对每项要求的覆盖。`comparison_ref` 指向逐项表，保留冲突、不可比、排序与敏感性。未提供货币计量依据的排班问题可以只比较服务能力与风险。
 - `REJECTED` 记录该候选无法试算的具体原因。`OUT_OF_SUPPORT` 表示响应研究没有覆盖，`INCOMPATIBLE_ALLOCATION` 表示与已登记域不相容，`UNAVAILABLE_INPUT` 和 `NUMERIC_FAILURE` 分别表示该项依赖缺失与数值失败。未完成试算不能当作已证明违反经营约束。
 - 整体依赖失效时不进行部分排名。`PROBLEM_VERSION_MISMATCH` 先重新绑定条件，`MISSING_CONSTRAINT` 补齐政策，`COST_BASIS_MISMATCH` 和 `INCOMPATIBLE_COMPARATOR` 统一财务边界与对照。`INCOMPLETE_ASSESSMENT` 要补齐缺少的评价。结构错误和授权失败不自动重试。
-- `decision.compare_strategies` 比较 2 至 128 个不同方案，`assessment_refs` 至多 128 项。必须按目标核全每个参与项的评价要求，引用超过上限不截断。只给自选集合时 `ranking_scope=supplied_set`。声称 `verified_domain` 时要求 `search_decision_ref` 证明搜索域已核实，且比较依据、选中项、并列集合和域内证明完全一致。证据不足就退回给定集合内的比较或停止。`TIED` 至少给两项，`INCOMPARABLE`、`NEEDS_REVIEW` 和 `NO_FEASIBLE_PLAN` 不给选中项。`selected_scenario_refs` 仅表示系统推荐或并列集合，必须属于本次输入。比较两个已排除的备选时，即使返回 `NO_FEASIBLE_PLAN`，在 `supplied_set` 下也只能说明两者均不合格。业务人员的最终选择由[独立流程](../capabilities/decision-record.md#record)记录。
+- `decision.compare_strategies` 比较 2 至 128 个不同方案，`assessment_refs` 至多 128 项。必须按目标核全每个参与项的评价要求，引用超过上限不截断。只给自选集合时 `ranking_scope=supplied_set`。声称 `verified_domain` 时要求 `search_ref` 证明搜索域已核实，且比较依据、选中项、并列集合和域内证明完全一致。证据不足就退回给定集合内的比较或停止。`TIED` 至少给两项，`INCOMPARABLE`、`NEEDS_REVIEW` 和 `NO_FEASIBLE_PLAN` 不给选中项。`selected_scenario_refs` 仅表示系统推荐或并列集合，必须属于本次输入。比较两个已排除的备选时，即使返回 `NO_FEASIBLE_PLAN`，在 `supplied_set` 下也只能说明两者均不合格。业务人员的最终选择由[独立流程](../capabilities/decision-record.md#boundary)登记为 `choice_ref`。
+
+<a id="refs"></a>
+
+### 引用从哪里来
+
+| 字段 | 类别 | 来源与登记 |
+| --- | --- | --- |
+| `problem_ref` | `result` | `decision.simulate`、`decision.optimize` 接受内联 `problem`，由 [DEC-01](../capabilities/problem.md#owner) 校验后登记并在输出返回。其余三个工具只接受已登记的引用 |
+| `scenario_ref`、`scenario_refs`、`comparator_scenario_ref` | `result` | `decision.simulate` 与 `decision.optimize` 输出的 `scenario_refs`。`comparator_scenario_ref` 的字段名表示它在比较中的角色 |
+| `assessment_refs` | `result` | `decision.evaluate_roi`、`decision.evaluate_risk` 返回的 `assessment_ref` |
+| `search_ref` | `result` | `decision.optimize` 返回的搜索记录 |
+| `solver_ref` | `definition` | [`decision_solver`](../data-model.md#table-decision-solver)，类别 `decision.solver` |
+| `cost_basis_ref` | `definition` | [`decision_cost_basis`](../data-model.md#table-decision-cost-basis)，类别 `decision.cost_basis` |
+| `risk_profile_ref` | `definition` | [`decision_risk_profile`](../data-model.md#table-decision-risk-profile)，类别 `decision.risk_profile` |
+
+内联 `problem` 里的引用同样受约束。`template_ref` 是 `definition` 类，类别 `decision.problem_template`。`facts_ref` 与 `constraint_set_ref` 来自 [`rule.evaluate`](../../rule/contracts/README.md#evaluate)。`response.analysis_ref` 来自 [`analytics.causal_inference`](../../analytics/contracts/README.md#response-curve)，须带响应曲线。`definition` 类引用用 `platform.list_refs` 按类别发现获准版本。
+
+<a id="three-refs"></a>
+
+### 三个结果引用各指什么
+
+| 引用 | 产生方 | 含义 | 能否进入执行 |
+| --- | --- | --- | --- |
+| `search_ref` | `decision.optimize` | 一次搜索的覆盖、界、停止原因和证明 | 不能。它只是证据 |
+| `decision_ref` | `decision.compare_strategies` | 比较后的建议，含推荐项或并列集合 | 不能。建议可能从未被采纳 |
+| `choice_ref` | [`RegisterChoice`](#admin)，或托管流程内经 `platform.resolve_task` | 获权人员在建议范围内作出的业务选择。`definition` 类，登记类别 `decision.choice` | 执行入口只接受它，仍须另取批准和执行前的正式判定 |
+
+<a id="admin"></a>
+
+## 管理接口
+
+以下入口由 `hi-api` 的受限管理接口提供，不进入 MCP 目录，依据见[人工处置入口](../../../architecture/revision-v0.4.md#product)。
+
+| 接口 | 调用方 | 作用 |
+| --- | --- | --- |
+| `RegisterChoice` | 获权的业务负责人 | 在一条有效建议的可选范围内选定一个 `scenario_ref`，写明理由、目标账户、有效期和预期选择代次，返回 `choice_ref` 并发布 `decision.choice.recorded`。托管流程停在“等待业务选择”时，负责人用 `platform.resolve_task` 提交选择，受信步骤据此调用本接口。没有托管任务时由负责人在管理界面直接调用 |
+| `WithdrawChoice` | 原选择人或其上级 | 撤回尚未执行的选择，保留沿革 |
+| `PublishTemplate`、`PublishSolver`、`PublishCostBasis`、`PublishRiskProfile` | RDE、财务与风险负责人 | 登记问题模板、求解方法、成本口径和风险画像的版本。内容状态归本域，生效状态由 CP01 持有 |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DEC-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的问题版本、情景、搜索记录、评价、建议与业务选择中涉及的对象。受影响建议发布 `decision.recommendation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+
+`platform.resolve_task` 只能提交选择和澄清，不能用来提供批准。批准仍由企业审批系统在托管流程内取得。
+
+<a id="events"></a>
+
+## 发布的事件
+
+| 事件 | 发布模块 | 排序键 | 已知订阅方 |
+| --- | --- | --- | --- |
+| `decision.recommendation.invalidated` | DEC-06 | `decision_ref` | 交付、记忆、展示 |
+| `decision.choice.recorded` | DEC-06 | `choice_scope_key`（账户、业务期和变更单） | 交付、记忆 |
+
+决策服务订阅 `rule.definition.changed`、`rule.evaluation.invalidated`、`analytics.method.changed` 和 `analytics.record.invalidated`，据此标记受影响的问题、候选方案和建议。载荷结构见 [YAML 的 `events`](decision.yaml)。
 
 ## 业务调用与返回示例
 
 **何时只需一个工具**　业务方已指定“搜索调为 5 万后会怎样”，可以只试算该项。没有可比替代时只给条件结果。问“还有没有更好分配”则需要优化。问“为什么选它”才需要展示候选差异。只有一个可行项时，依据求解记录说明排除原因，保留该项与参考方案的差异，无须虚构第二个可行项。
 
-求解器可以直接对获准变量域生成候选，调用方无须枚举全部格点。推荐记录由服务端在选项、约束、风险及必要复核齐备时登记。若只要求寻优，可保留 `decision_ref` 对应的求解记录并标注待复核。之后追加比较或修订时生成新版本。未完成的建议不可进入执行链。
+求解器可以直接对获准变量域生成候选，调用方无须枚举全部格点。推荐记录由服务端在选项、约束、风险及必要复核齐备时登记。若只要求寻优，只保留 `search_ref` 对应的搜索记录并标注待复核，此时没有建议，也没有 `decision_ref`。之后追加比较或修订时生成新版本。未完成的建议不可进入执行链。
 
 ### 两个方案的一次模拟调用
 
@@ -141,6 +193,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
       "effect": "incremental_vs_no_campaign",
       "unit": "person",
       "uncertainty_kind": "specified_scenarios_only",
+      "scenario_refs": ["sc_budget_aug_s4_f4@1", "sc_budget_aug_s5_f3@1"],
       "items": [
         {
           "request_key": "equal_cut",
@@ -169,6 +222,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 - **同一项单独或成批输入应得到相同的计算。** 服务校验 `scenarios` 非空、键唯一、档位类型、总计算成本、数量上限和共同输入版本。随机试算固定抽样设计、种子及情景标识，比较方案时对共享冲击使用相同抽样，不能因数组重排改变结果。
 - **单项失败保留对应输入键。** 例如搜索 7 档超过响应范围，该项返回 `item_status = REJECTED` 和 `OUT_OF_SUPPORT`，不生成成功估计。其他合法项可交付。不能删掉失败项后宣称已比较全部候选。若失败项影响可行域或排序，停止正式推荐。
 - **无解有业务含义。** 经过验证的 `INFEASIBLE` 可是一次成功的工具调用，附冲突集和 `NO_FEASIBLE_PLAN`。协议错误按 JSON-RPC 返回，执行失败则返回 `isError: true`、脱敏原因码、追踪标识和能否重试。未知状态保留原因，编排器不能只读 `isError`。
+- **长任务用挂起结果。** `decision.simulate` 与 `decision.optimize` 为 `async_capable`。预估超出同步期限时返回 `status: PENDING`、`task_ref` 和 `poll_after`，调用方用 `platform.get_task` 取终态，终态仍按本工具的输出结构校验，用 `platform.cancel_task` 放弃。原 `RESOURCE_LIMIT_EXCEEDED` 已并入平台通用码 `BUDGET_EXCEEDED`。
 - **重试要固定问题版本。** 仅瞬时故障在运行预算内有界重试。复用计算时重新鉴权并核对输入、模型、方法、随机性、质量证据与时效。换模型、改目标、增删约束或变更候选域产生新记录。任何重算都不能自动重复提交外部操作。
 
 <a id="skills"></a>

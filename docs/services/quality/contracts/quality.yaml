@@ -1,17 +1,81 @@
+# 质量服务目录。结构见 ../../../platform/contracts/catalog.schema.json v0.2，裁决见 ../../../architecture/revision-v0.4.md。
 service: quality
+
+error_catalog:
+  REQUIREMENT_CONFLICT:
+    meaning: 没有适用的检查集版本、多份必需要求互相矛盾，或传入的 requirement_ref 不在服务端对该对象与用途允许的集合内
+    retry: after_fix
+  EVIDENCE_UNAVAILABLE:
+    meaning: 核验所需的独立证据、控制量或上游记录读不到，检查未完成，不形成质量结论
+    retry: same_request
+  METHOD_UNAVAILABLE:
+    meaning: 指定的方法版本没有可用的独立复算实现
+    retry: after_fix
+  ARTIFACT_CHANGED:
+    meaning: 待检产物的内容摘要与冻结版本不一致
+    retry: after_fix
+
+events:
+  - type: quality.attestation.issued
+    version: 1
+    module: QUALITY-06
+    description: 一条质量结论签发。同一对象、用途和时效内复用已有记录时不重复发布
+    ordering_key: quality_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [quality_ref, subject_ref, subject_kind, requirement_ref, purpose, status, revision, checked_at]
+      properties:
+        quality_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        subject_ref: *ref
+        subject_kind: {enum: [snapshot, dataset, analysis, artifact, reconciliation]}
+        requirement_ref: *ref
+        purpose: *ref
+        status: {enum: [PASS, WARN, BLOCK]}
+        revision: {type: integer, minimum: 1}
+        checked_at: {type: string, format: date-time}
+        valid_until: {type: string, format: date-time}
+        supersedes_ref: *ref
+    consumers: [CP02, CP06, data, visualization, monitoring]
+  - type: quality.attestation.revoked
+    version: 1
+    module: QUALITY-06
+    description: 一条质量结论的全部或部分范围被撤销、替代或到期。按修订号有序，迟到的旧修订不恢复旧状态
+    ordering_key: quality_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [quality_ref, to_state, revision, reason_code, effective_at]
+      properties:
+        quality_ref: *ref
+        to_state: {enum: [REVOKED, SUPERSEDED, EXPIRED]}
+        revision: {type: integer, minimum: 1}
+        reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+        scope_key: *ref
+        superseded_by_ref: *ref
+        cause_event_id: *ref
+        effective_at: {type: string, format: date-time}
+    consumers: [CP02, CP06, data, visualization, action, monitoring, memory]
+
 tools:
   - name: quality.check_readiness
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: sync
     module: QUALITY-02
-    description: 独立核验源快照的水位、分区和适用的闭合条件
+    description: 独立核验源快照的水位、分区和适用的闭合条件。缺省由服务端按对象与用途选取检查集，同一对象、用途和时效内复用已有结论
+    refs:
+      snapshot_ref: {class: result, source: "data.query, data.read_file"}
+      requirement_ref: {class: definition, source: "quality.requirement"}
+      window_ref: {class: definition, source: "semantic.time_window"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [snapshot_ref, requirement_ref, time_zone]
+      required: [snapshot_ref, time_zone]
       properties:
-        snapshot_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        snapshot_ref: *ref
         requirement_ref: *ref
         time_zone: &zone {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_/+.-]*$'}
         business_dates: &dates {type: array, minItems: 1, maxItems: 366, uniqueItems: true, items: {type: string, format: date}}
@@ -38,8 +102,17 @@ tools:
             business_dates: *dates
             window_ref: *ref
             time_zone: *zone
-            channels: &keys {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: *ref}
-            store_groups: *keys
+            dimensions: &dimensions
+              type: array
+              minItems: 1
+              maxItems: 16
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, members]
+                properties:
+                  name: *ref
+                  members: &keys {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: *ref}
             population_ref: *ref
           oneOf:
             - required: [business_dates]
@@ -47,7 +120,7 @@ tools:
         status: &status {enum: [PASS, WARN, BLOCK]}
         checks:
           type: array
-          minItems: 2
+          minItems: 1
           maxItems: 128
           uniqueItems: true
           items:
@@ -80,9 +153,16 @@ tools:
                       required: [business_date]
                       properties:
                         business_date: {type: string, format: date}
-                        first_visit_channel: *ref
-                        store_group: *ref
                         partition_ref: *ref
+                        members:
+                          type: array
+                          minItems: 1
+                          maxItems: 16
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [name, value]
+                            properties: {name: *ref, value: *ref}
                 if: {properties: {status: {const: PASS}}}
                 then: {properties: {missing: {maxItems: 0}}}
               - type: object
@@ -92,24 +172,43 @@ tools:
                   item: {enum: [closure, pagination, control_total, source_compatibility]}
                   evidence_ref: *ref
                   status: *status
-          allOf:
-            - contains: {properties: {item: {const: source_watermark}}}
-            - contains: {properties: {item: {const: partition_coverage}}}
+        unevaluated_items: &unevaluated
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [item, reason_code]
+            properties: {item: *ref, reason_code: *ref, scope_ref: *ref}
+        reused: &reused {type: boolean}
         evidence_refs: *keys
         next_step: &next {enum: [await_new_snapshot, review_required, correct_input, correct_method, revise_artifact, recheck]}
         limitations: &limitations {type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: *ref}
-      allOf: &verdictRules
-        - if: {properties: {status: {const: PASS}}}
-          then: {properties: {checks: {items: {properties: {status: {const: PASS}}}}}}
-        - if: {properties: {status: {const: WARN}}}
+      allOf:
+        - &passRule
+          if: {properties: {status: {const: PASS}}}
+          then: {properties: {unevaluated_items: false, checks: {items: {properties: {status: {const: PASS}}}}}}
+        - &warnRule
+          if: {properties: {status: {const: WARN}}}
           then:
             required: [limitations]
             properties:
+              unevaluated_items: false
               checks:
                 contains: {properties: {status: {const: WARN}}}
                 items: {properties: {status: {enum: [PASS, WARN]}}}
-        - if: {properties: {status: {const: BLOCK}}}
+        - &blockRule
+          if: {properties: {status: {const: BLOCK}}}
           then: {properties: {checks: {contains: {properties: {status: {const: BLOCK}}}}}}
+        - if: {properties: {status: {enum: [PASS, WARN]}}}
+          then:
+            properties:
+              checks:
+                allOf:
+                  - contains: {properties: {item: {const: source_watermark}}}
+                  - contains: {properties: {item: {const: partition_coverage}}}
     example:
       arguments:
         snapshot_ref: snap_stock_08
@@ -126,7 +225,8 @@ tools:
         scope:
           business_dates: ["2026-06-01", "2026-06-08"]
           time_zone: Asia/Shanghai
-          store_groups: [urban, county]
+          dimensions:
+            - {name: store_group, members: [urban, county]}
           population_ref: pilot_stores@1
         status: PASS
         checks:
@@ -135,23 +235,29 @@ tools:
           - {item: publication_coverage, expected_count: 4, observed_count: 4, missing: [], status: PASS}
           - {item: closure, evidence_ref: stock_closure_08, status: PASS}
         evidence_refs: [stock_closure_08, stock_manifest_08]
-    errors: [ACCESS_DENIED, REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE, UPSTREAM_TIMEOUT, BUDGET_EXCEEDED]
+    errors: [REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE]
 
   - name: quality.validate_dataset
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: QUALITY-03
     description: 对精确版本核对结构、粒度、范围、业务键与控制量
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      requirement_ref: {class: definition, source: "quality.requirement"}
+      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, requirement_ref]
+      required: [dataset_ref]
       properties:
         dataset_ref: *ref
         requirement_ref: *ref
         expected_grain: {type: array, maxItems: 64, uniqueItems: true, items: *ref}
-        control_refs: *keys
+        controls_refs: *keys
     outputSchema:
       type: object
       additionalProperties: false
@@ -180,6 +286,7 @@ tools:
               observed: {type: [number, "null"]}
               unit: *ref
               tolerance: {type: number, minimum: 0}
+              currency: {type: string, pattern: '^[A-Z]{3}$'}
               status: *status
               missing_reason: *ref
               scope_ref: *ref
@@ -199,13 +306,15 @@ tools:
         diagnostics_ref: *ref
         limitations: *limitations
         next_step: *next
-      allOf: *verdictRules
+        unevaluated_items: *unevaluated
+        reused: *reused
+      allOf: [*passRule, *warnRule, *blockRule]
     example:
       arguments:
         dataset_ref: ds_stock_by_group@1
         requirement_ref: stock_pairs@1
         expected_grain: [business_date, store_group]
-        control_refs: [ctrl_store_sku_08]
+        controls_refs: [ctrl_store_sku_08]
       result:
         quality_ref: qr_stock_keys_08
         dataset_ref: ds_stock_by_group@1
@@ -222,24 +331,32 @@ tools:
           - {item: conflicting_store_sku_days, expected: 0, observed: 0, unit: pair_day, status: PASS}
           - {item: invalid_quantities, expected: 0, observed: 0, unit: row, status: PASS}
         evidence_refs: [qr_stock_source_08, ctrl_store_sku_08]
-    errors: [ACCESS_DENIED, DATASET_EXPIRED, REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE, BUDGET_EXCEEDED]
+    errors: [REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE]
 
   - name: quality.validate_calculation
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: sync
     module: QUALITY-04
-    description: 依据已核验输入、公式和独立基准复算分析记录或含计算值的数据集
+    description: 依据方法版本和独立控制量复算分析记录或含计算值的数据集。被检对象的输入版本由服务端从其登记记录取得
+    refs:
+      analysis_ref: {class: result, source: "analytics.trend, analytics.attribution, analytics.funnel, analytics.retention, analytics.correlation, analytics.regression, analytics.hypothesis_test, analytics.causal_inference, analytics.forecast, analytics.segment, analytics.text_topics"}
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      requirement_ref: {class: definition, source: "quality.requirement"}
+      method_ref: {class: definition, source: "analytics.method"}
+      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [requirement_ref, method_ref, basis_refs]
+      required: [method_ref, controls_refs]
       properties:
         analysis_ref: *ref
         dataset_ref: *ref
         requirement_ref: *ref
         method_ref: *ref
-        basis_refs: *keys
+        controls_refs: *keys
       oneOf:
         - required: [analysis_ref]
         - required: [dataset_ref]
@@ -281,13 +398,15 @@ tools:
         evidence_refs: *keys
         limitations: *limitations
         next_step: *next
-      allOf: *verdictRules
+        unevaluated_items: *unevaluated
+        reused: *reused
+      allOf: [*passRule, *warnRule, *blockRule]
     example:
       arguments:
         analysis_ref: calc_stock_08
         requirement_ref: stock_calc@1
         method_ref: rate_difference@1
-        basis_refs: [ds_stock_by_group@1, ctrl_store_sku_08]
+        controls_refs: [ctrl_store_sku_08]
       result:
         quality_ref: qr_stock_calc_08
         target:
@@ -316,18 +435,26 @@ tools:
           - {item: delta_pp, expected: 4, observed: 4, unit: pp, status: PASS}
           - {item: relative_change, expected: 1, observed: 1, unit: ratio, status: PASS}
         evidence_refs: [qr_stock_source_08, qr_stock_keys_08, ctrl_store_sku_08]
-    errors: [ACCESS_DENIED, REQUIREMENT_CONFLICT, METHOD_UNAVAILABLE, EVIDENCE_UNAVAILABLE, BUDGET_EXCEEDED]
+    errors: [REQUIREMENT_CONFLICT, METHOD_UNAVAILABLE, EVIDENCE_UNAVAILABLE]
 
   - name: quality.verify_evidence
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: sync
     module: QUALITY-05
     description: 逐项核对冻结产物、可追溯依据、证据强度和拟接收范围
+    refs:
+      artifact_ref: {class: result, source: "visualization.create_chart, visualization.create_table, visualization.render_report, visualization.create_dashboard, visualization.export"}
+      requirement_ref: {class: definition, source: "quality.requirement"}
+      audience_ref: {class: definition, source: "platform.audience"}
+      claim_manifest_ref: {class: result, source: "visualization.render_report"}
+      evidence_refs: {class: result, source: "analytics.trend, analytics.attribution, analytics.funnel, analytics.retention, analytics.correlation, analytics.regression, analytics.hypothesis_test, analytics.causal_inference, analytics.forecast, analytics.segment, analytics.text_topics, quality.check_readiness, quality.validate_dataset, quality.validate_calculation, quality.verify_evidence, quality.reconcile_metrics"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [artifact_ref, requirement_ref, audience_ref, claim_manifest_ref, evidence_refs]
+      required: [artifact_ref, audience_ref, claim_manifest_ref, evidence_refs]
       properties:
         artifact_ref: *ref
         requirement_ref: *ref
@@ -366,7 +493,9 @@ tools:
         evidence_refs: *keys
         limitations: *limitations
         next_step: *next
-      allOf: *verdictRules
+        unevaluated_items: *unevaluated
+        reused: *reused
+      allOf: [*passRule, *warnRule, *blockRule]
     example:
       arguments:
         artifact_ref: ticket_stock_0608@1
@@ -389,21 +518,28 @@ tools:
           - {item: claim_strength, location_ref: ticket_request, status: PASS, reason_code: INVESTIGATION_ONLY}
           - {item: audience, location_ref: queue_stock_review, status: PASS, reason_code: APPROVED_SCOPE}
         evidence_refs: [calc_stock_08, qr_stock_calc_08, eval_stock_0608_01, alert_stock_0608@1]
-    errors: [ACCESS_DENIED, REQUIREMENT_CONFLICT, ARTIFACT_CHANGED, EVIDENCE_UNAVAILABLE, UPSTREAM_TIMEOUT]
+    errors: [REQUIREMENT_CONFLICT, ARTIFACT_CHANGED, EVIDENCE_UNAVAILABLE]
 
   - name: quality.reconcile_metrics
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: QUALITY-04
-    description: 按可比版本、业务键和获准容差核对各来源，定位首个差异环节
+    description: 按可比版本、业务键和获准容差核对各来源，定位首个差异环节。dataset_refs 首项为基准方
+    refs:
+      dataset_refs: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      requirement_ref: {class: definition, source: "quality.requirement"}
+      alignment_ref: {class: definition, source: "quality.alignment"}
+      tolerance_ref: {class: definition, source: "quality.tolerance"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [baseline_ref, comparison_refs, metric_ref, requirement_ref, alignment_ref, keys, detail]
+      required: [dataset_refs, metric_ref, alignment_ref, keys, detail]
       properties:
-        baseline_ref: *ref
-        comparison_refs: *keys
+        dataset_refs: {type: array, minItems: 2, maxItems: 65, uniqueItems: true, items: *ref}
         metric_ref: *ref
         requirement_ref: *ref
         alignment_ref: *ref
@@ -429,14 +565,15 @@ tools:
         first_divergence_ref: *ref
         limitations: *limitations
         next_step: *next
+        unevaluated_items: *unevaluated
+        reused: *reused
         evidence_refs: *keys
-      allOf: *verdictRules
+      allOf: [*passRule, *warnRule, *blockRule]
     example:
       arguments:
-        baseline_ref: ds_finance_7d@1
-        comparison_refs: [ds_order_7d_tmp@1]
+        dataset_refs: [ds_finance_7d@1, ds_order_7d_tmp@1]
         metric_ref: net_paid_amount_7d@1
-        requirement_ref: finance_exact_fen@1
+        requirement_ref: finance_exact_minor@1
         alignment_ref: orders_7d_scope@1
         keys: [order_id]
         detail: summary
@@ -445,13 +582,13 @@ tools:
         baseline_ref: ds_finance_7d@1
         comparison_refs: [ds_order_7d_tmp@1]
         metric_ref: net_paid_amount_7d@1
-        requirement_ref: finance_exact_fen@1
+        requirement_ref: finance_exact_minor@1
         alignment_ref: orders_7d_scope@1
         checked_at: "2026-06-09T09:00:00+08:00"
         status: PASS
         checks:
           - {item: different_keys, expected: 0, observed: 0, unit: order, tolerance: 0, status: PASS}
-          - {item: total_net_fen, expected: 17000, observed: 17000, unit: CNY_fen, tolerance: 0, status: PASS}
-          - {item: absolute_gap_fen, expected: 0, observed: 0, unit: CNY_fen, tolerance: 0, status: PASS}
+          - {item: total_net_minor, expected: 17000, observed: 17000, unit: minor_unit, currency: CNY, tolerance: 0, status: PASS}
+          - {item: absolute_gap_minor, expected: 0, observed: 0, unit: minor_unit, currency: CNY, tolerance: 0, status: PASS}
         evidence_refs: [ds_finance_7d@1, ds_order_7d_tmp@1, orders_7d_scope@1]
-    errors: [ACCESS_DENIED, REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE, DATASET_EXPIRED, BUDGET_EXCEEDED]
+    errors: [REQUIREMENT_CONFLICT, EVIDENCE_UNAVAILABLE]

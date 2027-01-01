@@ -16,7 +16,7 @@ P0 的 `rpt_paid_0608@1` 只展示上述两期变化和口径限制，引用 `ca
 | --- | --- | --- |
 | “导成 Excel 给我看。” | 确认下载权限、导出范围和格式，使用 [`visualization.export`](../visualization/contracts/README.md#export) | 交付受控文件 `file_paid_0608_xlsx@1` 和相应检查 `qr_paid_export_42`，没有群消息 |
 | “要不要提醒渠道负责人？” | 分析并给出建议。若需贡献拆解或同期事件，另做 P1 扩展并复核 | 只读结论。原日报未包含渠道归因和改版判断 |
-| “把已批准的版本发到经营群。” | [`report-delivery`](../../skills/README.md#S16) 核对版本、指令、经营群和外发审批，执行 [`action.send_message`](contracts/README.md#send_message) | 获得约定群会话的送达证据，或明确交付仍待对账 |
+| “把已批准的版本发到经营群。” | [`report-delivery`](../../skills/README.md#S16) 核对版本、指令和经营群后提交具名交付流程。受信步骤登记意图、取得外发审批，再调用 [`action.send_message`](contracts/README.md#send_message) | 获得约定群会话的送达证据，或明确交付仍待对账 |
 | “刚才发送成功了吗？” | 按已有操作标识调用 [`action.get_task_status`](contracts/README.md#get_task_status) | 返回允许披露的实际状态，不重复发送 |
 
 假设批准的内容为固定标题、摘要和受控报告链接。用 `qr_paid_body_42` 另行核对即将发送的正文、目标版本和受众。`qr_paid_report_42` 不能代替实际消息的检查。示例摘要为“6 月 8 日支付转化率为 8%，比 6 月 1 日下降 2 个百分点。口径与分母见日报。”审批后新增“支付页改版导致下降”既改变了内容，又缺少因果证据。必须阻断旧审批复用。
@@ -25,13 +25,13 @@ P0 的 `rpt_paid_0608@1` 只展示上述两期变化和口径限制，引用 `ca
 
 | 上海时间 | 业务动作或返回 | 操作记录 | 可告诉用户的内容 |
 | --- | --- | --- | --- |
-| 6 月 9 日 08:55 | 负责人明确指定经营日报和经营群，经批准固定群成员快照 `aud_ops_daily@7` | `int_paid_report@1`、`apr_paid_report_01` | 版本和受众已获准，尚未提交 |
-| 08:56 | 服务重查授权并持久化操作，准备提交 | `op_paid_report_01`，`REGISTERED` | 操作已登记 |
+| 6 月 9 日 08:55 | 负责人明确指定经营日报和经营群。编排器经 `RegisterIntent` 登记意图，企业审批系统按固定的群成员快照 `aud_ops_daily@7` 批准 | `int_paid_report@1`、`apr_paid_report_01` | 版本和受众已获准，尚未提交 |
+| 08:56 | 服务重查授权，登记命令并经 `ApprovalClaimPort` 占用批准。占用确认后持久化操作，准备提交 | 占用未决时为 `PENDING_CLAIM` 与 `cmd_paid_report_01`。确认后为 `op_paid_report_01`，`REGISTERED` | 操作已登记 |
 | 08:57 | 提交后连接超时，未能确认对方是否接单 | `UNKNOWN` | 发送结果未知，已暂停重发 |
 | 08:59 | 用原业务键查到对方已受理的消息编号 | `ACCEPTED`，`rcpt_paid_report_accepted_01` | 渠道已受理，尚无送达证据 |
 | 09:01 | 渠道确认同一消息已进入批准的群会话 | `SUCCEEDED`，`rcpt_paid_report_delivered_01` | 日报已送达经营群，未核实每位成员是否阅读 |
 
-这五行对应同一项交付。若渠道只能返回受理编号且无可靠送达证明，不能把等待超时升级为已送达。选择能提供相应证据的渠道，或在提交前由业务方重新确认一个可验证的交付目标。
+这五行对应同一项交付。08:57 之后的每次状态变化都来自回执或对账，入口见[状态迁移入口](contracts/README.md#transitions)。若渠道只能返回受理编号且无可靠送达证明，不能把等待超时升级为已送达。选择能提供相应证据的渠道，或在提交前由业务方重新确认一个可验证的交付目标。
 
 ### 同一天还可能有告警
 
@@ -58,7 +58,7 @@ P0 的 `rpt_paid_0608@1` 只展示上述两期变化和口径限制，引用 `ca
 
 ### 分开批准和当前生效条件
 
-- 选择精确方案 `dec_budget_aug@1` 和情景 `sc_budget_aug_s5_f3@1`。审批 `apr_budget_aug_01` 绑定 `int_budget_aug@1`、账户、业务期间、渠道上限、目标流程版本、预期旧配置、最大金额和权限范围。原 10 万元为比较草案，不代表已有线上配置。
+- 决策服务的建议为 `dec_budget_aug@1`。业务方选中其中的情景 `sc_budget_aug_s5_f3@1`，这次选择登记为 `choice_budget_aug@1`，执行入口只接受它。审批 `apr_budget_aug_01` 绑定 `int_budget_aug@1`、账户、业务期间、渠道上限、目标流程版本、预期旧配置、最大金额和权限范围。原 10 万元为比较草案，不代表已有线上配置。
 - 在正式提交前读取当前政策、账户、可用额度、已占用和待提交金额，核对模型适用范围与批准证据，以最新事实 `facts_budget_aug_live@1` 对获选情景单独取得 `eval_budget_aug_live_01`。核实 `OFFICIAL`、`DECIDED`、`SATISFIED` 及 `eligible_for_execution_review=true`，另验独立批准和当前执行权。新证据只能证明原批准条件仍成立。额度、模型、政策或其他关键依据改变时暂停并重新复核。
 - 目标系统应在提交时按账户和期间原子校验并占用额度，识别同一操作的重复提交。若调整既有配置，按批准的替换语义处理原占用，避免重复占用或直接覆盖并发变化。
 - 如跨渠道无法一次提交，先确认是否允许阶段性生效、能否阻止超额和不满足渠道承诺、发生部分生效时如何停投或补偿。若任一中间状态违反硬约束且目标不支持受控整体切换，不允许自动拆成两个独立写请求。
@@ -86,11 +86,11 @@ P0 的 `rpt_paid_0608@1` 只展示上述两期变化和口径限制，引用 `ca
 | 6 月 9 日 08:58 | `calc_stock_08` 及 `qr_stock_calc_08` 已有效。试点店群营业在售的门店与 SKU 组合共 100 对。6 月 1 日缺货 4 对，6 月 8 日为 8 对 | 确认缺货率从 4% 到 8%，增加 4 个百分点。缺行、库存负值或状态未闭合则阻断 |
 | 09:00 | `stockout_high@1` 的正式判定 `eval_stock_0608_01` 为 `WARNING`。`alert_stock_0608@1` 生成 `evt_stock_0608_open_01` | [监控服务](../monitoring/architecture.md#flow)匹配 `sub_stock_ops@1` 和已批准队列。原比较步骤的 `external_delivery: deny` 继续有效，不能继承比较步骤的委托或期限发起建单 |
 | 09:01 | 在独立获准流程中核验 `ticket_stock_0608@1`、`aud_stock_ops@1` 和 `qr_stock_ticket_08` | `CheckUse` 核对正文、证据和目标，授权与适用范围未覆盖则停止 |
-| 09:02 | 受信编排器提供 `int_stock_ticket@1`，审批系统提供 `apr_stock_ticket_01` | [ACT-02](capabilities/command-validation.md) 检查事件仍有效、队列范围、截止时间、内容、优先级和次数，[ACT-03](capabilities/operation-ledger.md) 登记 `op_stock_ticket_01` |
+| 09:02 | 受信编排器经 `RegisterIntent` 提交，[ACT-02](capabilities/command-validation.md) 登记 `int_stock_ticket@1`。流程进入等待，企业审批系统给出 `apr_stock_ticket_01` | [ACT-02](capabilities/command-validation.md) 检查事件仍有效、队列范围、截止时间、内容、优先级和次数，[ACT-03](capabilities/operation-ledger.md) 登记 `op_stock_ticket_01` |
 | 09:03 | 适配器仅收到请求编号，尚未查到工单 | `ACCEPTED`，等待证据。不得根据回传文字再次建单 |
 | 09:05 | 查实 `ticket_stock_0608_01` 已存在且各字段匹配，保存 `rcpt_stock_ticket_created_01` | `SUCCEEDED`，只说明工单创建。库存变化、接手人处理和补货效果仍需独立证据 |
 
-**平台调用顺序**　受信运行先用 `ResolveRelease` 与 `ResolveRef` 解析定义和实际对象，再经 `Authorize`、`CheckUse`、`CheckApproval` 核对主体、目标、数据用途和审批。一次性审批由[唯一占用方](../../platform/capabilities/authorization.md)绑定意图和获批分项，送出前重验当前授权和撤销状态。检查返回 `WAIT` 时只记录缺口，超过时限阻断。正式外发默认全部必需检查 `PASS`。仅预先允许的低风险例外才能带有限制语使用 `WARN`。预算等高影响动作没有此例外。
+**平台调用顺序**　受信运行先用 `ResolveRelease` 与 `ResolveRef` 解析定义和实际对象，再经 `Authorize`、`CheckUse`、`CheckApproval` 核对主体、目标、数据用途和审批。执行全部走托管流程，所有消费入口汇聚到 ACT-03。一次性审批由 ACT-03 经 `ApprovalClaimPort` 请求占用，首期由 [CP02 的审批占用账](../../platform/capabilities/authorization.md)原子绑定意图和获批分项。企业审批系统提供原子占用能力时，经同一端口切换适配器。送出前重验当前授权和撤销状态。检查返回 `WAIT` 时只记录缺口，超过时限阻断。正式外发默认全部必需检查 `PASS`。仅预先允许的低风险例外才能带有限制语使用 `WARN`。预算等高影响动作没有此例外。
 
 平台 `Reserve` 与 `Settle` 追踪执行预算和未决占用，`RegisterEdges` 与 `AppendAudit` 记录依赖及真实处理结果。业务账户额度仍由目标系统原子核对。等待后重新校验所有会变化的条件。若无法覆盖提交与权限变更之间的时间差，使用支持条件写入的目标或人工执行。
 
@@ -98,7 +98,7 @@ P0 的 `rpt_paid_0608@1` 只展示上述两期变化和口径限制，引用 `ca
 
 **日报通知。** `rpt_paid_0608@1` 与 `qr_paid_report_42` 绑定两期变化，还需 `qr_paid_body_42` 核查群消息正文和 `aud_ops_daily@7`。获准的 `int_paid_report@1` 与 `apr_paid_report_01` 仅生成 `op_paid_report_01`。08:57 提交后断线为 `UNKNOWN`，08:59 按原键查到受理为 `ACCEPTED`，09:01 的 `rcpt_paid_report_delivered_01` 才证明进入群会话。多了一名未获准成员时停止发送，不能自动换私信。
 
-**预算调整。** `dec_budget_aug@1` 与 `sc_budget_aug_s5_f3@1` 是获选方案，`eval_budget_aug_01` 仍是试算。受信执行前再取得 `eval_budget_aug_live_01`，核对 `int_budget_aug@1`、`apr_budget_aug_01`、账户、8 月生效期和原配置版本。S 与 F 的额度分别为 5,000,000 分与 3,000,000 分。目标系统按同一变更单校验占用。未获准中间状态时必须整体切换，不能拆成可能临时超额的独立写入。
+**预算调整。** `choice_budget_aug@1` 登记了业务方对建议 `dec_budget_aug@1` 中情景 `sc_budget_aug_s5_f3@1` 的选择，`eval_budget_aug_01` 仍是试算。受信执行前再取得 `eval_budget_aug_live_01`，核对 `int_budget_aug@1`、`apr_budget_aug_01`、账户、8 月生效期和原配置版本。S 与 F 的额度分别为 5,000,000 分与 3,000,000 分。目标系统按同一变更单校验占用。未获准中间状态时必须整体切换，不能拆成可能临时超额的独立写入。
 
 `op_budget_aug_01` 取得 `rcpt_budget_aug_accepted_01` 仍需查证。`rcpt_budget_aug_applied_01` 证实两项均 `APPLIED` 后才算配置生效。预算上限 80,000 元和实际花费 78,000 元分开记录。实绩与增量评估交给 [`outcome-review`](../../skills/README.md#S23)，不能从流程编号推导回报率。
 

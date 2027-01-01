@@ -41,7 +41,7 @@
 | 当日支付人数 | 0 → 15 人 | +15 人，相对变化为空，标记 `ZERO_BASELINE` | 把没有定义的变化写成增长 100% |
 | 有效访客数为零的日期 | 0 / 0 | 当日转化率及依赖它的差额为空，标记 `ZERO_DENOMINATOR` | 将无访客当成转化率 0% |
 
-比率用小数传输，`delta_pp = 100 × (current − baseline)`。金额、人数等用原始单位的 `delta_absolute = current − baseline`。基期为正时，`relative_change = (current − baseline) / baseline`。负基数或跨正负的盈亏变化优先交付原单位差额并说明含义，只有已确认的业务口径才给出相对值。缺数与真实零分开记录。
+比率用小数传输，`delta_pp = 100 × (current − baseline)`。金额用最小货币单位的整数传输，`delta_minor = current_minor − baseline_minor`，并带 `currency`，上表 400 → 330 元在接口中是 40000 → 33000 分、`delta_minor = −7000`。人数等计数用原始单位的 `delta_absolute = current − baseline`。基期为正时，`relative_change = (current − baseline) / baseline`。负基数或跨正负的盈亏变化优先交付原单位差额并说明含义，只有已确认的业务口径才给出相对值。缺数与真实零分开记录。
 
 ### 自然月长度也会影响业务判断
 

@@ -1,11 +1,83 @@
 service: action
+error_catalog:
+  APPROVAL_INVALID: {meaning: 批准不存在、已撤销、已过期、已被其他意图占用，或与意图及清单摘要不符, retry: after_fix}
+  AUDIENCE_CHANGED: {meaning: 提交前的实际受众已超出批准时固定的受众快照, retry: after_fix}
+  TARGET_UNSUPPORTED: {meaning: 目标能力版本不支持该动作、成功条件或所需查证方式, retry: after_fix}
+  COMMAND_MISMATCH: {meaning: 入参与已登记意图清单的内容、目标或参数不一致, retry: after_fix}
+  DUPLICATE_INTENT: {meaning: 同一业务请求已由另一幂等键登记，须按原键查账，新键不作为别名, retry: never}
+  POLICY_CHANGED: {meaning: 批准之后适用政策、正式判定或账户版本发生变化，须重新判定并审批, retry: after_fix}
+  STATUS_UNAVAILABLE: {meaning: 账本或目标暂时无法核实该操作的当前状态，原操作事实不变, retry: same_request}
+events:
+  - type: action.operation.settled
+    version: 1
+    module: ACT-05
+    description: 操作按已核实证据进入 SUCCEEDED、PARTIAL、FAILED 或 CANCELLED。迟到证据引发的纠正以更高修订号再次发布
+    ordering_key: operation_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [operation_id, intent_ref, status, revision, settled_at]
+      properties:
+        operation_id: {type: string, minLength: 1}
+        intent_ref: {type: string, minLength: 1}
+        status: {type: string, enum: [SUCCEEDED, PARTIAL, FAILED, CANCELLED]}
+        effect: {type: string, enum: [DELIVERED_TO_APPROVED_CHAT, REPORT_PUBLISHED, TICKET_CREATED, TASK_CREATED, DOCUMENT_UPDATED, APPLIED]}
+        artifact_ref: {type: string, minLength: 1}
+        published_ref: {type: string, minLength: 1}
+        receipt_refs: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1}}
+        settled_by: {type: string, enum: [RECEIPT, MANUAL_RECONCILIATION, CANCELLATION]}
+        revision: {type: integer, minimum: 1}
+        settled_at: {type: string, format: date-time}
+    consumers: [CP03, CP07, VIS-06]
+  - type: action.operation.escalated
+    version: 1
+    module: ACT-05
+    description: 操作停在 ACCEPTED 或 UNKNOWN 超过目标登记的自动对账时限，转人工对账。状态不变，只改变跟进责任
+    ordering_key: operation_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [operation_id, status, pending_targets, owner_ref, escalated_at]
+      properties:
+        operation_id: {type: string, minLength: 1}
+        status: {type: string, enum: [ACCEPTED, UNKNOWN]}
+        pending_targets: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1}}
+        owner_ref: {type: string, minLength: 1}
+        escalated_at: {type: string, format: date-time}
+    consumers: [CP03, CP07]
+  - type: action.remedy.proposed
+    version: 1
+    module: ACT-06
+    description: 撤权、撤回或更正事件命中已生效或在途的操作，ACT-06 登记一项待人工决定的补救提案
+    ordering_key: operation_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [remedy_ref, operation_id, remedy_kind, affected_targets, cause_event_id, revision]
+      properties:
+        remedy_ref: {type: string, minLength: 1}
+        operation_id: {type: string, minLength: 1}
+        remedy_kind: {type: string, enum: [STOP_SHARING, CORRECTION, RESEND, RESTORE, REQUEST_CLOSURE, MANUAL_ONLY]}
+        affected_targets: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1}}
+        cause_event_id: {type: string, minLength: 1}
+        revision: {type: integer, minimum: 1}
+    consumers: [CP03, CP07]
 tools:
   - name: action.send_message
     version: 1
     phase: P1
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
-    description: 发送已冻结、获准的正文及产物并返回已证实的操作阶段
+    description: 发送已冻结、获准的正文及产物并返回已证实的操作阶段。批准占用未决时返回 PENDING_CLAIM 与命令标识
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      artifact_ref: {class: result, source: "visualization.render_report, visualization.export"}
+      target_ref: {class: definition, source: action.target}
+      audience_ref: {class: definition, source: platform.audience}
+      body_ref: {class: result, source: visualization.render_report}
     inputSchema:
       type: object
       additionalProperties: false
@@ -21,12 +93,13 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: &execute_required [operation_id, intent_ref, status, pending_targets]
+      required: &execute_required [intent_ref, status, pending_targets]
       properties: &operation_fields
         run_id: *ref
         operation_id: *ref
+        command_ref: *ref
         intent_ref: *ref
-        status: {type: string, enum: [REGISTERED, DISPATCHING, ACCEPTED, UNKNOWN, SUCCEEDED, PARTIAL, FAILED, CANCELLED]}
+        status: {type: string, enum: [PENDING_CLAIM, REGISTERED, DISPATCHING, ACCEPTED, UNKNOWN, SUCCEEDED, PARTIAL, FAILED, CANCELLED]}
         reason_code: *ref
         target_ref: *ref
         artifact_ref: *ref
@@ -40,15 +113,25 @@ tools:
         next_step: {type: string, enum: [WAIT, RECONCILE, REVIEW, COMPLETE]}
         resubmit_allowed: {type: boolean, const: false}
         ticket_ref: *ref
-        task_ref: *ref
+        target_task_ref: *ref
         published_ref: *ref
-        document_ref: *ref
+        target_document_ref: *ref
         workflow_instance_ref: *ref
-        decision_ref: *ref
+        choice_ref: *ref
       allOf:
         - &operation_constraints
           oneOf:
-            - properties:
+            - required: [command_ref]
+              properties:
+                status: {const: PENDING_CLAIM}
+                operation_id: false
+                receipt_ref: {type: "null"}
+                workflow_instance_ref: false
+                effect: false
+                confirmed_at: false
+                next_step: {const: WAIT}
+            - required: [operation_id]
+              properties:
                 status: {enum: [REGISTERED, DISPATCHING]}
                 pending_targets: {minItems: 1}
                 effect: false
@@ -57,7 +140,7 @@ tools:
               if: {properties: {status: {const: REGISTERED}}}
               then:
                 properties: {receipt_ref: {type: "null"}, workflow_instance_ref: false}
-            - required: [receipt_ref]
+            - required: [operation_id, receipt_ref]
               properties:
                 status: {const: ACCEPTED}
                 receipt_ref: *ref
@@ -65,26 +148,26 @@ tools:
                 effect: false
                 confirmed_at: false
                 next_step: {enum: [WAIT, RECONCILE]}
-            - required: [reason_code, next_step, resubmit_allowed]
+            - required: [operation_id, reason_code, next_step, resubmit_allowed]
               properties:
                 status: {const: UNKNOWN}
                 pending_targets: {minItems: 1}
                 effect: false
                 confirmed_at: false
                 next_step: {const: RECONCILE}
-            - required: [effect, receipt_ref, confirmed_at, target_ref]
+            - required: [operation_id, effect, receipt_ref, confirmed_at, target_ref]
               properties:
                 status: {const: SUCCEEDED}
                 receipt_ref: *ref
                 pending_targets: {maxItems: 0}
                 next_step: {const: COMPLETE}
-            - required: [reason_code, details_ref]
+            - required: [operation_id, reason_code, details_ref]
               properties:
                 status: {const: PARTIAL}
                 pending_targets: {maxItems: 0}
                 effect: false
                 next_step: {const: REVIEW}
-            - required: [reason_code, details_ref]
+            - required: [operation_id, reason_code, details_ref]
               properties:
                 status: {enum: [FAILED, CANCELLED]}
                 pending_targets: {maxItems: 0}
@@ -96,22 +179,22 @@ tools:
               then: {required: [ticket_ref]}
               else: {properties: {ticket_ref: false}}
             - if: {required: [effect], properties: {effect: {const: TASK_CREATED}}}
-              then: {required: [task_ref]}
-              else: {properties: {task_ref: false}}
+              then: {required: [target_task_ref]}
+              else: {properties: {target_task_ref: false}}
             - if: {required: [effect], properties: {effect: {const: REPORT_PUBLISHED}}}
               then: {required: [published_ref]}
               else: {properties: {published_ref: false}}
             - if: {required: [effect], properties: {effect: {const: DOCUMENT_UPDATED}}}
-              then: {required: [document_ref]}
-              else: {properties: {document_ref: false}}
+              then: {required: [target_document_ref]}
+              else: {properties: {target_document_ref: false}}
             - if: {required: [effect], properties: {effect: {const: APPLIED}}}
-              then: {required: [workflow_instance_ref, decision_ref, details_ref]}
+              then: {required: [workflow_instance_ref, choice_ref, details_ref]}
             - if: {required: [effect], properties: {effect: {not: {const: APPLIED}}}}
-              then: {properties: {workflow_instance_ref: false, decision_ref: false}}
+              then: {properties: {workflow_instance_ref: false, choice_ref: false}}
         - properties:
             effect: {const: DELIVERED_TO_APPROVED_CHAT}
             workflow_instance_ref: false
-            decision_ref: false
+            choice_ref: false
     example:
       arguments:
         intent_ref: int_paid_report@1
@@ -125,19 +208,29 @@ tools:
         intent_ref: int_paid_report@1
         operation_id: op_paid_report_01
         status: UNKNOWN
-        reason_code: DELIVERY_UNKNOWN
+        reason_code: OUTCOME_UNCONFIRMED
         receipt_ref: null
         pending_targets: [chat_ops_daily]
         next_step: RECONCILE
         resubmit_allowed: false
-    errors: &delivery_errors [ACCESS_DENIED, APPROVAL_INVALID, AUDIENCE_CHANGED, QUALITY_BLOCKED, TARGET_UNSUPPORTED, IDEMPOTENCY_CONFLICT, COMMAND_MISMATCH, REFERENCE_EXPIRED, BUDGET_EXCEEDED]
+    errors: &delivery_errors [APPROVAL_INVALID, AUDIENCE_CHANGED, TARGET_UNSUPPORTED, COMMAND_MISMATCH, DUPLICATE_INTENT]
 
   - name: action.publish_report
     version: 1
     phase: P1
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
     description: 向批准的空间发布精确报告版本，核实产物和实际访问控制
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      artifact_ref: {class: result, source: "visualization.render_report, visualization.create_dashboard, visualization.export"}
+      target_ref: {class: definition, source: action.target}
+      audience_ref: {class: definition, source: platform.audience}
+      access_policy_ref: {class: definition, source: platform.access_policy}
+      expected_published_ref: {class: authorization, source: ACT-02 RegisterIntent}
     inputSchema:
       type: object
       additionalProperties: false
@@ -166,7 +259,7 @@ tools:
         - properties:
             effect: {const: REPORT_PUBLISHED}
             workflow_instance_ref: false
-            decision_ref: false
+            choice_ref: false
     example:
       arguments:
         intent_ref: int_paid_publish@1
@@ -188,23 +281,38 @@ tools:
         receipt_ref: rcpt_paid_published_01
         confirmed_at: "2026-06-09T08:54:00+08:00"
         pending_targets: []
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, AUDIENCE_CHANGED, QUALITY_BLOCKED, TARGET_UNSUPPORTED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, COMMAND_MISMATCH, REFERENCE_EXPIRED, BUDGET_EXCEEDED]
+    errors: *delivery_errors
 
   - name: action.create_ticket
     version: 1
     phase: P1
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
     description: 在受控项目中按事件或业务请求建立排查工单，只核实创建效果
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      artifact_ref: {class: result, source: visualization.render_report}
+      evidence_link_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      event_id: {class: result, source: monitoring.get_metric_status}
+      business_request_ref: {class: context, source: 受信上下文中的业务请求标识，由 ACT-02 与意图核对}
+      project_ref: {class: definition, source: action.target}
+      target_ref: {class: definition, source: action.target}
+      audience_ref: {class: definition, source: platform.audience}
+      assignee_ref: {class: context, source: 身份目录中的负责人标识，由 ACT-02 按目标能力核对}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [intent_ref, approval_ref, idempotency_key, artifact_ref, project_ref, target_ref, audience_ref, assignee_ref, priority, due_at]
+      required: [intent_ref, approval_ref, idempotency_key, artifact_ref, title, evidence_link_ref, project_ref, target_ref, audience_ref, assignee_ref, priority, due_at]
       properties:
         intent_ref: *ref
         approval_ref: *ref
         idempotency_key: *ref
         artifact_ref: *ref
+        title: {type: string, minLength: 1, maxLength: 200, pattern: '\S'}
+        evidence_link_ref: *ref
         event_id: *ref
         business_request_ref: *ref
         project_ref: *ref
@@ -227,13 +335,15 @@ tools:
         - properties:
             effect: {const: TICKET_CREATED}
             workflow_instance_ref: false
-            decision_ref: false
+            choice_ref: false
     example:
       arguments:
         intent_ref: int_stock_ticket@1
         approval_ref: apr_stock_ticket_01
         idempotency_key: idem_stock_ticket_0608
         artifact_ref: ticket_stock_0608@1
+        title: 试点门店日末缺货排查
+        evidence_link_ref: link_stock_calc_08@1
         event_id: evt_stock_0608_open_01
         project_ref: stock_operations
         target_ref: queue_stock_review
@@ -258,8 +368,18 @@ tools:
     version: 1
     phase: P1
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
     description: 在受控工作区建立一项有获准负责人和期限的任务
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      artifact_ref: {class: result, source: visualization.render_report}
+      target_ref: {class: definition, source: action.target}
+      audience_ref: {class: definition, source: platform.audience}
+      assignee_ref: {class: context, source: 身份目录中的负责人标识，由 ACT-02 按目标能力核对}
+      dependency_refs: {class: context, source: 目标工作区内已有任务的标识，由适配器核对存在与可见}
     inputSchema:
       type: object
       additionalProperties: false
@@ -285,7 +405,7 @@ tools:
         - properties:
             effect: {const: TASK_CREATED}
             workflow_instance_ref: false
-            decision_ref: false
+            choice_ref: false
     example:
       arguments:
         intent_ref: int_paid_review_task@1
@@ -302,7 +422,7 @@ tools:
         status: SUCCEEDED
         effect: TASK_CREATED
         target_ref: workspace_ops
-        task_ref: task_paid_review_01
+        target_task_ref: task_paid_review_01
         receipt_ref: rcpt_paid_task_created_01
         confirmed_at: "2026-06-09T09:30:00+08:00"
         pending_targets: []
@@ -312,19 +432,28 @@ tools:
     version: 1
     phase: P1
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
     description: 仅在当前版本等于获准的预期旧版本时提交冻结的文档变更
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      target_ref: {class: definition, source: action.target}
+      audience_ref: {class: definition, source: platform.audience}
+      expected_target_document_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      change_ref: {class: authorization, source: ACT-02 RegisterIntent}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [intent_ref, approval_ref, idempotency_key, target_ref, audience_ref, expected_document_ref, change_ref]
+      required: [intent_ref, approval_ref, idempotency_key, target_ref, audience_ref, expected_target_document_ref, change_ref]
       properties:
         intent_ref: *ref
         approval_ref: *ref
         idempotency_key: *ref
         target_ref: *ref
         audience_ref: *ref
-        expected_document_ref: *ref
+        expected_target_document_ref: *ref
         change_ref: *ref
     outputSchema:
       type: object
@@ -337,7 +466,7 @@ tools:
         - properties:
             effect: {const: DOCUMENT_UPDATED}
             workflow_instance_ref: false
-            decision_ref: false
+            choice_ref: false
     example:
       arguments:
         intent_ref: int_paid_doc@1
@@ -345,7 +474,7 @@ tools:
         idempotency_key: idem_paid_doc_0608
         target_ref: doc_ops_minutes
         audience_ref: aud_ops_daily@7
-        expected_document_ref: doc_ops_minutes@3
+        expected_target_document_ref: doc_ops_minutes@3
         change_ref: change_paid_note@1
       result:
         operation_id: op_paid_doc_01
@@ -353,32 +482,40 @@ tools:
         status: SUCCEEDED
         effect: DOCUMENT_UPDATED
         target_ref: doc_ops_minutes
-        document_ref: doc_ops_minutes@4
+        target_document_ref: doc_ops_minutes@4
         receipt_ref: rcpt_doc_ops_v4
         confirmed_at: "2026-06-09T10:30:00+08:00"
         pending_targets: []
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, AUDIENCE_CHANGED, QUALITY_BLOCKED, TARGET_UNSUPPORTED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, COMMAND_MISMATCH, REFERENCE_EXPIRED, BUDGET_EXCEEDED]
+    errors: *delivery_errors
 
   - name: action.get_task_status
     version: 1
     phase: P1
     operation: read
+    mode: autonomous
+    execution: sync
     module: ACT-05
-    description: 按原操作或原业务幂等键查询已证实的效果和未决项，不发起任何提交
+    description: 按原操作、原命令或原业务幂等键查询已证实的效果和未决项，不发起任何提交
+    refs:
+      operation_id: {class: context, source: ACT-03 操作账本，服务端核对归属与读取权}
+      command_ref: {class: context, source: ACT-03 命令登记，服务端核对归属与读取权}
+      item_ref: {class: context, source: 该操作冻结的目标分项键，服务端核对从属关系}
     inputSchema:
       type: object
       additionalProperties: false
       properties:
         operation_id: *ref
+        command_ref: *ref
         idempotency_key: *ref
         item_ref: *ref
       oneOf:
         - required: [operation_id]
+        - required: [command_ref]
         - required: [idempotency_key]
     outputSchema:
       type: object
       additionalProperties: false
-      required: [operation_id, status, pending_targets]
+      required: [status, pending_targets]
       properties: *operation_fields
       allOf:
         - *operation_constraints
@@ -396,25 +533,36 @@ tools:
         receipt_ref: rcpt_paid_report_delivered_01
         confirmed_at: "2026-06-09T09:01:00+08:00"
         pending_targets: []
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, STATUS_UNAVAILABLE]
+    errors: [STATUS_UNAVAILABLE]
 
   - name: action.trigger_workflow
     version: 1
     phase: P2
     operation: execute
+    mode: managed
+    execution: sync
     module: ACT-04
-    description: 按精确方案与正式判定启动白名单流程，持续核实实际业务效果
+    description: 按已登记的业务选择与正式判定启动白名单目标流程，持续核实实际业务效果
+    refs:
+      intent_ref: {class: authorization, source: ACT-02 RegisterIntent}
+      approval_ref: {class: authorization, source: enterprise approval}
+      target_ref: {class: definition, source: action.target}
+      target_workflow_ref: {class: definition, source: action.target_workflow}
+      choice_ref: {class: definition, source: decision.choice}
+      scenario_ref: {class: result, source: decision.evaluate_risk}
+      evaluation_ref: {class: result, source: rule.evaluate}
+      parameter_set_ref: {class: authorization, source: ACT-02 RegisterIntent}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [intent_ref, approval_ref, idempotency_key, target_ref, workflow_ref, decision_ref, scenario_ref, evaluation_ref, parameter_set_ref, expected_target_version]
+      required: [intent_ref, approval_ref, idempotency_key, target_ref, target_workflow_ref, choice_ref, scenario_ref, evaluation_ref, parameter_set_ref, expected_target_version]
       properties:
         intent_ref: *ref
         approval_ref: *ref
         idempotency_key: *ref
         target_ref: *ref
-        workflow_ref: *ref
-        decision_ref: *ref
+        target_workflow_ref: *ref
+        choice_ref: *ref
         scenario_ref: *ref
         evaluation_ref: *ref
         parameter_set_ref: *ref
@@ -429,15 +577,15 @@ tools:
         - *effect_constraints
         - properties: {effect: {const: APPLIED}}
         - if: {properties: {status: {const: ACCEPTED}}}
-          then: {required: [workflow_instance_ref, decision_ref]}
+          then: {required: [workflow_instance_ref, choice_ref]}
     example:
       arguments:
         intent_ref: int_budget_aug@1
         approval_ref: apr_budget_aug_01
         idempotency_key: idem_budget_aug_01
         target_ref: account_acquisition
-        workflow_ref: set_channel_limits@1
-        decision_ref: dec_budget_aug@1
+        target_workflow_ref: set_channel_limits@1
+        choice_ref: choice_budget_aug@1
         scenario_ref: sc_budget_aug_s5_f3@1
         evaluation_ref: eval_budget_aug_live_01
         parameter_set_ref: limits_aug_s5_f3@1
@@ -446,11 +594,11 @@ tools:
         operation_id: op_budget_aug_01
         intent_ref: int_budget_aug@1
         target_ref: account_acquisition
-        decision_ref: dec_budget_aug@1
+        choice_ref: choice_budget_aug@1
         workflow_instance_ref: wf_budget_aug_01
         status: ACCEPTED
         receipt_ref: rcpt_budget_aug_accepted_01
         pending_targets: [channel_s, channel_f]
         next_step: RECONCILE
         resubmit_allowed: false
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, QUALITY_BLOCKED, TARGET_UNSUPPORTED, VERSION_CONFLICT, POLICY_CHANGED, IDEMPOTENCY_CONFLICT, COMMAND_MISMATCH, REFERENCE_EXPIRED, BUDGET_EXCEEDED]
+    errors: [APPROVAL_INVALID, TARGET_UNSUPPORTED, POLICY_CHANGED, COMMAND_MISMATCH, DUPLICATE_INTENT]

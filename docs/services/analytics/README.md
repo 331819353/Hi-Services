@@ -4,6 +4,8 @@
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 分析服务](../../architecture/README.md#analytics)。面向业务负责人、分析师、数据工程师、RDE 和 Agent 接入方。文中数字用于手算和契约评审，均为模拟样例。尚无生产模型训练、实盘预测或线上实验结果。
 
+> **v0.4 修订**　本目录已按[v0.4 修订决议](../../architecture/revision-v0.4.md)更新。研究设计改为内联登记，模型训练与发布明确为治理流程，金额统一为最小货币单位整数，检测方法归本服务方法目录，`analytics.causal_inference` 可附按档位的响应曲线。
+
 分析服务接收有权限、口径和质量依据的数据集，交付一份带方法、结果、限制与证据的 **分析记录**。使用者应能查明比较了什么、以谁为统计单位、得到了多大差异、结论最多能支持哪一步行动。
 
 **首期先保证数字算对、表达准确、证据可查。** 在澄川零售的支付案例中，P0 可回答“下降了多少”，P1 可回答“差额集中在哪个渠道”。要确认改版的影响还须取得可识别的实验或观察研究证据。若业务目标转成“预算怎么调”，交给[决策服务](../decision/architecture.md#case)。
@@ -20,7 +22,7 @@
 
 | 详细设计 | 本模块回答的问题 | 主责 MCP 工具 |
 | --- | --- | --- |
-| [ANA-01 方法目录](capabilities/method-registry.md) | 同名工具如何选择不同统计方法？ | 内部协作 |
+| [ANA-01 方法目录](capabilities/method-registry.md) | 同名工具如何选择不同统计方法？ | 内部协作。登记三个推断工具内联的研究设计 |
 | [ANA-02 绑定与检查](capabilities/sample-binding.md) | 如何判断两份样本能否共用一次分析？ | 内部协作 |
 | [ANA-03 描述与路径计算](capabilities/descriptive.md) | 比较、拆解和路径统计如何共享控制量？ | [`analytics.trend`](contracts/README.md#trend) · [`analytics.attribution`](contracts/README.md#attribution) · [`analytics.funnel`](contracts/README.md#funnel) · [`analytics.retention`](contracts/README.md#retention) |
 | [ANA-04 估计与推断](capabilities/inference.md) | 什么时候可以交付带区间的估计？ | [`analytics.correlation`](contracts/README.md#correlation) · [`analytics.regression`](contracts/README.md#regression) · [`analytics.hypothesis_test`](contracts/README.md#hypothesis_test) · [`analytics.causal_inference`](contracts/README.md#causal_inference) |

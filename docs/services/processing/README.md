@@ -2,9 +2,11 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/processing.yaml) · [本服务逐项评审](../../architecture/capability-review.md#processing)
 
-> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 数据加工服务](../../architecture/README.md#processing)。面向分析师、数仓工程师、财务与实验负责人、RDE 和 Agent 接入方。数据、编号和契约均为示例。
+> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 数据加工服务](../../architecture/README.md#processing)。面向分析师、数仓工程师、财务与实验负责人、RDE 和 Agent 接入方。数据、编号和契约均为示例。本目录已按 [v0.4 修订决议](../../architecture/revision-v0.4.md#owners) 修订，契约为目录 v0.2。
 
 加工服务把已获授权的数据集组织成回答问题所需的样本。它需要解释**每行代表谁、哪些记录进出样本、关联前后金额和人数为什么变化**。交付物包括派生数据集 `dataset_ref`、变换记录 `transform_ref` 和可独立核对的过程控制量。
+
+**主责分界。** 加工服务拥有变换计划、运行记录和控制量。派生数据集的版本由[数据服务 DATA-05](../data/capabilities/dataset.md#registration) 唯一登记，`dataset_ref` 由它分配，加工服务提交输出清单后才进入 `READY`。跨域血缘由加工服务在提交后登记到 CP06。质量门的强制不在这里，由下游消费入口经 `CheckUse` 完成。
 
 先声明**必须保留的主集合、每行代表什么、允许多少匹配、金额或人数应如何守恒**，再选择变换。每个独立交付的加工结果有 `dataset_ref` 与 `transform_ref`。受信执行器复用[统一数据运行时](../data/README.md#modules)，来源凭据、SQL 方言与快照保留由数据服务管理。
 

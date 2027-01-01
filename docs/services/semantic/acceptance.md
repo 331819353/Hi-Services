@@ -47,7 +47,7 @@
 | --- | --- | --- |
 | <a id="check-s01"></a>S01　P0 定义<br>[SEMANTIC-01](capabilities/definition-registry.md) | 同一逻辑指标两个版本同时激活，或公式相互依赖 | 仅一个合法修订提交，依赖循环不可发布。读取不会混入半套定义 |
 | <a id="check-s02"></a>S02　P0 解析<br>[SEMANTIC-02](capabilities/term-resolution.md) | “华东”可能按注册地或收货地筛选 | 先返回澄清项。角色确定后解析到标准成员，不能在候选中泄露无权资产 |
-| <a id="check-s03"></a>S03　P0 结构<br>[SEMANTIC-02](capabilities/term-resolution.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 同时传 `template_ref` 与 `metric_refs`，或同时传日期列表和连续区间 | 契约拒绝。日期颠倒、参数名重复和非法角色再由业务校验拒绝 |
+| <a id="check-s03"></a>S03　P0 结构<br>[SEMANTIC-02](capabilities/term-resolution.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 同时传 `query_template_ref` 与 `metric_refs`，或同时传日期列表和连续区间 | 契约拒绝。日期颠倒、参数名重复和非法角色再由业务校验拒绝 |
 | <a id="check-s04"></a>S04　P0 两类比率<br>[SEMANTIC-04](capabilities/measure-planning.md) · [SEMANTIC-06](capabilities/logical-plan.md) | 支付访客和营业在售对均按互斥组求和 | 两种请求都保留各自分子、分母。库存样例两日分别为 4/100 和 8/100，缺量不能满足来源证明 |
 | <a id="check-s05"></a>S05　P1 度量<br>[SEMANTIC-04](capabilities/measure-planning.md) · [SEMANTIC-05](capabilities/mapping.md) | 华东 6 月 App 和小程序各有 2 位新客，C5 跨入口 | 不按渠道相加得 4 人。用同版付款人键得整体 3 人，月支付 330 元 |
 | <a id="check-s06"></a>S06　P1 时点<br>[SEMANTIC-01](capabilities/definition-registry.md) · [SEMANTIC-03](capabilities/inference.md) | 7 月 9 日补入 4 月首付，回放 7 月 8 日复盘 | 原时点不可见的更正不参与原版。修订回算另建版本并标明影响月份 |

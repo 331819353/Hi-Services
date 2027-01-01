@@ -12,9 +12,9 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方及输入类型 | 受信生产服务提交 `ResultManifest`，下游凭 `DatasetRef` 请求核验、预览或消费 |
-| 输出与验收责任 | `DatasetVersion`、可见状态与有期限的受控读取。统一安排复用、物化、清理和删除证明 |
-| 主要隔离边界 | 登记只说明生产完成。禁止以 `READY`、引用或缓存命中代替权限与质量复核 |
+| 调用方及输入类型 | 受信生产服务经内部接口 `ReserveDataset`、`SubmitManifest`、`CommitDataset`、`AbortDataset` 提交 `ResultManifest`，下游凭 `DatasetRef` 请求核验、预览或消费 |
+| 输出与验收责任 | `DatasetVersion`、可见状态与有期限的受控读取。**本模块是数据集版本的唯一登记方**，统一分配引用，安排复用、物化、清理和删除证明。状态变化发布 `data.dataset.state_changed` |
+| 主要隔离边界 | 登记只说明生产完成。禁止以 `READY`、引用或缓存命中代替权限与质量复核。预览是消费入口，由本模块调用 CP02 `CheckUse` |
 | 核对记录 | [`data_dataset`](../data-model.md#table-data-dataset) · [`data_copy`](../data-model.md#table-data-copy) · [`data_read_lease`](../data-model.md#table-data-read-lease) |
 | 协作模块 | [DATA-03 读取执行与快照](query-executor.md) · [QUALITY-06 判定、适用性与撤销](../../quality/capabilities/validity.md) |
 | 主责入口 | [`data.get_dataset`](../contracts/README.md#get_dataset) |
@@ -59,16 +59,15 @@ dataset_id: ds_east90_customer
 version: 1
 kind: source_query
 producer: data
-run_id: run_east90_01
 schema:
   grain: [payer_id]
   unique_keys: [[payer_id]]
   columns:
     - {name: payer_id, type: string, classification: restricted}
     - {name: first_paid_at, type: timestamp, role: global_first_payment}
-    - {name: paid_fen, type: int64, unit: CNY_fen}
-    - {name: refund_fen, type: int64, unit: CNY_fen}
-    - {name: net_fen, type: int64, unit: CNY_fen}
+    - {name: paid_minor, type: int64, unit: minor_unit, currency: CNY}
+    - {name: refund_minor, type: int64, unit: minor_unit, currency: CNY}
+    - {name: net_minor, type: int64, unit: minor_unit, currency: CNY}
 scope:
   definition_ref: east_new_asof@1
   time_zone: Asia/Shanghai
@@ -99,7 +98,7 @@ lifecycle:
 quality_refs: [qr_source_01, qr_keys_01, qr_amount_01]
 ```
 
-这里的 `source_query` 表示直接执行已登记查询得到的结果，查询内部包含多次聚合。若改由加工服务组合两个已交付的数据集，类型为 `derived`，记录实际的输入版本及 `transform_ref`。业务展示可以将分换算成元，不能更改底层列的单位声明。
+这里的 `source_query` 表示直接执行已登记查询得到的结果，查询内部包含多次聚合。若改由加工服务组合两个已交付的数据集，类型为 `derived`，记录实际的输入版本及 `transform_ref`。金额列的单位是最小货币单位并带币种，业务展示可以将分换算成元，不能更改底层列的单位声明。示例是直调产生的版本，没有 `run_id`。
 
 ### 版本、发布和并发
 
@@ -113,11 +112,35 @@ quality_refs: [qr_source_01, qr_keys_01, qr_amount_01]
 
 同一任务开始时将“最新”解析为固定版本。创建过程建议按以下顺序执行。
 
-1. 宿主为租户、运行和逻辑步骤固定幂等标识，另存规范化请求摘要。相同标识携带不同请求时拒绝。更换计划引用、参数或快照须作为新的受审步骤，跨任务复用另走授权匹配。
-2. 管理器为待创建版本预留记录。执行器写入隔离的临时位置，只有完成后才能提交结构、快照、输出清单和行数。
-3. 原子提交内部结果清单并将版本设为 `READY`，失败则标记 `FAILED`，隔离或清理未完成的输出。并发重试只允许一个有效提交。提交成功不自动开放给下游。
+1. 服务端按调用者范围和规范化请求摘要固定幂等身份，托管任务另含运行和逻辑步骤。相同身份携带不同请求时拒绝。更换计划引用、参数或快照须作为新的调用，跨任务复用另走授权匹配。
+2. 管理器为待创建版本预留记录，状态为 `CREATING`。执行器写入隔离的临时位置，只有完成后才能提交结构、快照、输出清单和行数。
+3. 生产方提交结果清单，版本进入 `REGISTERING`。生产方确认本域记录已提交后，版本进入 `READY`。数据服务自己的查询和文件读取在同一目录事务内连续完成这两步。失败则标记 `FAILED`，隔离或清理未完成的输出。并发重试只允许一个有效提交。提交成功不自动开放给下游。
 4. 质量服务在受控环境独立读取必要输入和输出，记录实际检查对象、检查项、规则版本和时效。缺少有效记录时只允许检查及获准的诊断操作，不能预览、复用或交付给业务消费者。
-5. 每次消费都校验生命周期、当前授权、目的及有效质量记录。结果内容、结构、范围与来源清单一经提交不可覆盖。`quality_refs` 是关联记录的查询视图，复核或作废质量记录不会改写数据内容，历史交付仍记录当时采用的检查版本。
+5. 每次消费都由入口调用 `CheckUse`，校验生命周期、当前授权、目的及有效质量记录。结果内容、结构、范围与来源清单一经提交不可覆盖。`quality_refs` 是关联记录的查询视图，复核或作废质量记录不会改写数据内容，历史交付仍记录当时采用的检查版本。
+
+<a id="registration"></a>
+
+### 其他服务的产出怎样登记
+
+加工、分析和决策服务都可能产出数据集。它们与数据服务没有共享事务，登记按下面的两阶段协议进行。调用方向始终是生产方指向数据服务，数据服务不回调生产方。
+
+| 步骤 | 谁做 | 结果 |
+| --- | --- | --- |
+| 1. 预留 | 生产方调用 `ReserveDataset`，带生产方、请求键和输出槽位 | 数据服务分配 `dataset_ref` 与暂存位置，版本为 `CREATING`。同一键重复调用返回同一预留 |
+| 2. 写入并提交清单 | 生产方把内容写入暂存位置，调用 `SubmitManifest`，带结构、粒度、上游版本、行数、控制量引用和内容摘要 | 数据服务核对摘要与暂存内容，版本为 `REGISTERING`。此时不可消费，也不进血缘索引 |
+| 3. 生产方本地提交 | 生产方在本域一个事务内写入变换记录和控制量 | 仅生产方一侧变化 |
+| 4. 确认 | 生产方调用 `CommitDataset`，成功后在本域记下终态并发布自己的完成事件 | 版本为 `READY`，数据服务发布 `data.dataset.state_changed` |
+| 5. 登记血缘 | 生产方调用 CP06 `RegisterEdges` 登记输出与各输入的边 | 跨域索引可查。数据域内的快照依赖由数据服务自行提供 |
+
+| 故障 | 处理 |
+| --- | --- |
+| 第 2 步后生产方崩溃 | 生产方的恢复计时器按请求键找回预留。本地未提交则重做第 3 步，已提交则补第 4 步。`CommitDataset` 可重复调用 |
+| 第 4 步的响应丢失 | 生产方重发。数据服务按摘要判定为同一次确认 |
+| 超过提交期限仍未确认 | 数据侧计时器把版本移入 `QUARANTINED`，原因 `COMMIT_TIMEOUT`。生产方之后补交且摘要一致时恢复为 `READY`，否则由负责人经[管理接口](../contracts/README.md#admin)处置 |
+| 生产方运行失败或被取消 | 生产方调用 `AbortDataset`，版本为 `FAILED`，暂存内容进入清理清单 |
+| 控制量或清单摘要不符 | 数据服务拒绝 `SubmitManifest` 或 `CommitDataset`，版本不进入 `READY` |
+
+生产方的工具只有在第 4 步成功后才向调用方返回 `dataset_ref`，调用方看到的始终是 `READY`。`processing.create_dataset` 保存长期版本时走同一协议，只是内容来自已有的临时版本。
 
 <a id="lifecycle"></a>
 
@@ -138,7 +161,7 @@ quality_refs: [qr_source_01, qr_keys_01, qr_amount_01]
 | 追问 | 复用决策 | 实际操作 |
 | --- | --- | --- |
 | 同一财务人员要复核这 7 位客户 | 直接复用 | 返回 `ds_east90_customer@1`，登记新的访问记录 |
-| 只看这批人中净额大于 100 元的客户 | 筛选复用 | `data.get_dataset` 预览只支持选列和限行。对完整客户集按 `net_fen > 10000` 执行获准的筛选变换，单独登记子集 |
+| 只看这批人中净额大于 100 元的客户 | 筛选复用 | `data.get_dataset` 预览只支持选列和限行。对完整客户集按 `net_minor > 10000` 执行获准的筛选变换，单独登记子集 |
 | 经营负责人只需要区域净额 | 先核对用途 | 样例版本限财务对账，不能直接改作经营分析。若已有批准的跨用途汇总发布路径，按政策在受控环境生成独立汇总。否则按经营用途另行授权取数或拒绝 |
 | 追问同批客户 7 月是否复购 | 有条件的部分复用 | 财务用途和样例 7 天有效期不足以覆盖整月复购分析。先确认获准的增长分析客户集合和可用期，必要时重新生成同期群，再补取 7 月支付。保留未复购客户并检查窗口完整性 |
 | 按下单渠道拆分每笔净额 | 现有结果粒度不足 | 返回到保留支付 ID 和渠道的输入，重新按支付匹配退款。无法用一行客户总额反推渠道 |
@@ -164,8 +187,15 @@ quality_refs: [qr_source_01, qr_keys_01, qr_amount_01]
 ```mermaid
 stateDiagram-v2
     [*] --> CREATING
-    CREATING --> READY : 结果清单提交完成
+    CREATING --> REGISTERING : 生产方提交清单
+    REGISTERING --> READY : 生产方确认本域提交
     CREATING --> FAILED : 写入失败或取消
+    REGISTERING --> FAILED : 生产方中止
+    REGISTERING --> QUARANTINED : 超过提交期限或摘要不符
+    READY --> QUARANTINED : 上游失效、包撤销或治理隔离
+    QUARANTINED --> READY : 补交确认或复核放行
+    QUARANTINED --> FAILED : 废弃未曾可用的版本
+    QUARANTINED --> DELETED : 废弃并清理
     READY --> EXPIRED : 到期或必要依赖失效
     READY --> ARCHIVED : 批准归档
     EXPIRED --> ARCHIVED : 保留要求生效
@@ -174,6 +204,8 @@ stateDiagram-v2
     ARCHIVED --> DELETED : 保留期结束且允许清理
     DELETED --> [*]
 ```
+
+每条迁移的触发入口见[状态与迁移入口](../data-model.md#states)。`REGISTERING` 与 `QUARANTINED` 的版本不可消费，也不出现在复用候选里。隔离不删除内容，放行不替代质量结论。
 
 每个版本独立管理生命周期、质量记录和授权状态。撤销某个用户的访问不等于删除其他用户仍在合法使用的版本。虚拟结果依赖的源版本不可读时，停止复用。已获准独立保留的物化结果可以在自身有效期内供核对，原始快照失效只影响重新计算能力。若上游变更涉及授权撤销、合规删除或数据错误，沿血缘重新评估和拦截受影响的派生结果。`ARCHIVED` 只按归档政策受控查阅。`DELETED` 表示可消费内容已清理，最少的审计记录另按其保留政策处理。
 

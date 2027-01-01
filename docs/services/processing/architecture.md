@@ -119,7 +119,7 @@ flowchart TB
 | 多平台、数据不可直接互通 | P2 按来源分别裁剪和聚合，在获准环境交换最少字段，记录每一段版本、传输量和清理结果 | 对两侧身份、快照、驻留边界和移动许可分别核验。无法传输合法键时停止关联 |
 | 引擎不支持某项语义 | 评估等价后端并重新检查预算和执行位置。没有等价路径时停止 | 特别比较空键匹配、时间精度、整数溢出、定点舍入和并列排序 |
 
-一次独立工具调用交付的结果要能定位到它的准确输入、输出与控制量。在单次变换内合并执行的中间算子可保留为执行节点。若中间结果是下一步验收或质量检查的独立对象，就应登记可核验的引用，不能因节省扫描而跳过检查。宿主不能用下推规避跨域授权。
+一次独立工具调用交付的结果要能定位到它的准确输入、输出与控制量。在单次变换内合并执行的中间算子可保留为执行节点。若中间结果是下一步验收或质量检查的独立对象，就应登记可核验的引用，不能因节省扫描而跳过检查。调用方不能用下推规避跨域授权。
 
 <a id="flow"></a>
 
@@ -133,7 +133,7 @@ flowchart TB
 2. **检查目标。** 从输出键反推每一步需要保留的列、单位和输入粒度。判断现有认证结果能否满足。直接命中时只做引用与质量复查，不为相同结果重复生成变换。
 3. **生成计划。** 对每个步骤解析字段类型、表达式、保留角色和预期基数，按依赖编制受限逻辑算子。按[数据运行时](../data/architecture.md#flow)的物理检查选择下推或获准执行环境。一个内部算子无需对应一个外部工具。
 4. **执行与计量。** 逐步记录行数、唯一键数、业务控制量、排除原因和完整性证明。引擎可合并执行仍不可消掉必须复核的观察点。无法取得所需控制量时改用能保留这些证据的路径，否则停止。
-5. **提交与核验。** 输出清单和变换依据完整后登记受限版本。独立交接点由宿主核实[质量记录](../quality/architecture.md#flow)。实际明细、冲突键和异常样本不直接交给模型。
+5. **提交与核验。** 输出清单和变换依据完整后，按[两阶段协议](capabilities/result-registration.md#boundary)交 DATA-05 登记受限版本。[质量记录](../quality/architecture.md#flow)由 Skill 请求、质量服务签发，下一步的消费入口经 `CheckUse` 强制。实际明细、冲突键和异常样本不直接交给模型。
 
 ## 从合同检查到逐步控制量
 
@@ -167,32 +167,32 @@ flowchart TB
 以下 SQLite 样例只模拟[七日净额案例](#case)已核验的成熟输入，时间为上海当地时间，七天按连续 168 小时计算。生产路径仍需逐源检查水位、完整性、孤立退款、键与有效金额。附录不模拟权限和服务运行。
 
 ```sql
-WITH pay(order_id, payment_id, paid_at, paid_fen) AS (
+WITH pay(order_id, payment_id, paid_at, paid_minor) AS (
     VALUES ('O1','P1','2026-06-01 10:00:00',12000),
            ('O2','P2','2026-06-01 11:00:00',8000)
 ),
-refund(refund_id, payment_id, refunded_at, refund_fen) AS (
+refund(refund_id, payment_id, refunded_at, refund_minor) AS (
     VALUES ('R1','P1','2026-06-02 11:00:00',2000),
            ('R2','P1','2026-06-03 12:00:00',1000)
 ),
 per_pay AS (
     SELECT p.payment_id,
            CASE WHEN COUNT(r.refunded_at) = COUNT(*) AND MIN(r.refunded_at) >= MAX(p.paid_at)
-                     AND COUNT(r.refund_fen) = COUNT(*) AND MIN(r.refund_fen) > 0
-                     AND SUM(r.refund_fen) <= MAX(p.paid_fen)
-                THEN SUM(r.refund_fen) END AS refund_fen
+                     AND COUNT(r.refund_minor) = COUNT(*) AND MIN(r.refund_minor) > 0
+                     AND SUM(r.refund_minor) <= MAX(p.paid_minor)
+                THEN SUM(r.refund_minor) END AS refund_minor
     FROM refund r JOIN pay p ON p.payment_id = r.payment_id
     WHERE r.refunded_at IS NULL OR r.refunded_at < datetime(p.paid_at, '+7 days')
     GROUP BY p.payment_id
 ),
 matched AS (
-    SELECT p.order_id, p.payment_id, p.paid_fen,
-           CASE WHEN r.payment_id IS NULL THEN 0 ELSE r.refund_fen END AS refund_fen
+    SELECT p.order_id, p.payment_id, p.paid_minor,
+           CASE WHEN r.payment_id IS NULL THEN 0 ELSE r.refund_minor END AS refund_minor
     FROM pay p LEFT JOIN per_pay r ON p.payment_id = r.payment_id
 )
-SELECT order_id, SUM(paid_fen) AS paid_fen,
-       CASE WHEN COUNT(refund_fen) = COUNT(*) THEN SUM(refund_fen) END AS refund_fen,
-       CASE WHEN COUNT(refund_fen) = COUNT(*) THEN SUM(paid_fen - refund_fen) END AS net_fen
+SELECT order_id, SUM(paid_minor) AS paid_minor,
+       CASE WHEN COUNT(refund_minor) = COUNT(*) THEN SUM(refund_minor) END AS refund_minor,
+       CASE WHEN COUNT(refund_minor) = COUNT(*) THEN SUM(paid_minor - refund_minor) END AS net_minor
 FROM matched
 GROUP BY order_id
 ORDER BY order_id;

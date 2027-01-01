@@ -1,0 +1,468 @@
+# 平台目录。五个平台工具不计入 76 个领域工具。结构见 catalog.schema.json v0.2，说明见 README.md#platform-tools。
+service: platform
+
+error_catalog:
+  REF_KIND_UNKNOWN:
+    meaning: 请求的登记类别没有在 CP01 登记，或不对调用者开放发现
+    retry: after_fix
+  TASK_CONTROL_DENIED:
+    meaning: 调用者可以查看该任务，但不是当前控制方或没有对应的控制权限
+    retry: never
+  TASK_DUPLICATE_INTENT:
+    meaning: 同一主体的同一业务意图已有在途任务，不能并行提交另一条同意图流程
+    retry: after_fix
+  WAIT_NOT_RESOLVABLE:
+    meaning: 该等待不能经 platform.resolve_task 解除。等待批准、等待数据和未登记为人工对账的等待都属于此类
+    retry: never
+  WAIT_CLOSED:
+    meaning: 等待已被其他结论解除、已到期或任务已进入终态
+    retry: never
+
+events:
+  - type: platform.task.status_changed
+    version: 1
+    module: CP03
+    description: 任务或挂起操作的状态发生迁移。每次迁移一条，修订号取任务行版本
+    ordering_key: task_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [task_ref, kind, from_status, to_status, revision, reason_code]
+      properties:
+        task_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        kind: &taskKind {enum: [OPERATION, WORKFLOW]}
+        from_status: &taskStatus
+          enum: [PENDING, RUNNING, WAITING_INPUT, WAITING_DATA, WAITING_APPROVAL, WAITING_RECONCILIATION, BLOCKED, SUCCEEDED, PARTIAL, FAILED, CANCELLED]
+        to_status: *taskStatus
+        revision: &revision {type: integer, minimum: 1}
+        reason_code: &code {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+        wait_id: *ref
+    consumers: [action, monitoring, memory]
+
+  - type: platform.definition.activated
+    version: 1
+    module: CP01
+    description: 一个领域已批准的定义版本在 CP01 进入 ACTIVE
+    ordering_key: definition_key
+    payload: &definitionPayload
+      type: object
+      additionalProperties: false
+      required: [definition_key, kind, ref, owner_service, activation_state, binding_rev, effective_from]
+      properties:
+        definition_key: *ref
+        kind: &kind {type: string, pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$', maxLength: 96}
+        ref: *ref
+        owner_service: &service
+          enum: [data, semantic, rule, processing, analytics, visualization, knowledge, quality, monitoring, decision, action, memory, platform]
+        activation_state: &activationState {enum: [ACTIVE, RETIRED, REVOKED]}
+        binding_rev: *revision
+        release_ref: *ref
+        effective_from: &clock {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'}
+        effective_to: *clock
+        reason_code: *code
+    consumers: &allDomains [data, semantic, rule, processing, analytics, visualization, knowledge, quality, monitoring, decision, action, memory]
+
+  - type: platform.definition.retired
+    version: 1
+    module: CP01
+    description: 定义版本进入 RETIRED。不再给新任务绑定，在途运行按兼容范围核实
+    ordering_key: definition_key
+    payload: *definitionPayload
+    consumers: *allDomains
+
+  - type: platform.definition.revoked
+    version: 1
+    module: CP01
+    description: 定义版本进入 REVOKED。相关消费和执行立即停止
+    ordering_key: definition_key
+    payload: *definitionPayload
+    consumers: *allDomains
+
+  - type: platform.grant.revoked
+    version: 1
+    module: CP02
+    description: 主体、委托、宿主绑定或用途的授权被撤销，策略代次已提高
+    ordering_key: grant_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [grant_ref, grant_kind, policy_rev, revoked_at, reason_code]
+      properties:
+        grant_ref: *ref
+        grant_kind: {enum: [PRINCIPAL, DELEGATION, HOST_BINDING, PURPOSE, RESOURCE_SCOPE]}
+        policy_rev: *ref
+        scope_ref: *ref
+        revoked_at: *clock
+        reason_code: *code
+    consumers: *allDomains
+
+  - type: platform.resource.invalidated
+    version: 1
+    module: CP06
+    description: 跨域索引中的一个对象版本失效代次提高，下游按依赖边停止复用
+    ordering_key: resource_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [resource_kind, resource_ref, owner_service, invalidation_rev, reason_code]
+      properties:
+        resource_kind: *kind
+        resource_ref: *ref
+        owner_service: *service
+        invalidation_rev: *revision
+        root_event_id: *ref
+        reason_code: *code
+    consumers: *allDomains
+
+  - type: platform.erasure.requested
+    version: 1
+    module: CP06
+    description: 平台治理流程受理了一项删除或撤回。各域经 ApplyErasure 处理本域副本并回报
+    ordering_key: erasure_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [erasure_ref, basis, target_refs, respond_by]
+      properties:
+        erasure_ref: *ref
+        basis: {enum: [PRIVACY, RETENTION_EXPIRED, CONSENT_WITHDRAWN, BUSINESS_ERROR]}
+        target_refs: &refs {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: *ref}
+        scope_ref: *ref
+        respond_by: *clock
+    consumers: *allDomains
+
+tools:
+  - name: platform.list_refs
+    version: 1
+    phase: P0
+    operation: read
+    mode: autonomous
+    execution: sync
+    module: CP01
+    description: 按登记类别列出调用者当前获准选择的定义版本，供填写 definition 类引用。类别写作“主人服务.类别”，与各目录 refs 的 source 一致
+    refs: {}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: *kind
+        for_tool: &toolName {type: string, pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$', maxLength: 96}
+        query: {type: string, minLength: 1, maxLength: 256, pattern: '\S'}
+        effective_at: *clock
+        include_retired: {type: boolean}
+        limit: &limit {type: integer, minimum: 1, maximum: 100}
+        cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: *kind
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, name, version, owner_service, activation_state, effective_from]
+            properties:
+              ref: *ref
+              name: *ref
+              version: *revision
+              owner_service: *service
+              activation_state: {enum: [ACTIVE, RETIRED]}
+              title: {type: string, minLength: 1, maxLength: 256}
+              effective_from: *clock
+              effective_to: *clock
+              is_default: {type: boolean}
+              limitations: {type: array, maxItems: 32, uniqueItems: true, items: *code}
+        next_cursor: *cursor
+    example:
+      arguments: {kind: quality.requirement, for_tool: quality.validate_dataset, limit: 20}
+      result:
+        kind: quality.requirement
+        items:
+          - ref: stock_pairs@1
+            name: stock_pairs
+            version: 1
+            owner_service: quality
+            activation_state: ACTIVE
+            title: 门店组缺货样本的键与覆盖检查
+            effective_from: "2026-06-01T00:00:00+08:00"
+          - ref: paid_channel_keys@1
+            name: paid_channel_keys
+            version: 1
+            owner_service: quality
+            activation_state: ACTIVE
+            title: 渠道支付样本的键与互斥检查
+            effective_from: "2026-05-01T00:00:00+08:00"
+    errors: [REF_KIND_UNKNOWN]
+
+  - name: platform.get_task
+    version: 1
+    phase: P0
+    operation: read
+    mode: autonomous
+    execution: sync
+    module: CP03
+    description: 查询任务或挂起操作的状态、等待原因和终态结果。终态结果按原工具的输出结构校验后放入 result.content
+    refs:
+      task_ref: {class: result, source: platform.submit_task}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref]
+      properties:
+        task_ref: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, kind, status, revision, created_at, updated_at]
+      properties:
+        task_ref: *ref
+        kind: *taskKind
+        tool: &toolVersion {type: string, pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*@[1-9][0-9]*$', maxLength: 112}
+        workflow_ref: *ref
+        status: *taskStatus
+        revision: *revision
+        created_at: *clock
+        updated_at: *clock
+        deadline_at: *clock
+        poll_after: *clock
+        cancel_requested_at: *clock
+        waits:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [wait_id, state, reason_code, resolvable_by]
+            properties:
+              wait_id: *ref
+              state: &waitState {enum: [WAITING_INPUT, WAITING_DATA, WAITING_APPROVAL, WAITING_RECONCILIATION]}
+              reason_code: *code
+              summary: {type: string, minLength: 1, maxLength: 512}
+              resolvable_by: {enum: [RESOLVE_TASK, APPROVAL_SYSTEM, PLATFORM_EVENT, ADMIN_API]}
+              expected_resolution: {enum: [CLARIFICATION, SELECTION, DISPOSITION]}
+              candidate_refs: {type: array, maxItems: 128, uniqueItems: true, items: *ref}
+              next_review_at: *clock
+              expires_at: *clock
+        result_refs: {type: array, maxItems: 128, uniqueItems: true, items: *ref}
+        result:
+          type: object
+          additionalProperties: false
+          required: [tool, content]
+          properties:
+            tool: *toolVersion
+            content: {type: object}
+        failure:
+          type: object
+          additionalProperties: false
+          required: [code, retryable, message]
+          properties:
+            code: *code
+            retryable: {type: boolean}
+            message: {type: string, minLength: 1, maxLength: 512}
+        incomplete_items: {type: array, maxItems: 128, uniqueItems: true, items: *ref}
+      allOf:
+        - if: {properties: {kind: {const: OPERATION}}}
+          then: {required: [tool]}
+          else: {required: [workflow_ref]}
+        - if: {properties: {status: {enum: [PENDING, RUNNING, WAITING_INPUT, WAITING_DATA, WAITING_APPROVAL, WAITING_RECONCILIATION]}}}
+          then: {required: [poll_after], not: {anyOf: [{required: [result]}, {required: [failure]}]}}
+        - if: {properties: {status: {enum: [WAITING_INPUT, WAITING_DATA, WAITING_APPROVAL, WAITING_RECONCILIATION]}}}
+          then: {required: [waits], properties: {waits: {minItems: 1}}}
+        - if: {properties: {status: {enum: [SUCCEEDED, PARTIAL]}}}
+          then: {required: [result_refs]}
+        - if: {properties: {status: {const: SUCCEEDED}, kind: {const: OPERATION}}}
+          then: {required: [result]}
+        - if: {properties: {status: {const: PARTIAL}}}
+          then: {required: [incomplete_items]}
+        - if: {properties: {status: {enum: [BLOCKED, FAILED]}}}
+          then: {required: [failure]}
+    example:
+      arguments: {task_ref: task_query_stock_08}
+      result:
+        task_ref: task_query_stock_08
+        kind: OPERATION
+        tool: data.query@1
+        status: SUCCEEDED
+        revision: 3
+        created_at: "2026-06-09T08:50:05+08:00"
+        updated_at: "2026-06-09T08:50:41+08:00"
+        result_refs: [ds_stock_by_group@1]
+        result:
+          tool: data.query@1
+          content:
+            dataset_ref: ds_stock_by_group@1
+            snapshot_ref: snap_stock_0608
+    errors: []
+
+  - name: platform.cancel_task
+    version: 1
+    phase: P0
+    operation: write
+    mode: autonomous
+    execution: sync
+    module: CP03
+    description: 请求取消任务或挂起操作。受理不等于已取消，已发生的外部动作不随之撤销
+    refs:
+      task_ref: {class: result, source: platform.submit_task}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, idempotency_key]
+      properties:
+        task_ref: *ref
+        idempotency_key: &idem {type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*$'}
+        expected_revision: *revision
+        reason: {type: string, minLength: 1, maxLength: 512}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, cancel_state, status, external_effects, revision]
+      properties:
+        task_ref: *ref
+        cancel_state: {enum: [REQUESTED, CANCELLED, ALREADY_TERMINAL]}
+        status: *taskStatus
+        external_effects: {enum: [NONE, RECONCILING, COMMITTED]}
+        cancel_requested_at: *clock
+        revision: *revision
+        poll_after: *clock
+      allOf:
+        - if: {properties: {cancel_state: {const: REQUESTED}}}
+          then: {required: [cancel_requested_at, poll_after]}
+        - if: {properties: {cancel_state: {const: CANCELLED}}}
+          then: {properties: {status: {const: CANCELLED}}}
+    example:
+      arguments: {task_ref: task_query_stock_09, idempotency_key: cancel_stock_09_01, reason: 分析范围已改，不再需要这次取数}
+      result:
+        task_ref: task_query_stock_09
+        cancel_state: REQUESTED
+        status: RUNNING
+        external_effects: NONE
+        cancel_requested_at: "2026-06-09T08:52:00+08:00"
+        revision: 4
+        poll_after: "2026-06-09T08:52:05+08:00"
+    errors: [TASK_CONTROL_DENIED]
+
+  - name: platform.submit_task
+    version: 1
+    phase: P1
+    operation: write
+    mode: autonomous
+    execution: sync
+    module: CP03
+    description: 提交一条已登记的具名流程并返回 task_ref。流程内的写入与执行步骤由受信步骤完成，提交者不能携带批准或交付意图
+    refs:
+      workflow_ref: {class: definition, source: platform.workflow}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [workflow_ref, inputs, idempotency_key]
+      properties:
+        workflow_ref: *ref
+        inputs: {type: object, maxProperties: 64}
+        idempotency_key: *idem
+        deadline_at: *clock
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, workflow_ref, status, revision, created_at, poll_after]
+      properties:
+        task_ref: *ref
+        workflow_ref: *ref
+        status: *taskStatus
+        revision: *revision
+        created_at: *clock
+        poll_after: *clock
+        deadline_at: *clock
+    example:
+      arguments:
+        workflow_ref: paid-daily-review@1
+        inputs: {business_date: "2026-06-08", time_zone: Asia/Shanghai}
+        idempotency_key: paid_report_0608_ops_01
+        deadline_at: "2026-06-09T09:00:00+08:00"
+      result:
+        task_ref: task_paid_report_0608
+        workflow_ref: paid-daily-review@1
+        status: PENDING
+        revision: 1
+        created_at: "2026-06-09T08:00:00+08:00"
+        poll_after: "2026-06-09T08:00:10+08:00"
+        deadline_at: "2026-06-09T09:00:00+08:00"
+    errors: [TASK_DUPLICATE_INTENT]
+
+  - name: platform.resolve_task
+    version: 1
+    phase: P1
+    operation: write
+    mode: autonomous
+    execution: sync
+    module: CP03
+    description: 为等待中的任务补充澄清、选择或人工处置结论。不能用来提供批准，等待批准的任务只由企业审批系统的结论唤醒
+    refs:
+      task_ref: {class: result, source: platform.submit_task}
+      wait_id: {class: result, source: platform.get_task}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, wait_id, expected_revision, resolution, idempotency_key]
+      properties:
+        task_ref: *ref
+        wait_id: *ref
+        expected_revision: *revision
+        idempotency_key: *idem
+        resolution:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [type, answers]
+              properties:
+                type: {const: CLARIFICATION}
+                answers: {type: object, minProperties: 1, maxProperties: 32}
+            - type: object
+              additionalProperties: false
+              required: [type, selected_refs]
+              properties:
+                type: {const: SELECTION}
+                selected_refs: {type: array, minItems: 1, maxItems: 16, uniqueItems: true, items: *ref}
+                note: {type: string, minLength: 1, maxLength: 512}
+            - type: object
+              additionalProperties: false
+              required: [type, conclusion, evidence_refs]
+              properties:
+                type: {const: DISPOSITION}
+                conclusion: {enum: [CONFIRMED_DONE, CONFIRMED_NOT_DONE, STILL_UNKNOWN, ABANDON]}
+                evidence_refs: {type: array, maxItems: 32, uniqueItems: true, items: *ref}
+                note: {type: string, minLength: 1, maxLength: 512}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [task_ref, wait_id, resolution_state, status, revision]
+      properties:
+        task_ref: *ref
+        wait_id: *ref
+        resolution_state: {enum: [ACCEPTED, ALREADY_RESOLVED]}
+        status: *taskStatus
+        revision: *revision
+        poll_after: *clock
+    example:
+      arguments:
+        task_ref: task_paid_report_0608
+        wait_id: wait_metric_choice_01
+        expected_revision: 5
+        idempotency_key: resolve_paid_0608_metric_01
+        resolution:
+          type: SELECTION
+          selected_refs: ["paid_conversion@3"]
+          note: 按首次访问渠道口径
+      result:
+        task_ref: task_paid_report_0608
+        wait_id: wait_metric_choice_01
+        resolution_state: ACCEPTED
+        status: RUNNING
+        revision: 6
+        poll_after: "2026-06-09T08:05:10+08:00"
+    errors: [TASK_CONTROL_DENIED, WAIT_NOT_RESOLVABLE, WAIT_CLOSED]

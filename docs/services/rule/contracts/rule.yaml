@@ -1,11 +1,59 @@
 service: rule
+error_catalog:
+  RULE_VERSION_UNAVAILABLE: {meaning: "指定场景与业务时点没有可用的政策版本，或该版本已撤销、空档、重叠无法裁决", retry: after_fix}
+  EVALUATION_MODE_MISMATCH: {meaning: "请求的求值模式超出受信上下文允许的范围，或试算、重放结果被当作正式判定使用", retry: never}
+  EVALUATION_INCOMPLETE: {meaning: "批量判定的分片未全部提交，不能交付完整结果清单", retry: same_request}
+events:
+  - type: rule.definition.changed
+    version: 1
+    module: RUL-02
+    description: "政策或评分卡版本的生效日历发生变更。生效状态读自 CP01，日历修订由本域维护"
+    ordering_key: rule_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [rule_id, rule_ref, change, calendar_revision, scenarios]
+      properties:
+        rule_id: {type: string, minLength: 1}
+        rule_ref: {type: string, minLength: 1}
+        category: {type: string, enum: [rule.policy, rule.scorecard]}
+        change: {type: string, enum: [ACTIVATED, RETIRED, REVOKED, CALENDAR_CORRECTED]}
+        calendar_revision: {type: integer, minimum: 1}
+        scenarios: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        effective_from: {type: string, format: date-time}
+        effective_to_exclusive: {type: string, format: date-time}
+        superseded_by: {type: string, minLength: 1}
+    consumers: [monitoring, decision, action]
+  - type: rule.evaluation.invalidated
+    version: 1
+    module: RUL-04
+    description: "正式判定或约束集因政策撤销、事实包失效或授权撤回而不可继续复用"
+    ordering_key: evaluation_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [evaluation_ref, reason, revision]
+      properties:
+        evaluation_ref: {type: string, minLength: 1}
+        reason: {type: string, enum: [RULE_REVOKED, FACTS_INVALIDATED, ACCESS_REVOKED]}
+        revision: {type: integer, minimum: 1}
+        rule_ref: {type: string, minLength: 1}
+        facts_ref: {type: string, minLength: 1}
+        constraint_set_ref: {type: string, minLength: 1}
+    consumers: [monitoring, decision, action]
 tools:
   - name: rule.get
     version: 1
     phase: P1
     operation: read
+    mode: autonomous
+    execution: sync
     module: RUL-02
-    description: 按精确版本或业务日历取得获准政策及输入契约
+    revision: 2
+    description: 按精确版本或业务日历取得获准政策及输入契约。内容状态归本域，生效状态读自 CP01
+    refs:
+      rule_id: {class: definition, source: "rule.policy"}
+      rule_ref: {class: definition, source: "rule.policy"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -22,11 +70,12 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [rule_ref, state, owner_ref, input_contract_ref, effective_from, summary]
+      required: [rule_ref, content_state, owner_ref, input_contract_ref, effective_from, summary]
       properties:
         run_id: *ref
         rule_ref: *ref
-        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, ACTIVE, RETIRED, REVOKED]}
+        content_state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED]}
+        release_state: {type: string, enum: [ACTIVE, RETIRED, REVOKED]}
         owner_ref: *ref
         input_contract_ref: *ref
         effective_from: *instant
@@ -40,20 +89,27 @@ tools:
         business_at: "2026-06-09T09:00:00+08:00"
       result:
         rule_ref: stockout_high@1
-        state: ACTIVE
+        content_state: APPROVED
+        release_state: ACTIVE
         owner_ref: inventory_operations
         input_contract_ref: stockout_period_pair@1
         effective_from: "2026-06-01T00:00:00+08:00"
         summary: 两期分母各至少 100 对，当期缺货率达到 8% 且上升至少 3 个百分点时预警
         required_fields: [baseline_count, current_count, current, delta_pp]
-    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, REFERENCE_EXPIRED]
+    errors: [RULE_VERSION_UNAVAILABLE]
 
   - name: rule.validate
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: RUL-06
     description: 对登记定义进行结构校验、边界检查或同批次双版本试算
+    refs:
+      candidate_rule_ref: {class: definition, source: "rule.policy"}
+      baseline_rule_ref: {class: definition, source: "rule.policy"}
+      facts_ref: {class: result, source: "rule.match, rule.evaluate, rule.calculate_score"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -135,28 +191,58 @@ tools:
           subject_count: 8
           changed_count: 2
           unresolved_count: 1
-    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, BUDGET_EXCEEDED]
+    errors: [RULE_VERSION_UNAVAILABLE]
 
   - name: rule.match
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: RUL-04
-    description: 返回授权主体的候选命中及未确定条件，不做执行授权
+    revision: 2
+    description: 返回授权主体的候选命中及未确定条件，不做执行授权。事实可传引用或内联绑定登记
+    refs:
+      rule_ref: {class: definition, source: "rule.policy"}
+      facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
+      subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [rule_ref, facts_ref, subject_ref, business_at]
+      required: [rule_ref, subject_ref, business_at]
       properties:
         rule_ref: *ref
         facts_ref: *ref
+        fact_bindings: &fact_bindings
+          type: object
+          additionalProperties: false
+          required: [purpose, sources]
+          properties:
+            purpose: *ref
+            sources:
+              type: array
+              minItems: 1
+              maxItems: 64
+              items:
+                type: object
+                additionalProperties: false
+                required: [role, source_type, source_ref]
+                properties:
+                  role: *ref
+                  source_type: {type: string, enum: [DATASET, ANALYSIS, QUALITY, SCORE, DETECTION, EVALUATION]}
+                  source_ref: *ref
+                  fields: {type: array, items: *ref, uniqueItems: true, minItems: 1, maxItems: 128}
         subject_ref: *ref
         business_at: *instant
         campaign: *ref
         scenario: *ref
-      oneOf:
-        - required: [campaign]
-        - required: [scenario]
+      allOf:
+        - oneOf:
+            - required: [campaign]
+            - required: [scenario]
+        - oneOf:
+            - required: [facts_ref]
+            - required: [fact_bindings]
     outputSchema:
       type: object
       additionalProperties: false
@@ -185,21 +271,31 @@ tools:
         unknown_clauses: []
         unmatched_clauses: [R20, R30]
         trace_ref: trace_coupon_0716_u07
-    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED]
+    errors: [RULE_VERSION_UNAVAILABLE]
 
   - name: rule.evaluate
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: RUL-04
-    description: 绑定政策与事实后返回单项裁决或完整批次的受限结果引用
+    revision: 2
+    description: 绑定政策与事实后返回单项裁决或完整批次的受限结果引用。落库的计算按规范化输入摘要去重
+    refs:
+      rule_ref: {class: definition, source: "rule.policy"}
+      facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
+      subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
+      subject_set_ref: {class: result, source: "data.query, processing.transform, processing.create_dataset"}
+      original_evaluation_ref: {class: result, source: "rule.evaluate"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [rule_ref, facts_ref, business_at, mode]
+      required: [rule_ref, business_at, mode]
       properties:
         rule_ref: *ref
         facts_ref: *ref
+        fact_bindings: *fact_bindings
         subject_ref: *ref
         subject_set_ref: *ref
         campaign: *ref
@@ -214,6 +310,9 @@ tools:
         - oneOf:
             - required: [subject_ref]
             - required: [subject_set_ref]
+        - oneOf:
+            - required: [facts_ref]
+            - required: [fact_bindings]
         - if: {properties: {mode: {const: REPLAY}}}
           then: {required: [original_evaluation_ref]}
           else: {not: {required: [original_evaluation_ref]}}
@@ -290,31 +389,43 @@ tools:
         reason_codes: [HIGH_AND_RISING]
         eligible_for_execution_review: false
         evidence_refs: [calc_stock_08, qr_stock_source_08, qr_stock_keys_08, qr_stock_calc_08]
-    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED, EVALUATION_MODE_MISMATCH, EVALUATION_INCOMPLETE, IDEMPOTENCY_CONFLICT, BUDGET_EXCEEDED]
+    errors: [RULE_VERSION_UNAVAILABLE, EVALUATION_MODE_MISMATCH, EVALUATION_INCOMPLETE]
 
   - name: rule.calculate_score
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: sync
     module: RUL-05
-    description: 按固定评分卡计算带权贡献与未舍入总分，缺失关键值时标记未知
+    revision: 2
+    description: 按固定评分卡计算带权贡献与未舍入总分，缺失关键值时标记未知。事实可传引用或内联绑定登记
+    refs:
+      scorecard_ref: {class: definition, source: "rule.scorecard"}
+      facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
+      subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [scorecard_ref, facts_ref, subject_ref, business_at]
+      required: [scorecard_ref, subject_ref, business_at]
+      oneOf:
+        - required: [facts_ref]
+        - required: [fact_bindings]
       properties:
         scorecard_ref: *ref
         facts_ref: *ref
+        fact_bindings: *fact_bindings
         subject_ref: *ref
         business_at: *instant
     outputSchema:
       type: object
       additionalProperties: false
-      required: [score_ref, scorecard_ref, subject_ref, status, score, parts, missing_fields, evidence_refs]
+      required: [score_ref, scorecard_ref, facts_ref, subject_ref, status, score, parts, missing_fields, evidence_refs]
       properties:
         run_id: *ref
         score_ref: *ref
         scorecard_ref: *ref
+        facts_ref: *ref
         subject_ref: *ref
         status: {type: string, enum: [DECIDED, UNKNOWN]}
         score: {type: [number, "null"]}
@@ -345,6 +456,7 @@ tools:
       result:
         score_ref: score_review_01
         scorecard_ref: review_score@1
+        facts_ref: facts_review_01@1
         subject_ref: review_subject_01
         status: DECIDED
         score: 68
@@ -353,4 +465,4 @@ tools:
           - {item: funds_exposure, points: 50, weight: 0.4, contribution: 20}
         missing_fields: []
         evidence_refs: [facts_review_01@1]
-    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED]
+    errors: [RULE_VERSION_UNAVAILABLE]

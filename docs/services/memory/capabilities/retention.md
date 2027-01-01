@@ -6,7 +6,7 @@
 
 求组织、项目、主体、宿主、用途及来源许可的交集，按字段决定允许保存的投影。实际期限取所有适用上限中最早者，记录许可版本和撤销代次。
 
-保存与读取各自检查许可。许可确认超时且无其他合法保存依据时不写正文。到期和撤销先切断访问，副本清理结果另记。长期保存、评测和共享分别审批。
+保存与读取各自检查许可。许可确认超时且无其他合法保存依据时不写正文。到期和撤销先切断访问，副本清理结果另记。删除与撤回的受理在平台治理流程，本域经 MEM-06 的 `ApplyErasure` 执行。长期保存、评测和共享分别审批。
 
 ## 接口与依赖
 
@@ -17,7 +17,7 @@
 | 关键约束 | 缺合法依据、来源许可、删除路径或时限即停止。跨任务使用、派生、共享和评测分别授权 |
 | 核对记录 | [`mem_grant_binding`](../data-model.md#table-mem-grant-binding) · [`mem_erasure_item`](../data-model.md#table-mem-erasure-item) |
 | 协作模块 | [CP02 身份与授权](../../../platform/capabilities/authorization.md) · [MEM-02 摘要与显式偏好](context.md) |
-| 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+| 调用范围 | 由本服务的写入与读取入口调用。调用方不提供 `permit_ref`，见[内部接口](../contracts/README.md#internal) |
 
 ## 许可和期限设计
 
@@ -30,7 +30,9 @@
 
 ## 先核实能否落盘，再判断能否召回
 
-[CP02](../../../platform/capabilities/authorization.md) 核实本次操作及身份，记录所有者在受控治理流程中提供保存依据。`ResolveRetention` 逐一解析必需来源及衍生限制，为本次请求固定业务对象、最小字段、用途、接入方、绝对到期时间和删除责任人。[CP03](../../../platform/capabilities/orchestration.md) 的运行检查点只用于该任务恢复，不自动写成跨任务记忆。
+**许可由谁签发。** 本人范围的写入没有单独的许可签发契约，也不要求调用方提供 `permit_ref`。[CP02](../../../platform/capabilities/authorization.md) 核实本次操作及身份。保存依据是治理流程发布的留存策略版本，登记类别 `memory.retention_policy`，加上来源对象自带的留存许可。`ResolveRetention` 在服务端据此判定，通过时签发一条绑定本次请求的许可记录写入 `mem_grant_binding`，并把 `permit_ref` 放进工具输出。不通过返回 `RETENTION_DENIED`。影响共享对象的派生许可不在此列，它由来源权利人经平台治理流程签发，是 `authorization` 类引用，只出现在 `managed` 的 `save_verified_case`。
+
+`ResolveRetention` 逐一解析必需来源及衍生限制，为本次请求固定业务对象、最小字段、用途、接入方、绝对到期时间和删除责任人。[CP03](../../../platform/capabilities/orchestration.md) 的运行检查点只用于该任务恢复，不自动写成跨任务记忆。
 
 | 写入时的许可 | 允许持久化什么 | 查证后如何继续 |
 | --- | --- | --- |

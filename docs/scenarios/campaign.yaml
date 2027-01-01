@@ -2,32 +2,51 @@
 scenario: campaign@1
 title: 投放预算从候选比较、正式授权到真实观察与案例治理
 environment: fixture_only
+skill_refs:
+  - scenario-analysis@1
+  - strategy-optimization@1
+  - outcome-review@1
+  - case-curation@1
 profiles:
   plan:
     run_id: run_budget_aug_01
     template_ref: campaign-planner@1
     purpose: campaign_planning
     limit: 仅比较方案和验证假设，不配置资金
+    mode: autonomous
   execute:
     run_id: run_budget_apply_01
     template_ref: budget-operator@1
     purpose: campaign_execution
     limit: 精确方案、账户和期间内的一次获批配置
+    mode: managed
+    workflow_ref: budget-limit-apply@1
+    task_ref: task_budget_apply_01
+    trigger: submit_task
   review:
     run_id: run_budget_review_01
-    template_ref: outcome-review@1
+    template_ref: outcome-reviewer@1
     purpose: campaign_review
     limit: 仅限授权范围的实施核对、同窗分析和复盘
+    mode: autonomous
   curate:
     run_id: run_budget_case_01
-    template_ref: case-curation@1
+    template_ref: case-curator@1
     purpose: case_derivation
     limit: 限定证据与拟定受众的候选登记
+    mode: managed
+    workflow_ref: case-candidate-curation@1
+    task_ref: task_budget_case_01
+    trigger: submit_task
   publish:
     run_id: run_budget_pub_01
     template_ref: knowledge-publisher@1
     purpose: case_publication
     limit: 独立审核后登记共享版本，不外发
+    mode: managed
+    workflow_ref: case-publication@1
+    task_ref: task_budget_pub_01
+    trigger: submit_task
 steps:
 
   - id: C01
@@ -35,22 +54,23 @@ steps:
     profile: plan
     needs: []
     internal: ResolveRelease
+    module: CP01
     inputs:
-      problem_ref: budget_aug_plan@1
+      problem_template_ref: discrete_capacity_allocation@1
       metric_ref: new_paying_customer_count@1
       window_ref: campaign_aug_sh@1
     outputs:
-      facts_ref: facts_budget_aug_plan@1
       rule_ref: acq_budget@1
-      amount_unit: CNY_fen
-      total_cap: 8000000
+      cost_basis_ref: acquisition_margin_30d@1
+      currency: CNY
+      total_cap_minor: 8000000
       steps:
         - 2
         - 3
         - 4
         - 5
         - 6
-      step: 1000000
+      step_minor: 1000000
       stress_min: 900
       model_refs:
         - an_response_aug@1
@@ -59,17 +79,126 @@ steps:
         - qr_budget_plan_01
         - qr_response_aug_01
         - qr_demand_aug_01
-    expect: 目标为指定假设下的基准预计增量。旧草案 5 加 5 已超额。
+    expect: 解析问题模板、政策和模型的获准版本。金额用最小货币单位的整数，CNY 的最小单位是分。目标为指定假设下的基准预计增量。旧草案 5 加 5 已超额。
+
+  - id: C01a
+    at: '2026-07-28T09:00:30+08:00'
+    profile: plan
+    needs:
+      - C01
+    skill_refs:
+      - strategy-optimization@1
+    tool: rule.evaluate
+    version: 1
+    arguments:
+      rule_ref: acq_budget@1
+      fact_bindings:
+        purpose: campaign_planning
+        sources:
+          - role: plan_conditions
+            source_type: QUALITY
+            source_ref: qr_budget_plan_01
+          - role: response_model
+            source_type: ANALYSIS
+            source_ref: an_response_aug@1
+          - role: demand_forecast
+            source_type: ANALYSIS
+            source_ref: an_demand_aug@1
+      subject_ref: account_acquisition
+      scenario: campaign_limit_allocation
+      business_at: '2026-07-28T09:00:30+08:00'
+      mode: SIMULATE
+    result:
+      evaluation_ref: eval_budget_aug_plan_01
+      rule_ref: acq_budget@1
+      facts_ref: facts_budget_aug_plan@1
+      subject_ref: account_acquisition
+      mode: SIMULATE
+      status: DECIDED
+      outcome: CONSTRAINTS
+      reason_codes:
+        - CONSTRAINTS_RESOLVED
+      eligible_for_execution_review: false
+      constraint_set_ref: cs_acq_budget_aug@1
+      evidence_refs:
+        - qr_budget_plan_01
+        - an_response_aug@1
+        - an_demand_aug@1
+    expect: 计划事实随调用内联绑定，由规则服务 RUL-03 登记为事实包。约束集只由规则服务产出，此时尚未判定任何候选是否可行。
 
   - id: C02
     at: '2026-07-28T09:01:00+08:00'
     profile: plan
     needs:
-      - C01
+      - C01a
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.simulate
     version: 1
     arguments:
-      problem_ref: budget_aug_plan@1
+      problem:
+        template_ref: discrete_capacity_allocation@1
+        window:
+          start: '2026-08-01'
+          end_exclusive: '2026-09-01'
+          time_zone: Asia/Shanghai
+        facts_ref: facts_budget_aug_plan@1
+        constraint_set_ref: cs_acq_budget_aug@1
+        allocation_basis:
+          operation: replace
+          available_minor: 8000000
+          currency: CNY
+        variables:
+          - key: S
+            unit: minor
+            currency: CNY
+            step: 1000000
+            min_steps: 2
+            max_steps: 6
+          - key: F
+            unit: minor
+            currency: CNY
+            step: 1000000
+            min_steps: 2
+            max_steps: 6
+        response:
+          analysis_ref: an_response_aug@1
+          demand_analysis_ref: an_demand_aug@1
+          metric_ref: new_paying_customer_count@1
+          effect: incremental_vs_no_campaign
+          unit: person
+          interaction: additive_assumed
+          basis: identified_response
+        environments:
+          - key: stress
+            factors:
+              - component_key: S
+                factor: 0.6
+              - component_key: F
+                factor: 1
+          - key: base
+            factors:
+              - component_key: S
+                factor: 1
+              - component_key: F
+                factor: 1
+          - key: upside
+            factors:
+              - component_key: S
+                factor: 1.1
+              - component_key: F
+                factor: 1
+        objectives:
+          - measure: response
+            environment: base
+            direction: max
+          - measure: response
+            environment: stress
+            direction: max
+          - measure: allocated
+            direction: min
+        tie_policy: retain_all
+        cost_basis_ref: acquisition_margin_30d@1
       scenarios:
         - request_key: equal_cut
           allocation_steps:
@@ -86,6 +215,9 @@ steps:
       effect: incremental_vs_no_campaign
       unit: person
       uncertainty_kind: specified_scenarios_only
+      scenario_refs:
+        - sc_budget_aug_s4_f4@1
+        - sc_budget_aug_s5_f3@1
       items:
         - request_key: equal_cut
           item_status: COMPUTED
@@ -109,13 +241,15 @@ steps:
         - an_response_aug@1
         - an_demand_aug@1
         - acq_budget@1
-    expect: 先比较两组用户关心的分配。模型不提供情景概率。
+    expect: 问题随调用内联提交，由决策服务登记为 budget_aug_plan@1，后续步骤传这个引用。先比较两组用户关心的分配。模型不提供情景概率。
 
   - id: C03
     at: '2026-07-28T09:02:00+08:00'
     profile: plan
     needs:
       - C02
+    skill_refs:
+      - strategy-optimization@1
     tool: decision.optimize
     version: 1
     arguments:
@@ -123,33 +257,67 @@ steps:
       solver_ref: bounded_enumeration@1
       max_candidates: 25
     result:
-      run_id: run_budget_aug_01
-      problem_ref: budget_aug_plan@1
-      decision_ref: dec_budget_aug_search@1
-      solver_ref: bounded_enumeration@1
-      status: OPTIMAL
-      proof_ref: proof_budget_aug@1
-      stop_reason: ENUMERATION_COMPLETE
-      objective_unit: person
-      candidate_refs:
-        - sc_budget_aug_s5_f3@1
-      candidate_dataset_ref: ds_budget_aug_candidates@1
-      best_value: 1250
-      bound: 1250
-      limitations: []
-      evidence_refs:
+      schema_version: 1
+      status: PENDING
+      task_ref: task_optimize_budget_aug_01
+      poll_after: '2026-07-28T09:02:20+08:00'
+      tool: decision.optimize@1
+    expect: 求解器要枚举全域，期限内未完成，返回公共挂起结果。
+
+  - id: C03a
+    at: '2026-07-28T09:02:40+08:00'
+    profile: plan
+    needs:
+      - C03
+    skill_refs:
+      - strategy-optimization@1
+    tool: platform.get_task
+    version: 1
+    arguments:
+      task_ref: task_optimize_budget_aug_01
+    result:
+      task_ref: task_optimize_budget_aug_01
+      kind: OPERATION
+      tool: decision.optimize@1
+      status: SUCCEEDED
+      revision: 3
+      created_at: '2026-07-28T09:02:00+08:00'
+      updated_at: '2026-07-28T09:02:35+08:00'
+      result_refs:
+        - search_budget_aug@1
         - ds_budget_aug_candidates@1
-        - acq_budget@1
-        - facts_budget_aug_plan@1
-        - an_response_aug@1
-        - an_demand_aug@1
-    expect: 求解器枚举全域，候选表仍需独立结构和计算复核。
+      result:
+        tool: decision.optimize@1
+        content:
+          run_id: run_budget_aug_01
+          problem_ref: budget_aug_plan@1
+          search_ref: search_budget_aug@1
+          solver_ref: bounded_enumeration@1
+          status: OPTIMAL
+          proof_ref: proof_budget_aug@1
+          stop_reason: ENUMERATION_COMPLETE
+          objective_unit: person
+          scenario_refs:
+            - sc_budget_aug_s5_f3@1
+          candidate_dataset_ref: ds_budget_aug_candidates@1
+          best_value: 1250
+          bound: 1250
+          limitations: []
+          evidence_refs:
+            - ds_budget_aug_candidates@1
+            - acq_budget@1
+            - facts_budget_aug_plan@1
+            - an_response_aug@1
+            - an_demand_aug@1
+    expect: search_ref 只是搜索证据，不是建议，也不能进入执行。候选表仍需独立结构和计算复核。
 
   - id: C04
     at: '2026-07-28T09:03:00+08:00'
     profile: plan
     needs:
-      - C03
+      - C03a
+    skill_refs:
+      - strategy-optimization@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -158,7 +326,7 @@ steps:
       expected_grain:
         - s_steps
         - f_steps
-      control_refs:
+      controls_refs:
         - ctrl_budget_grid@1
     result:
       quality_ref: qr_budget_candidates_01
@@ -199,19 +367,16 @@ steps:
     profile: plan
     needs:
       - C04
+    skill_refs:
+      - strategy-optimization@1
     tool: quality.validate_calculation
     version: 1
     arguments:
       dataset_ref: ds_budget_aug_candidates@1
       method_ref: bounded_enumeration@1
       requirement_ref: budget_domain_check@1
-      basis_refs:
+      controls_refs:
         - ctrl_budget_grid@1
-        - facts_budget_aug_plan@1
-        - acq_budget@1
-        - an_response_aug@1
-        - an_demand_aug@1
-        - qr_budget_candidates_01
     result:
       quality_ref: qr_budget_solver_01
       target:
@@ -261,7 +426,8 @@ steps:
         - item: winner_amount
           expected: 8000000
           observed: 8000000
-          unit: CNY_fen
+          unit: minor_unit
+          currency: CNY
           tolerance: 0
           status: PASS
       evidence_refs:
@@ -277,15 +443,31 @@ steps:
     at: '2026-07-28T09:05:00+08:00'
     profile: plan
     needs:
-      - C01
-      - C03
+      - C01a
+      - C03a
       - C04
       - C05
+    skill_refs:
+      - strategy-optimization@1
     tool: rule.evaluate
     version: 1
     arguments:
       rule_ref: acq_budget@1
-      facts_ref: facts_budget_aug_candidates@1
+      fact_bindings:
+        purpose: campaign_planning
+        sources:
+          - role: plan_constraints
+            source_type: EVALUATION
+            source_ref: eval_budget_aug_plan_01
+          - role: candidates
+            source_type: DATASET
+            source_ref: ds_budget_aug_candidates@1
+          - role: candidate_keys
+            source_type: QUALITY
+            source_ref: qr_budget_candidates_01
+          - role: solver_check
+            source_type: QUALITY
+            source_ref: qr_budget_solver_01
       subject_ref: sc_budget_aug_s5_f3@1
       mode: SIMULATE
       scenario: campaign_limit_allocation
@@ -307,13 +489,15 @@ steps:
         - sc_budget_aug_s5_f3@1
         - an_response_aug@1
         - an_demand_aug@1
-    expect: 受信流程用 C01 的冻结计划、C03 候选表及 C04、C05 核验记录派生候选事实包，校验所选 5 加 3 的约束。试算只能支持建议，不能据此配置。
+    expect: 候选事实随调用内联绑定 C01a 的计划判定、C03a 的候选表及 C04、C05 的核验记录，由规则服务 RUL-03 登记为 facts_budget_aug_candidates@1。校验所选 5 加 3 的约束。试算只能支持建议，不能据此配置。
 
   - id: C07
     at: '2026-07-28T09:06:00+08:00'
     profile: plan
     needs:
       - C06
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.evaluate_roi
     version: 1
     arguments:
@@ -328,7 +512,6 @@ steps:
       scenario_ref: sc_budget_aug_s5_f3@1
       assessment_ref: assess_roi_s5f3@1
       currency: CNY
-      amount_scale: 2
       incremental_cost_minor: 8000000
       contribution_before_cost_minor: 12500000
       net_contribution_minor: 4500000
@@ -345,6 +528,8 @@ steps:
     profile: plan
     needs:
       - C06
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.evaluate_risk
     version: 1
     arguments:
@@ -371,13 +556,15 @@ steps:
       evidence_refs:
         - sc_budget_aug_s5_f3@1
         - acquisition_pressure@1
-    expect: 承压余量 30 人。无概率模型，不能回填违约概率。
+    expect: 承压余量只在这里计算一次，为 30 人。无概率模型，不能回填违约概率。
 
   - id: C09
     at: '2026-07-28T09:08:00+08:00'
     profile: plan
     needs:
       - C05
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.evaluate_roi
     version: 1
     arguments:
@@ -392,7 +579,6 @@ steps:
       scenario_ref: sc_budget_aug_s4_f4@1
       assessment_ref: assess_roi_s4f4@1
       currency: CNY
-      amount_scale: 2
       incremental_cost_minor: 8000000
       contribution_before_cost_minor: 12200000
       net_contribution_minor: 4200000
@@ -409,6 +595,8 @@ steps:
     profile: plan
     needs:
       - C05
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.evaluate_risk
     version: 1
     arguments:
@@ -447,6 +635,8 @@ steps:
       - C08
       - C09
       - C10
+    skill_refs:
+      - scenario-analysis@1
     tool: decision.compare_strategies
     version: 1
     arguments:
@@ -459,7 +649,7 @@ steps:
         - assess_risk_s5f3@1
         - assess_roi_s4f4@1
         - assess_risk_s4f4@1
-      search_decision_ref: dec_budget_aug_search@1
+      search_ref: search_budget_aug@1
     result:
       run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
@@ -481,30 +671,168 @@ steps:
         - assess_risk_s4f4@1
         - eval_budget_aug_01
         - ds_budget_aug_candidates@1
-        - dec_budget_aug_search@1
-    expect: 选中 5 加 3 作为建议，保留按不同风险目标选择 4 加 4 的依据。
+        - search_budget_aug@1
+    expect: 选中 5 加 3 作为建议，保留按不同风险目标选择 4 加 4 的依据。decision_ref 只表示建议，执行入口不接受它。
+
+  - id: C11a
+    at: '2026-07-30T09:30:00+08:00'
+    profile: execute
+    needs:
+      - C11
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: budget-limit-apply@1
+      inputs:
+        decision_ref: dec_budget_aug@1
+        target_ref: account_acquisition
+        period_ref: campaign_aug_sh@1
+      idempotency_key: idem_budget_apply_flow_01
+      deadline_at: '2026-08-01T00:00:00+08:00'
+    result:
+      task_ref: task_budget_apply_01
+      workflow_ref: budget-limit-apply@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-07-30T09:30:00+08:00'
+      poll_after: '2026-07-30T09:30:10+08:00'
+      deadline_at: '2026-08-01T00:00:00+08:00'
+    expect: 想让建议落地只能提交具名流程。提交者不能携带选择、交付意图或批准。
+
+  - id: C11b
+    at: '2026-07-30T09:31:00+08:00'
+    profile: execute
+    needs:
+      - C11a
+    tool: platform.get_task
+    version: 1
+    arguments:
+      task_ref: task_budget_apply_01
+    result:
+      task_ref: task_budget_apply_01
+      kind: WORKFLOW
+      workflow_ref: budget-limit-apply@1
+      status: WAITING_INPUT
+      revision: 3
+      created_at: '2026-07-30T09:30:00+08:00'
+      updated_at: '2026-07-30T09:30:20+08:00'
+      deadline_at: '2026-08-01T00:00:00+08:00'
+      poll_after: '2026-07-30T09:35:00+08:00'
+      waits:
+        - wait_id: wait_budget_choice_01
+          state: WAITING_INPUT
+          reason_code: BUSINESS_CHOICE_REQUIRED
+          summary: 等待业务负责人在建议的可选范围内选定一个方案
+          resolvable_by: RESOLVE_TASK
+          expected_resolution: SELECTION
+          candidate_refs:
+            - sc_budget_aug_s5_f3@1
+            - sc_budget_aug_s4_f4@1
+          expires_at: '2026-07-30T18:00:00+08:00'
+    expect: 流程停在等待业务选择。可选范围取自建议，不能另填方案。
+
+  - id: C11c
+    at: '2026-07-30T09:40:00+08:00'
+    profile: execute
+    needs:
+      - C11b
+    tool: platform.resolve_task
+    version: 1
+    arguments:
+      task_ref: task_budget_apply_01
+      wait_id: wait_budget_choice_01
+      expected_revision: 3
+      idempotency_key: resolve_budget_choice_01
+      resolution:
+        type: SELECTION
+        selected_refs:
+          - sc_budget_aug_s5_f3@1
+        note: 按基准增量优先，接受承压余量少 26 人
+    result:
+      task_ref: task_budget_apply_01
+      wait_id: wait_budget_choice_01
+      resolution_state: ACCEPTED
+      status: RUNNING
+      revision: 4
+      poll_after: '2026-07-30T09:40:10+08:00'
+    expect: 业务负责人提交选择。这一步只解除等待，不能提供批准。
+
+  - id: C11d
+    at: '2026-07-30T09:40:05+08:00'
+    profile: execute
+    needs:
+      - C11c
+    internal: RegisterChoice
+    module: DEC-06
+    inputs:
+      decision_ref: dec_budget_aug@1
+      selected_scenario_ref: sc_budget_aug_s5_f3@1
+      target_ref: account_acquisition
+      period_ref: campaign_aug_sh@1
+      wait_id: wait_budget_choice_01
+      expected_choice_rev: 0
+    outputs:
+      choice_ref: choice_budget_aug@1
+      choice_rev: 1
+      event_type: decision.choice.recorded
+    expect: 受信步骤据选择调用决策服务的管理接口，登记 choice_ref。选择不修改历史建议，也不直接向渠道下发。并发选择只接受一个。
+
+  - id: C11e
+    at: '2026-07-30T09:45:00+08:00'
+    profile: execute
+    needs:
+      - C11d
+    internal: RegisterIntent
+    module: ACT-02
+    inputs:
+      action: action.trigger_workflow
+      choice_ref: choice_budget_aug@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      target_ref: account_acquisition
+      target_workflow_ref: set_channel_limits@1
+      period_ref: campaign_aug_sh@1
+      currency: CNY
+      amounts_minor:
+        S: 5000000
+        F: 3000000
+      success_condition: APPLIED
+      idempotency_key: idem_budget_aug_01
+    outputs:
+      intent_ref: int_budget_aug@1
+      parameter_set_ref: limits_aug_s5_f3@1
+      expected_target_version: account_pre_aug@3
+      wait_id: wait_budget_apr_01
+      state: WAITING_APPROVAL
+    expect: 交付意图由交付服务 ACT-02 登记，参数集随清单冻结。流程随即送审并进入等待，等待只由企业审批系统的结论解除。
 
   - id: C12
     at: '2026-07-30T10:00:00+08:00'
     profile: execute
     needs:
-      - C11
+      - C11e
     internal: CheckApproval
+    module: CP02
     inputs:
-      decision_ref: dec_budget_aug@1
+      approval_ref: apr_budget_aug_01
+      intent_ref: int_budget_aug@1
+      approved_item: choice_budget_aug@1
       scenario_ref: sc_budget_aug_s5_f3@1
       target_ref: account_acquisition
-      approved_amounts_fen:
+      parameter_set_ref: limits_aug_s5_f3@1
+      currency: CNY
+      approved_amounts_minor:
         S: 5000000
         F: 3000000
       period_ref: campaign_aug_sh@1
-      approval_ref: apr_budget_aug_01
-      intent_ref: int_budget_aug@1
+      claim: true
+      claim_key: idem_budget_aug_01
     outputs:
-      parameter_set_ref: limits_aug_s5_f3@1
-      expected_target_version: account_pre_aug@3
+      status: CLAIMED
       claim_ref: claim_apr_budget_aug_01
-    expect: 独立批准绑定具体渠道、额度、账户、期间、目标版本和流程。
+      issuer: enterprise_approval
+      action: action.trigger_workflow
+      max_effects: 1
+    expect: 独立批准来自企业审批系统，绑定业务选择、具体渠道、额度、账户、期间、目标版本和流程。一次性批准经 ApprovalClaimPort 由 CP02 的审批占用账原子占用。
 
   - id: C13
     at: '2026-07-31T09:00:00+08:00'
@@ -512,6 +840,7 @@ steps:
     needs:
       - C12
     internal: BindFacts
+    module: RUL-03
     inputs:
       account_ref: account_acquisition
       target_version: account_pre_aug@3
@@ -519,9 +848,10 @@ steps:
       rule_ref: acq_budget@1
     outputs:
       facts_ref: facts_budget_aug_live@1
-      available_fen: 8000000
-      occupied_fen: 0
-      pending_fen: 0
+      currency: CNY
+      available_minor: 8000000
+      occupied_minor: 0
+      pending_minor: 0
       quality_ref: qr_budget_live_01
       model_still_applicable: true
     expect: 使用提交时的实际账户、政策和已占用信息。条件变化须退回原流程重新审核。
@@ -572,8 +902,8 @@ steps:
       approval_ref: apr_budget_aug_01
       idempotency_key: idem_budget_aug_01
       target_ref: account_acquisition
-      workflow_ref: set_channel_limits@1
-      decision_ref: dec_budget_aug@1
+      target_workflow_ref: set_channel_limits@1
+      choice_ref: choice_budget_aug@1
       scenario_ref: sc_budget_aug_s5_f3@1
       evaluation_ref: eval_budget_aug_live_01
       parameter_set_ref: limits_aug_s5_f3@1
@@ -582,7 +912,7 @@ steps:
       operation_id: op_budget_aug_01
       intent_ref: int_budget_aug@1
       target_ref: account_acquisition
-      decision_ref: dec_budget_aug@1
+      choice_ref: choice_budget_aug@1
       workflow_instance_ref: wf_budget_aug_01
       status: ACCEPTED
       receipt_ref: rcpt_budget_aug_accepted_01
@@ -591,7 +921,7 @@ steps:
         - channel_f
       next_step: RECONCILE
       resubmit_allowed: false
-    expect: 同账户和期间原子占额。当前只收到受理编号，不得宣称已生效。
+    expect: 受信步骤调用，执行入口只接受 choice_ref。同账户和期间原子占额。当前只收到受理编号，不得宣称已生效。
 
   - id: C16
     at: '2026-08-01T00:01:00+08:00'
@@ -607,7 +937,7 @@ steps:
       status: SUCCEEDED
       effect: APPLIED
       target_ref: account_acquisition
-      decision_ref: dec_budget_aug@1
+      choice_ref: choice_budget_aug@1
       workflow_instance_ref: wf_budget_aug_01
       receipt_ref: rcpt_budget_aug_applied_01
       confirmed_at: '2026-08-01T00:01:00+08:00'
@@ -621,6 +951,7 @@ steps:
     needs:
       - C16
     internal: summarize
+    module: ANA-03
     inputs:
       scope_ref: scope_budget_aug_sf@1
       period_ref: campaign_aug_sh@1
@@ -631,9 +962,10 @@ steps:
       method_ref: same_window_utilization@1
     outputs:
       analysis_ref: an_budget_aug_observed@1
-      approved_fen: 8000000
-      applied_fen: 8000000
-      settled_fen:
+      currency: CNY
+      approved_minor: 8000000
+      applied_minor: 8000000
+      settled_minor:
         S: 4900000
         F: 2900000
       utilization: 0.975
@@ -645,16 +977,15 @@ steps:
     profile: review
     needs:
       - C17
+    skill_refs:
+      - outcome-review@1
     tool: quality.validate_calculation
     version: 1
     arguments:
       analysis_ref: an_budget_aug_observed@1
       method_ref: same_window_utilization@1
       requirement_ref: budget_observation@1
-      basis_refs:
-        - rcpt_budget_aug_applied_01
-        - qr_spend_aug_01
-        - qr_first_paid_aug_01
+      controls_refs:
         - ctrl_budget_finance_aug@1
     result:
       quality_ref: qr_budget_observed_01
@@ -669,13 +1000,15 @@ steps:
         - item: applied_limit
           expected: 8000000
           observed: 8000000
-          unit: CNY_fen
+          unit: minor_unit
+          currency: CNY
           tolerance: 0
           status: PASS
         - item: settled_spend
           expected: 7800000
           observed: 7800000
-          unit: CNY_fen
+          unit: minor_unit
+          currency: CNY
           tolerance: 0
           status: PASS
         - item: utilization
@@ -702,15 +1035,19 @@ steps:
     profile: review
     needs:
       - C18
+    skill_refs:
+      - outcome-review@1
     tool: memory.track_outcome
     version: 1
     arguments:
       assessment_kind: observation
-      decision_ref: dec_budget_aug@1
-      operation_id: op_budget_aug_01
+      choice_ref: choice_budget_aug@1
+      execution_status: PLATFORM
+      operation_ids:
+        - op_budget_aug_01
       receipt_refs:
         - rcpt_budget_aug_applied_01
-      actual_scope_ref: scope_budget_aug_sf@1
+      confirmed_scope_ref: scope_budget_aug_sf@1
       period:
         start: '2026-08-01T00:00:00+08:00'
         end_exclusive: '2026-09-01T00:00:00+08:00'
@@ -718,13 +1055,15 @@ steps:
       analysis_ref: an_budget_aug_observed@1
       quality_refs:
         - qr_budget_observed_01
-      permit_ref: grant_budget_review@1
       expected_outcome_ref: null
       idempotency_key: budget_observed_01
     result:
       outcome_ref: out_budget_aug@1
-      operation_id: op_budget_aug_01
+      choice_ref: choice_budget_aug@1
+      operation_ids:
+        - op_budget_aug_01
       execution: CONFIRMED
+      permit_ref: grant_budget_review@1
       confirmed_scope_ref: scope_budget_aug_sf@1
       confirmed_effect_ref: rcpt_budget_aug_applied_01
       findings:
@@ -750,41 +1089,95 @@ steps:
           reason: missing_incremental_and_finance_evidence
       next_conditions:
         - 取得成熟财务证据，另核实能否构造有效对照
-    expect: 只登记获准的复盘。增量无法识别，财务观察仍未成熟。
+    expect: 本人范围的写入，直接调用并带 idempotency_key。留存许可由服务端按策略判定后在输出返回，调用方不提供。增量无法识别，财务观察仍未成熟。
+
+  - id: C19a
+    at: '2026-09-08T08:50:00+08:00'
+    profile: curate
+    needs:
+      - C19
+    skill_refs:
+      - case-curation@1
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: case-candidate-curation@1
+      inputs:
+        outcome_ref: out_budget_aug@1
+        proposed_audience_ref: aud_campaign_review@1
+        requested_until: '2026-12-01T00:00:00+08:00'
+      idempotency_key: idem_budget_case_flow_01
+    result:
+      task_ref: task_budget_case_01
+      workflow_ref: case-candidate-curation@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-09-08T08:50:00+08:00'
+      poll_after: '2026-09-08T08:50:10+08:00'
+    expect: 登记共享案例候选是影响共享对象的写入，只能经具名流程。自主模式只整理候选稿。
 
   - id: C20
     at: '2026-09-08T09:00:00+08:00'
     profile: curate
     needs:
-      - C19
+      - C19a
     internal: ResolveRetention
+    module: MEM-01
     inputs:
-      review_ref: out_budget_aug@1
+      outcome_ref: out_budget_aug@1
       requested_use: case_derivation
       proposed_audience_ref: aud_campaign_review@1
-      source_grant: grant_budget_derivation@1
+      requested_until: '2026-12-01T00:00:00+08:00'
     outputs:
-      sanitized_draft_ref: draft_budget_case@1
-      verification_ref: verify_budget_case@1
+      derivation_permit_ref: grant_budget_derivation@1
       expires_at: '2026-12-01T00:00:00+08:00'
       allow_evaluation: false
-    expect: 取得额外派生许可，独立核验证据和脱敏稿。不能只用原复盘许可。
+    expect: 取得额外派生许可。不能只用原复盘许可，也不授权转作评测样本。
+
+  - id: C20a
+    at: '2026-09-08T09:03:00+08:00'
+    profile: curate
+    needs:
+      - C20
+    internal: RecordCaseVerification
+    module: MEM-06
+    inputs:
+      outcome_ref: out_budget_aug@1
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      evidence_refs:
+        - an_budget_aug_observed@1
+        - qr_budget_observed_01
+        - rcpt_budget_aug_applied_01
+      reviewer_ref: reviewer_campaign_facts
+    outputs:
+      verification_ref: verify_budget_case@1
+    expect: 独立复核人经记忆服务的受限管理接口登记事实复核。复核人不能是候选作者。
 
   - id: C21
     at: '2026-09-08T09:05:00+08:00'
     profile: curate
     needs:
-      - C20
+      - C20a
+    skill_refs:
+      - case-curation@1
     tool: memory.save_verified_case
     version: 1
     arguments:
-      review_ref: out_budget_aug@1
+      outcome_ref: out_budget_aug@1
       evidence_refs:
         - an_budget_aug_observed@1
         - qr_budget_observed_01
         - rcpt_budget_aug_applied_01
       verification_ref: verify_budget_case@1
-      sanitized_draft_ref: draft_budget_case@1
+      sanitized_draft:
+        title: 归属人数不能直接当作增量
+        body: 归属人数用于描述实际观察。估计新增人数还需要有效对照。
+        applicability:
+          - 有渠道归属口径且缺少对照的投放复盘
+        exclusions:
+          - 已有有效实验或因果识别的评估
+        counter_examples:
+          - 把归属人数与预估增量相减求预测误差
       content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
       derivation_permit_ref: grant_budget_derivation@1
       proposed_audience_ref: aud_campaign_review@1
@@ -794,34 +1187,71 @@ steps:
     result:
       case_ref: case_budget_aug@1
       state: PENDING_PUBLICATION_REVIEW
+      sanitized_draft_ref: draft_budget_case@1
       content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
       proposed_audience_ref: aud_campaign_review@1
       expires_at: '2026-12-01T00:00:00+08:00'
       published: false
-    expect: 仅生成受限候选。脱敏稿不暴露原始数字和底稿。
+    expect: 受信步骤调用。脱敏稿随调用内联提交并登记为 draft_budget_case@1，不暴露原始数字和底稿。仅生成受限候选。
+
+  - id: C21a
+    at: '2026-09-10T08:50:00+08:00'
+    profile: publish
+    needs:
+      - C21
+    skill_refs:
+      - case-curation@1
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: case-publication@1
+      inputs:
+        case_ref: case_budget_aug@1
+        content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+        audience_ref: aud_campaign_review@1
+        valid_from: '2026-09-10T09:00:00+08:00'
+        valid_to_exclusive: '2026-12-01T00:00:00+08:00'
+      idempotency_key: idem_budget_pub_flow_01
+    result:
+      task_ref: task_budget_pub_01
+      workflow_ref: case-publication@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-09-10T08:50:00+08:00'
+      poll_after: '2026-09-10T08:50:10+08:00'
+    expect: 发布案例另走一条具名流程，与候选登记的权限分开。
 
   - id: C22
     at: '2026-09-10T08:58:00+08:00'
     profile: publish
     needs:
-      - C21
+      - C21a
     internal: CheckApproval
+    module: CP02
     inputs:
-      case_ref: case_budget_aug@1
+      approval_ref: apr_budget_case_01
+      approved_item: case_budget_aug@1
       content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
       audience_ref: aud_campaign_review@1
       valid_from: '2026-09-10T09:00:00+08:00'
       valid_to_exclusive: '2026-12-01T00:00:00+08:00'
+      claim: true
+      claim_key: publish_budget_case_01
     outputs:
-      approval_ref: apr_budget_case_01
+      status: CLAIMED
       claim_ref: claim_apr_budget_case_01
-    expect: 获权的领域与资料治理负责人独立批准。
+      issuer: enterprise_approval
+      action: knowledge.publish_case
+      max_effects: 1
+    expect: 获权的领域与资料治理负责人在企业审批系统独立批准。批准经 ApprovalClaimPort 占用一次。
 
   - id: C23
     at: '2026-09-10T09:00:00+08:00'
     profile: publish
     needs:
       - C22
+    skill_refs:
+      - case-curation@1
     tool: knowledge.publish_case
     version: 1
     arguments:
@@ -842,4 +1272,4 @@ steps:
       valid_to_exclusive: '2026-12-01T00:00:00+08:00'
       index_state: PENDING
       provenance_ref: prov_budget_review@1
-    expect: 只登记文档版本。索引尚未可查，未授权转发或评测。
+    expect: 受信步骤调用。只登记文档版本。索引尚未可查，未授权转发或评测。

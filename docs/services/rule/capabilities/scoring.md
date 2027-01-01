@@ -14,8 +14,8 @@
 | --- | --- |
 | 调用者 | 评分卡使用者、决策求解器 |
 | 输入 → 输出 | 已绑定分项或获准政策参数 → `ScoreBreakdown` 或 `ConstraintSet` |
-| 配置与边界 | 固定权重、边界、单位和精度。分项贡献与总分可复算。约束对应原条款，求解和资源占用归下游 |
-| 核对记录 | [`rule_version`](../data-model.md#table-rule-version) · [`rule_evaluation_item`](../data-model.md#table-rule-evaluation-item) |
+| 配置与边界 | 固定权重、边界、单位和精度。分项贡献与总分可复算。`ConstraintSet` 只在本模块产出并登记为 `constraint_set_ref`，约束对应原条款，求解、余量计算和资源占用归下游 |
+| 核对记录 | [`rule_version`](../data-model.md#table-rule-version) · [`rule_evaluation_item`](../data-model.md#table-rule-evaluation-item) · [`rule_constraint_set`](../data-model.md#table-rule-constraint-set) |
 | 协作模块 | [RUL-04 条款求值与裁决](evaluation.md) · [DEC-02 约束与判定](../../decision/capabilities/constraints.md) |
 | 主责入口 | [`rule.calculate_score`](../contracts/README.md#calculate_score) |
 
@@ -56,7 +56,7 @@
 
 这里让履约风险为 74.99 分，资金暴露为 50 分。两项贡献为 44.994 和 20，原始总分 64.994，显示一位小数时为 65.0。复核规则仍未命中。将第一项改为 75 分，原始总分恰为 65 才触发复核。
 
-评分记录按 `score_ref` 绑定主体、评分卡版本、原始事实引用、贡献和未舍入总分。后续政策使用时，由受信流程把这个引用及核验依据登记到派生事实包，再向 `rule.evaluate` 提交新的 `facts_ref`。原始事实和评分不得互相依赖。直接传显示分值、沿用另一位客户的分数或拼接新版权重都应在绑定阶段拒绝。
+评分记录按 `score_ref` 绑定主体、评分卡版本、原始事实引用、贡献和未舍入总分。后续政策使用时，把这个引用作为 `fact_bindings` 中 `source_type=SCORE` 的来源，由 RUL-03 登记派生事实包并返回新的 `facts_ref`。原始事实和评分不得互相依赖。直接传显示分值、沿用另一位客户的分数或拼接新版权重都应在绑定阶段拒绝。
 
 ### 预算约束
 
@@ -69,7 +69,7 @@
 | S 6 万、F 2 万 | 8 万，满足单渠道上下限和步长 | 854 | 违反承压要求 |
 | S 6 万、F 3 万 | 9 万，超过总上限 | 无需继续 | 拒绝超额 |
 
-规则以结构化约束集和版本供给[决策服务](../../decision/architecture.md#case)，求解器对批准的预测输入进行比较。[投放案例](../../../scenarios/campaign.yaml)将计划、试算和执行分开留证。
+规则以结构化约束集和版本供给[决策服务](../../decision/architecture.md#case)。取约束的做法是以计划事实对 `acq_budget@1` 调用 `rule.evaluate`，得到 `DECIDED / CONSTRAINTS` 和 `constraint_set_ref`，决策问题直接引用它。决策服务只把约束集投影为求解器形式，不另写约束。上表的承压预测和判断一列用于阅读，规则对候选只返回 `SATISFIED` 或 `VIOLATED` 及理由码，**余量数值只由 `decision.evaluate_risk` 计算一次**。[投放案例](../../../scenarios/campaign.yaml)将计划、试算和执行分开留证。
 
 计划事实 `facts_budget_aug_plan@1` 只描述问题和边界。候选形成后，从已核验的 `ds_budget_aug_candidates@1` 和计划事实派生 `facts_budget_aug_candidates@1`。`eval_budget_aug_01` 是其中 `sc_budget_aug_s5_f3@1` 的单项试算，供 `dec_budget_aug@1` 引用。
 
@@ -79,7 +79,7 @@
 
 ### 约束投影的单位核对
 
-`ConstraintSet` 保留变量、单位、上下界、步长、联合约束、适用时间、响应模型版本及条款来源。预算按整数分校验，一档为 1,000,000 分。每个渠道先核对步长整除和单项区间，再看总额和承压估计。即便 50,001 元加 29,999 元正好为 8 万元，两项步长都不合规。不得把两项先舍入到万再送求解器。
+`ConstraintSet` 保留变量、单位、上下界、步长、联合约束、适用时间、适用环境及条款来源。预算按最小货币单位的整数校验并带币种，字段以 `_minor` 结尾，一档为 1,000,000 分。每个渠道先核对步长整除和单项区间，再看总额和承压估计。即便 50,001 元加 29,999 元正好为 8 万元，两项步长都不合规。不得把两项先舍入到万再送求解器。
 
 ## 验收方法
 

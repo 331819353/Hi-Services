@@ -13,7 +13,7 @@
 | 交接项 | 设计约定 |
 | --- | --- |
 | 调用方和内部接口 | 导出入口调用 `encodeOffice`，全部格式在冻结前调用 `inspectContent` |
-| 输入 → 产出 | 文档或视图、文件要求、受众 → 字节、内容检查和位置映射 |
+| 输入 → 产出 | 文档或视图、文件要求、受众 → 字节、内容检查、位置映射，以及文件自己的 `manifest_ref` 与 `claim_manifest_ref` |
 | 必须守住的边界 | 按实际产物检查可见与隐藏内容、格式、安全和可读性。无权给出独立业务复核结论 |
 | 核对记录 | [`visualization_job`](../data-model.md#table-visualization-job) · [`visualization_artifact`](../data-model.md#table-visualization-artifact) |
 | 协作模块 | [VIS-02 内容绑定](evidence-binding.md) · [QUALITY-05 成品证据与受众](../../quality/capabilities/evidence-review.md) |
@@ -29,7 +29,7 @@
 | PowerPoint | 关键限制语与正文同页，检查图表内嵌工作簿、裁剪区域、备注、批注、作者信息和链接 | 删除未授权信息，核验新版本的正文和附属对象 |
 | 两者共用 | 按证据映射逐项比对关键值与单位，校验内容摘要、可下载人、文件权限、有效期和水印 | 缺少检查时不给下载链接，源报告仍按其自身状态使用 |
 
-`qr_paid_report_42` 只检查报告。`file_paid_0608_xlsx@1` 的文件检查和 `qr_paid_export_42` 均针对最终文件。换成 PPT 后不沿用 Excel 的检查或外发凭据。若用户仅申请导出，结束于授权下载。交付给经营群详见[交付与执行服务](../../action/architecture.md#case)。
+`qr_paid_report_42` 只检查报告。`file_paid_0608_xlsx@1` 的文件检查和 `qr_paid_export_42` 均针对最终文件。导出输出直接返回该文件的 `claim_manifest_ref`（示例为 `cm_paid_export_42`），与 `artifact_ref` 一起交给 [`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence) 即可送独立复核，不必再到登记中反查。导出声明为 `async_capable`，文件较大时先返回挂起结果，终态结果仍按同一输出结构校验。换成 PPT 后不沿用 Excel 的检查或外发凭据。若用户仅申请导出，结束于受信查看器内的授权下载。交付给经营群详见[交付与执行服务](../../action/architecture.md#case)。
 
 <a id="boundary"></a>
 

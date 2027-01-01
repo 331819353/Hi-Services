@@ -61,18 +61,18 @@
 
 ### 输入与输出责任
 
-平台注入运行与主体上下文，字段见[平台身份契约](../../platform/capabilities/authorization.md#identity)。`ResolveRelease` 绑定版本，`Authorize` 与 `ResolveRef` 校验当前委托和对象。`CheckUse` 核实证据适用性，`CheckApproval` 复核配置与订阅变更。`Reserve`、`Settle` 管理预算与未决占用。`RegisterEdges` 登记观测依赖，`AppendAudit` 记录配置、接手、更正和停用。以下模块间调用属于内部接口，不增加 MCP 工具。
+平台注入运行与主体上下文，字段见[平台身份契约](../../platform/capabilities/authorization.md#identity)。`ResolveRelease` 绑定版本，`Authorize` 与 `ResolveRef` 校验当前委托和对象。`CheckUse` 核实证据适用性，`CheckApproval` 复核配置与订阅变更。`Reserve`、`Settle` 管理预算与未决占用。`RegisterEdges` 登记观测依赖，`AppendAudit` 记录配置、接手、更正和停用。正式判定经规则服务的内部接口 `EvaluateBatch` 取得，监控单向依赖规则，规则不回调监控。统计方法版本取自分析服务的方法目录。事故接手、静默和归档经[管理接口](contracts/README.md#admin)进入 `AdvanceIncident`。以下模块间调用属于内部接口，不增加 MCP 工具。
 
 | 步骤 | 输入与处理 | 输出、事务或失败处理 |
 | --- | --- | --- |
 | 1. `PlanWindow` | 根据触发、监控 ID 和生效日历确定对象键、上海时间 6 月 8 日零时至 9 日零时的窗口及 6 月 1 日基期 | `WindowSpec` 保存首查、截止、最晚追赶、两期边界和责任版本。重复触发复用窗口 |
 | 2. `CollectObservation` | 取 `snap_stock_08`，检查两期完整清单、状态快照、互斥组、版本和授权。质量凭据 `qr_stock_source_08`、`qr_stock_keys_08` 于 08:55 至 08:56 取得 | 使用 `ds_stock_by_group@1`。缺行、重复、负库存或日末未闭合时转质量分支，不产生经营判断 |
-| 3. `AssessWindow` | 08:58 复查 `calc_stock_08` 与 `qr_stock_calc_08`。城市缺货组合 2/60 到 5/60，县域 2/40 到 3/40，总体 4/100 到 8/100 | 09:00 `facts_stock_0608@1` 按 `stockout_high@1` 正式判定。两期各 100 对、当期 0.08、差值 +4 个百分点，生成 `eval_stock_0608_01`，等级 `WARNING` |
+| 3. `AssessWindow` | 08:58 复查 `calc_stock_08` 与 `qr_stock_calc_08`。城市缺货组合 2/60 到 5/60，县域 2/40 到 3/40，总体 4/100 到 8/100 | 09:00 以内联事实绑定交规则服务登记 `facts_stock_0608@1`，按 `stockout_high@1` 正式判定。两期各 100 对、当期 0.08、差值 +4 个百分点，生成 `eval_stock_0608_01`，等级 `WARNING` |
 | 4. `AdvanceIncident` | 提交有效观测 `obs_stock_0608@1`，检查对象下没有同类在途事故 | 一次提交 `alert_stock_0608@1` 与 `evt_stock_0608_open_01`。仅凭工具返回文本不改变状态 |
 | 5. `MatchSubscription` | 核验事件顺序、有效状态、订阅、静默与目标范围 | `DispatchCandidate` 包含事件、订阅、受众规则、模板和目标。仅查询建议时结束。获准独立流程可另校验 `ticket_stock_0608@1` 与 `qr_stock_ticket_08` |
 | 6. 编排器与交付服务 | 固定 `int_stock_ticket@1`、`apr_stock_ticket_01` 后登记 `op_stock_ticket_01` | 09:05 以 `rcpt_stock_ticket_created_01` 查证目标工单存在。该回执不能作为门店恢复、已下单或库存补齐依据 |
 
-[运行平台的事件封套](../../platform/capabilities/events.md#schedule)使用带域的事件类型。本例将领域内 `OPENED` 映射为 `alert.opened`，`aggregate_id=alert_stock_0608`，`revision=1`，`payload_ref=alert_stock_0608@1`，两层共用 `evt_stock_0608_open_01`。订阅条件匹配的是封套校验后解析出的领域类型。遇到未知版本或未经登记的映射则隔离，不能猜测同义名称。
+[运行平台的事件封套](../../platform/capabilities/events.md#schedule)使用带域的事件类型。本例将领域内 `OPENED` 映射为已登记的事件类型 `monitoring.incident.opened`，`aggregate_id=alert_stock_0608`，`revision=1`，`payload_ref=alert_stock_0608@1`，两层共用 `evt_stock_0608_open_01`。订阅条件匹配的是封套校验后解析出的领域类型。遇到未知版本或未经登记的映射则隔离，不能猜测同义名称。
 
 数据到齐与否先看每个必需分区的覆盖承诺。用所有有效水位中的最小边界核对窗口结束时刻，缺少任一必需项便不能判满。截止时已有有效快照则继续，未经确认不得用“查询刚刚返回”代替完整性。这里的截止约束来源就绪，不改变下游调用的授权时限。08:59 对 `calc_stock_08` 的 `CheckUse` 只用于本次监控分级，09:00 的正式判定与随后建单分别使用各自有效的受信调用上下文。若截止时已证实缺数，独立生成供数事故。读取质量记录超时只能说明尚未核实，不能据此判定来源迟到。后续补齐重新取快照与质量凭据。供数事故在权威分区齐备且复核通过后恢复，不沿用业务事故的两日恢复条件。
 

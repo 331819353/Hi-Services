@@ -2,11 +2,13 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/quality.yaml) · [本服务逐项评审](../../architecture/capability-review.md#quality)
 
-> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 质量服务](../../architecture/README.md#quality)。面向业务负责人、分析师、数据治理与平台工程师、RDE 和 Agent 接入方。数据、阈值、检查记录和接口报文均为设计示例。
+> **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 质量服务](../../architecture/README.md#quality)。面向业务负责人、分析师、数据治理与平台工程师、RDE 和 Agent 接入方。数据、阈值、检查记录和接口报文均为设计示例。本目录已按 [v0.4 修订决议](../../architecture/revision-v0.4.md#control) 修订，契约为目录 v0.2。
 
 质量服务回答**这份数据或结论，能否在当前时间、指定用途和受众范围内使用，有什么证据**。它出具绑定确切对象的核验记录 `quality_ref`，写明预期、观测、依据、有效条件和限制。任何工具执行成功、Dataset 写完、文件存在或业务负责人已经审批，都不能单独证明内容可用。
 
-**一次检查只对已声明的对象、范围和用途负责。** 运行时把检查记录作为使用条件之一。源就绪、结果结构、计算正确性、报告或工单正文各自有核验对象，不能用一条“通过”覆盖整次任务。
+**质量服务只签发结论，不负责强制。** Skill 或流程请求检查，质量服务签发 `quality_ref`，强制只在消费入口由服务端调用 CP02 `CheckUse` 完成，CP02 经只读接口 `GetAttestation` 读取已签发的结论。同一对象、用途和时效内，工具复用已有记录。
+
+**一次检查只对已声明的对象、范围和用途负责。** 消费入口把检查记录作为使用条件之一。源就绪、结果结构、计算正确性、报告或工单正文各自有核验对象，不能用一条“通过”覆盖整次任务。
 
 **业务专题**　[一次日报](architecture.md#case) · [责任分工](#boundaries) · [记录与判定](data-model.md#model) · [源就绪](capabilities/readiness.md#readiness) · [数据与计算](capabilities/dataset-validation.md#calculation) · [差异对账](capabilities/reconciliation.md#reconcile) · [产物检查](capabilities/evidence-review.md#release) · [重检与传播](capabilities/validity.md#recheck) · [Skills](contracts/README.md#skills)
 
@@ -37,7 +39,7 @@
 | 分析服务 | 方法、输入、统计单位、分母、结果、适用前提与限制 | 复算结果，核对前提与证据强度。无法自动判断的实验设计、模型或因果识别问题转专业复核 |
 | 规则、监控服务 | 政策阈值、触发条件、检测计划和事故处理 | 质量阈值决定事实可用性。指标异常但证据充分时可通过质量检查，另由规则与监控处理经营风险 |
 | 展示、交付服务 | 固定产物、逐项主张、格式、受众、交付意图与回执 | 验证内容、引用和披露范围。执行身份、收件人权限、审批和实际发送由交付链路确认 |
-| 可信宿主与授权系统 | 用途、风险等级、权限、最小检查集合、消费动作 | 返回判定和限制。宿主在每次交接与交付时执行检查，处理等待、拒绝与复核 |
+| 消费入口与 CP02 | 用途、风险等级、权限、受众、消费动作 | 质量服务经 `GetAttestation` 提供已签发的结论和限制。各消费入口的服务端在每次交接与交付时调用 `CheckUse` 强制，处理等待、拒绝与复核。宿主和 Skill 只负责请求检查 |
 
 例子中，A 渠道支付人数从 600 降至 360，数值变化很大。确认覆盖、口径、事件与独立控制量一致后，结果完全可能通过质量复核。相反，把数据补到“看起来合理”的平均转化率，即使不再触发经营预警，也缺少事实依据。
 

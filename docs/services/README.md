@@ -2,7 +2,7 @@
 
 [文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [Skills](../skills/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md) · [逐项评审清单](../architecture/capability-review.md#modules)
 
-> **工程规格 v0.1**　配套[总架构 v0.3](../architecture/README.md)、[业务服务详设](../README.md)与[专家 Agent 组合](../agents/README.md)。面向需要把通用能力拆为研发任务、配置和验收用例的 RDE、分析师、服务开发及平台团队。本套材料只交付设计，示例数据和回执均为模拟。
+> **工程规格 v0.2**　配套[总架构 v0.4](../architecture/README.md)、[v0.4 修订决议](../architecture/revision-v0.4.md)、[业务服务详设](../README.md)与[专家 Agent 组合](../agents/README.md)。面向需要把通用能力拆为研发任务、配置和验收用例的 RDE、分析师、服务开发及平台团队。本套材料只交付设计，示例数据和回执均为模拟。
 
 **先做一件可以验证复用价值的事。** 用同一个 [`analytics.trend`](analytics/contracts/README.md#trend) 比较支付转化和门店缺货。两者当期都是 8%，前者从 10% 下降，后者从 4% 上升。数值算法相同，分母、风险方向、业务政策、受众和获准动作不同。只换定义与模板就能处理的部分由业务团队配置，需要接新系统或新增算法的部分交给研发。每一步都要能追溯谁有权使用什么结果。
 
@@ -33,17 +33,21 @@
 | `contracts/` | MCP 调用边界、任务分支和可校验的 YAML | [`data.query`](data/contracts/README.md#query) · [字段与报文](data/contracts/data.yaml) |
 | `acceptance.md` | 建设阶段、领域测试与故障恢复 | [D03](data/acceptance.md#check-d03) 提交超时 |
 
-每个领域有 6 个主模块。编号用于定位设计责任，不要求独立部署。各服务的契约 YAML 均包含工具所属主模块、契约版本、阶段、操作类型、输入输出 JSON Schema、正例和典型错误码。领域内端口与控制台操作保持在受信边界内。
+每个领域有 6 个主模块。编号用于定位设计责任，不要求独立部署。各服务的契约 YAML 均包含工具所属主模块、契约版本、阶段、操作类型、输入输出 JSON Schema、正例和领域错误码。按[契约目录 v0.2](../architecture/revision-v0.4.md#catalog)，目录顶层增加 `error_catalog` 与 `events`，每个工具增加执行模式 `mode`、是否可挂起 `execution` 和引用来源 `refs`。平台通用错误码对所有工具隐含适用，工具的 `errors` 只列领域码。领域内端口与受限管理接口保持在受信边界内，管理接口不进入 MCP 目录，在各服务契约页的“管理接口”一节列出。
 
 [数据](#data) · [语义](#semantic) · [规则](#rule) · [数据加工](#processing) · [分析](#analytics) · [展示](#visualization) · [知识](#knowledge) · [质量](#quality) · [监控](#monitoring) · [决策](#decision) · [交付与执行](#action) · [记忆与反馈](#memory)
 
-合计 **76 个具名工具、77 组契约**，其中 20 组读、42 组计算、9 组持久写入、6 组外部执行。差额来自 [`analytics.trend`](analytics/contracts/README.md#trend) 的日比率版与扩展版。各工具首次支持的阶段和使用方式见[完整追踪表](../roadmap/traceability.md)。
+合计 **76 个领域工具、77 组领域契约，另有 5 个平台工具**。77 组领域契约中有 20 组读、42 组计算、9 组持久写入、6 组外部执行。差额来自 [`analytics.trend`](analytics/contracts/README.md#trend) 的日比率版与扩展版。各工具首次支持的阶段和使用方式见[完整追踪表](../roadmap/traceability.md)。
+
+**执行模式**　77 组领域契约中 65 组为自主模式，获准宿主可以直接调用。12 组为托管模式，只由托管任务中的受信步骤调用，包括 6 组外部执行和 6 组影响共享对象的写入，即 `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor`、`knowledge.publish_case`、`processing.create_dataset` 和 `memory.save_verified_case`。5 个平台工具是 2 组读、3 组写，契约在[平台目录](../platform/contracts/platform.yaml)。
+
+**主责对象**　下面每个服务的主责对象已按 v0.4 [对象主责的裁决](../architecture/revision-v0.4.md#owners)改正。一个对象只有一个主人，其他服务只保存引用。
 
 <a id="data"></a>
 
 ## [数据服务](data/README.md)
 
-**主责对象**　数据源、物理结构、授权读取结果、快照与查询记录。[分工与边界](../architecture/README.md#data)
+**主责对象**　数据源与资产目录、物理结构、取数模板 `query_template_ref`、物理计划与 `query_ref` 的签发和保存、授权读取结果、快照与查询记录、Dataset 版本登记与生命周期、数据域内的来源与字段依赖。跨域血缘索引归 CP06，访问记录归 CP07。[分工与边界](../architecture/README.md#data) · [对象主责 O1–O5](../architecture/revision-v0.4.md#owners)
 
 谁编译 SQL，什么结果要登记，何时可重用或回收。
 
@@ -55,7 +59,7 @@
 
 ## [语义服务](semantic/README.md)
 
-**主责对象**　指标、维度、实体及其定义规则、查询计划。[分工与边界](../architecture/README.md#semantic)
+**主责对象**　指标、维度、实体及其定义规则、定义内容的评审状态、语义映射、逻辑计划 `logical_plan_ref` 及其与 `query_ref` 的关联。语义不保存物理计划状态，映射单向引用数据资产，定义的生效状态读自 CP01。[分工与边界](../architecture/README.md#semantic) · [对象主责 O1–O3、O9](../architecture/revision-v0.4.md#owners)
 
 业务含义如何绑定事实与维度，哪些汇总可以替代明细。
 
@@ -67,7 +71,7 @@
 
 ## [规则服务](rule/README.md)
 
-**主责对象**　业务策略、适用条件、例外、优先级和判定记录。[分工与边界](../architecture/README.md#rule)
+**主责对象**　业务策略、适用条件、例外、优先级、事实包 `facts_ref`、判定记录和约束集 `constraint_set_ref`。监控和决策单向依赖规则，规则不回调。[分工与边界](../architecture/README.md#rule) · [对象主责 O7、O13](../architecture/revision-v0.4.md#owners)
 
 同一事实如何得到可解释政策结论，试算为何不能直接执行。
 
@@ -79,7 +83,7 @@
 
 ## [数据加工服务](processing/README.md)
 
-**主责对象**　派生数据集、变换计划、粒度与加工血缘。[分工与边界](../architecture/README.md#processing)
+**主责对象**　变换计划与运行记录，含目标粒度、键约束和控制量。派生数据集的版本由数据服务 DATA-05 登记，血缘在提交后登记到 CP06。[分工与边界](../architecture/README.md#processing) · [对象主责 O4、O5](../architecture/revision-v0.4.md#owners)
 
 新变换如何改变粒度，如何避免丢人群或重复金额。
 
@@ -91,7 +95,7 @@
 
 ## [分析服务](analytics/README.md)
 
-**主责对象**　分析方法、比较与估计、分析证据和适用条件。[分工与边界](../architecture/README.md#analytics)
+**主责对象**　分析方法目录与统计方法版本，含监控引用的检测方法。研究设计 `study_ref`、比较与估计结果 `analysis_ref`、分析证据和适用条件。[分工与边界](../architecture/README.md#analytics) · [对象主责 O14](../architecture/revision-v0.4.md#owners)
 
 如何确定可比样本、估计方法、计算依据和结论限制。
 
@@ -103,7 +107,7 @@
 
 ## [展示服务](visualization/README.md)
 
-**主责对象**　图表、报表、看板及其内容版本。[分工与边界](../architecture/README.md#visualization)
+**主责对象**　模板、论断集 `claims_ref` 与论断清单、图表、报表、看板及其内容版本和产物访问。[分工与边界](../architecture/README.md#visualization) · [对象主责 O9、O10](../architecture/revision-v0.4.md#owners)
 
 谁保证显示单位和原始依据一致，改模板后要重查哪些对象。
 
@@ -115,7 +119,7 @@
 
 ## [知识服务](knowledge/README.md)
 
-**主责对象**　有出处的业务事实、文档与已审核案例。[分工与边界](../architecture/README.md#knowledge)
+**主责对象**　有出处的业务事实、文档索引与已发布案例的发布版本。知识依赖记忆，反向不调用。案例撤回经事件 `memory.case.withdrawn` 到达。[分工与边界](../architecture/README.md#knowledge) · [对象主责 O10](../architecture/revision-v0.4.md#owners)
 
 如何还原当时可知材料、披露冲突和撤回共享副本。
 
@@ -127,7 +131,7 @@
 
 ## [质量服务](quality/README.md)
 
-**主责对象**　校验结果、问题定位和可用性判断。[分工与边界](../architecture/README.md#quality)
+**主责对象**　检查要求、质量结论的签发与撤销、问题定位。质量服务只签发结论并经 `GetAttestation` 供读取，强制由消费入口调用 CP02 的 `CheckUse` 完成。[分工与边界](../architecture/README.md#quality) · [控制权 C1、C2](../architecture/revision-v0.4.md#control)
 
 哪些证据能使这个版本用于本次任务，什么情况必须阻断。
 
@@ -139,7 +143,7 @@
 
 ## [监控服务](monitoring/README.md)
 
-**主责对象**　监控定义、异常事件、告警状态。[分工与边界](../architecture/README.md#monitoring)
+**主责对象**　监控定义与窗口、观测、检测运行记录、事故与告警状态、订阅。检测方法版本归分析服务，分级政策归规则服务，监控只保存引用。[分工与边界](../architecture/README.md#monitoring) · [对象主责 O13、O14](../architecture/revision-v0.4.md#owners)
 
 数据延迟、业务异常、恢复和迟到更正怎样分开处理。
 
@@ -151,7 +155,7 @@
 
 ## [决策服务](decision/README.md)
 
-**主责对象**　备选策略、约束、情景和风险。[分工与边界](../architecture/README.md#decision)
+**主责对象**　问题版本 `problem_ref`、情景、搜索结果 `search_ref`、风险与财务评估、建议 `decision_ref` 和业务选择 `choice_ref`。约束集归规则服务，决策只做求解器投影。[分工与边界](../architecture/README.md#decision) · [对象主责 O7、O8](../architecture/revision-v0.4.md#owners)
 
 如何判断可行、无解、未知或已证最优，谁作最后选择。
 
@@ -163,7 +167,7 @@
 
 ## [交付与执行服务](action/README.md)
 
-**主责对象**　交付意图、外部操作和回执。[分工与边界](../architecture/README.md#action)
+**主责对象**　目标能力目录、交付意图 `intent_ref` 的登记与保存、操作账与一次性批准的占用入口、外部操作和回执。编排器只是意图的提交方。[分工与边界](../architecture/README.md#action) · [对象主责 O6](../architecture/revision-v0.4.md#owners)
 
 如何避免重复生效，受理、送达、建单和预算配置分别证明什么。
 
@@ -175,7 +179,7 @@
 
 ## [记忆与反馈服务](memory/README.md)
 
-**主责对象**　授权范围内的任务经验、反馈和效果。[分工与边界](../architecture/README.md#memory)
+**主责对象**　授权范围内的任务经验、偏好、反馈、效果记录、案例候选和撤回事件的发布。评测集归 CP08，删除与撤回的受理入口是平台治理流程。[分工与边界](../architecture/README.md#memory) · [对象主责 O10–O12](../architecture/revision-v0.4.md#owners)
 
 哪些内容可跨任务保留，何时可以成为共享案例。
 
@@ -183,4 +187,4 @@
 
 [架构与流程](memory/architecture.md) · [数据模型](memory/data-model.md) · [MCP 契约](memory/contracts/README.md) · [契约 YAML](memory/contracts/memory.yaml) · [建设与验收](memory/acceptance.md)
 
-身份、编排、预算、审计与版本等共用机制见[平台模块索引](../platform/README.md#modules)。
+身份、编排、预算、审计与版本等共用机制见[平台模块索引](../platform/README.md#modules)。定义的生效状态、跨域血缘索引、访问与调用记录、评测集分别归 CP01、CP06、CP07 和 CP08。全部 80 个模块的工作包与阶段归属见[模块追踪](../roadmap/traceability.md#module-map)。

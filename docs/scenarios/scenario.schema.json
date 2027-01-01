@@ -1,25 +1,60 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Hi-Services 跨服务验收场景 v0.1",
-  "description": "模拟的输入与预期结果。不得按此文件自动执行任何调用。",
+  "title": "Hi-Services 跨服务验收场景 v0.2",
+  "description": "模拟的输入与预期结果。不得按此文件自动执行任何调用。v0.2 按 v0.4 修订决议增加执行模式、Skill 引用和阶段裁剪。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["scenario", "title", "environment", "profiles", "steps"],
+  "required": ["scenario", "title", "environment", "skill_refs", "profiles", "steps"],
   "properties": {
     "scenario": {"$ref": "#/$defs/ref"},
     "title": {"$ref": "#/$defs/text"},
     "environment": {"const": "fixture_only"},
+    "skill_refs": {
+      "description": "本场景用到的全部 Skill 及版本。名称取任务目录 S01–S24 的机器名。",
+      "$ref": "#/$defs/skillRefs"
+    },
     "profiles": {
       "type": "object", "minProperties": 1,
       "propertyNames": {"pattern": "^[a-z_]+$"},
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
-        "required": ["run_id", "template_ref", "purpose", "limit"],
+        "required": ["run_id", "template_ref", "purpose", "limit", "mode"],
         "properties": {
           "run_id": {"$ref": "#/$defs/ref"},
-          "template_ref": {"$ref": "#/$defs/ref"},
+          "template_ref": {"description": "专家组合页登记的模板标识。", "$ref": "#/$defs/ref"},
           "purpose": {"$ref": "#/$defs/ref"},
-          "limit": {"$ref": "#/$defs/text"}
+          "limit": {"$ref": "#/$defs/text"},
+          "mode": {
+            "description": "autonomous 表示获准宿主直接调用。managed 表示本运行是一条具名流程，步骤由受信步骤执行。",
+            "enum": ["autonomous", "managed"]
+          },
+          "workflow_ref": {"description": "托管运行对应的具名流程。", "$ref": "#/$defs/ref"},
+          "task_ref": {"description": "托管运行对外的任务引用。", "$ref": "#/$defs/ref"},
+          "trigger": {
+            "description": "托管运行由谁启动。submit_task 表示本运行内有一步 platform.submit_task。schedule 与 event 表示由日历或事件触发，这类运行不得含 managed 工具。",
+            "enum": ["submit_task", "schedule", "event"]
+          }
+        },
+        "if": {"properties": {"mode": {"const": "managed"}}, "required": ["mode"]},
+        "then": {"required": ["workflow_ref", "task_ref", "trigger"]},
+        "else": {"properties": {"workflow_ref": false, "task_ref": false, "trigger": false}}
+      }
+    },
+    "cuts": {
+      "description": "按建设阶段裁剪出的步骤子集。裁剪集内的步骤一律按直调执行。",
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"enum": ["p0", "p1"]},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "required": ["mode", "entry", "steps", "expect"],
+        "properties": {
+          "mode": {"const": "autonomous"},
+          "entry": {
+            "description": "由用户直接触发的步骤。只有它们可以有指向裁剪集之外的 needs，这些前置在裁剪后不存在。",
+            "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}
+          },
+          "steps": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+          "expect": {"$ref": "#/$defs/text"}
         }
       }
     },
@@ -31,6 +66,10 @@
   "$defs": {
     "ref": {"type": "string", "minLength": 1, "pattern": "^\\S+$"},
     "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "skillRefs": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*@[0-9]+(\\.[0-9]+){0,2}$"}
+    },
     "step": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "at", "profile", "needs", "expect"],
@@ -39,11 +78,16 @@
         "at": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"},
         "profile": {"$ref": "#/$defs/ref"},
         "needs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+        "skill_refs": {
+          "description": "指导本步的 Skill。必须同时出现在场景的 skill_refs 和本运行模板登记的 Skill 中。",
+          "$ref": "#/$defs/skillRefs", "minItems": 1
+        },
         "tool": {"$ref": "#/$defs/ref"},
         "version": {"type": "integer", "minimum": 1},
         "arguments": {"type": "object"},
-        "result": {"type": "object"},
+        "result": {"description": "工具的领域结果。async_capable 的工具可以改为公共挂起结果，终态由后续的 platform.get_task 步骤给出。", "type": "object"},
         "internal": {"$ref": "#/$defs/ref"},
+        "module": {"description": "提供该内部接口的模块编号。", "type": "string", "pattern": "^(CP0[1-8]|[A-Z]+-0[1-6])$"},
         "inputs": {"type": "object"},
         "outputs": {"type": "object"},
         "expect": {"$ref": "#/$defs/text"}
@@ -51,11 +95,11 @@
       "oneOf": [
         {
           "required": ["tool", "version", "arguments", "result"],
-          "properties": {"internal": false, "inputs": false, "outputs": false}
+          "properties": {"internal": false, "module": false, "inputs": false, "outputs": false}
         },
         {
-          "required": ["internal", "inputs", "outputs"],
-          "properties": {"tool": false, "version": false, "arguments": false, "result": false}
+          "required": ["internal", "module", "inputs", "outputs"],
+          "properties": {"tool": false, "version": false, "arguments": false, "result": false, "skill_refs": false}
         }
       ]
     }

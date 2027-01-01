@@ -12,7 +12,7 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方与输入类型 | 样本准备流程或任一加工入口提交 `InputManifest[]`、`OutputContract` 和 `TransformSpec` |
+| 调用方与输入类型 | 样本准备流程或任一加工入口提交 `InputManifest[]`、`OutputContract` 和 `TransformSpec`。`TransformSpec` 有两个来源，工具入参里的 `spec_ref` 指向已批准的变换说明，或由本次入参直接构成一次性说明 |
 | 返回对象 | `ValidatedPlan` 固定粒度、依赖、受限表达式和检查点，再送数据运行时 |
 | 可由配置改变的部分 | 主集合、目标粒度、输入角色、允许取用字段、空值与失败策略 |
 | 核对记录 | [`processing_spec`](../data-model.md#table-processing-spec) · [`processing_step`](../data-model.md#table-processing-step) · [`processing_input`](../data-model.md#table-processing-input) |
@@ -56,7 +56,7 @@ controls:
   comparison_ref: stock_group_control@1
 ```
 
-`spec_ref` 标识稳定方法。运行时另绑实际输入、日期、快照和授权，不能把这次的 100 对当成下月固定分母。配置按[平台发布流程](../../../platform/capabilities/registry.md#registry)提交、冻结、复核、批准、激活与退役。登记校验分三步。先检查表达式、类型和引用是否可解析，再对固定快照回放正反例，最后核对旧版和新版的键、金额、未命中及排除差异。任何改变业务集合、时间含义或空值解释的修改都需要新版本及责任方确认。
+`spec_ref` 标识稳定方法，是 `definition` 类引用，类别 `processing.spec`。四个算类工具都可以带它，服务端核对本次入参没有超出这份说明批准的步骤、键和检查项。不带 `spec_ref` 的一次性任务同样经过本模块，粒度、键、预期基数和可加性依据全部取自入参，内联表达式先登记为一次性定义再编入计划。运行时另绑实际输入、日期、快照和授权，不能把这次的 100 对当成下月固定分母。配置按[平台发布流程](../../../platform/capabilities/registry.md#registry)提交、冻结、复核、批准、激活与退役。登记校验分三步。先检查表达式、类型和引用是否可解析，再对固定快照回放正反例，最后核对旧版和新版的键、金额、未命中及排除差异。任何改变业务集合、时间含义或空值解释的修改都需要新版本及责任方确认。
 
 <a id="boundary"></a>
 

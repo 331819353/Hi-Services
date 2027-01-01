@@ -89,7 +89,7 @@ clauses:
         - {field: baseline_count, op: EQ, value: 0}
         - {field: current_count, op: EQ, value: 0}
     status: UNKNOWN
-    reason: ZERO_BASE
+    reason: ZERO_DENOMINATOR
   - id: Z02
     when:
       any:
@@ -106,7 +106,7 @@ clauses:
 otherwise: NORMAL
 ```
 
-本例 `business_at` 取 6 月 9 日 09:00 的分级时点，业务输入仍是 6 月 1 日与 8 日两个完整自然日。`approved_counts` 指向分析记录所依据的两期分母控制量，`approved_comparison` 指向获准的计算记录。运行时按 `facts_ref` 中固定的版本解析这两个别名，不在求值过程中重新取最新表。前置质量必须通过，才允许对合法零分母返回 `UNKNOWN`。当分母过小时，在比较比率前终止为样本不足。缺失的必需字段不能落入 `otherwise`。
+本例 `business_at` 取 6 月 9 日 09:00 的分级时点，业务输入仍是 6 月 1 日与 8 日两个完整自然日。`approved_counts` 指向分析记录所依据的两期分母控制量，`approved_comparison` 指向获准的计算记录。运行时按 `facts_ref` 中固定的版本解析这两个别名，不在求值过程中重新取最新表。前置质量必须通过，才允许对合法零分母返回 `UNKNOWN`，理由码统一为 `ZERO_DENOMINATOR`，与分析和监控服务一致。基期值为零而分母有效是另一种情形，理由码为 `ZERO_BASELINE`。当分母过小时，在比较比率前终止为样本不足。缺失的必需字段不能落入 `otherwise`。
 
 <a id="boundary"></a>
 
@@ -130,7 +130,7 @@ otherwise: NORMAL
 1. 对每个字段要求来源、类型、单位、可空语义、业务时间角色和访问等级。定义自引用、跨层循环、同名歧义、跨币种直接比较和读取未声明字段均不能进入审核。
 2. 条件节点只允许一个组合方式，`all`、`any` 非空，`not` 只有一个子条件。叶节点限定为目录中的类型化比较、集合包含或有效时间条件。只允许已登记的常量及字段间比较。树深、节点数、集合规模和每批主体数受版本化配额限制。
 3. `FIRST_APPLICABLE` 的顺序是已批准列表顺序，严格边界与宽松边界分别验证。硬性禁发和例外要指定覆盖对象。发现永远无法到达的条件、未声明的并列矛盾或输出类型不符时拒绝，不能让文件行序隐式决定优先级。
-4. 平台维护 `DRAFT → IN_REVIEW → APPROVED → ACTIVE → RETIRED`。驳回回到草拟流程，提交后修改创建新版本。任何非终态可进入 `REVOKED`。本域登记适用日历、编译摘要、审核结论和回放报告。`APPROVED` 尚未生效时不得正式命中。
+4. 本域维护内容状态 `DRAFT → IN_REVIEW → APPROVED`，平台 CP01 维护生效状态 `ACTIVE → RETIRED`。驳回回到草拟流程，提交后修改创建新版本。任何非终态可进入 `REVOKED`。本域登记适用日历、编译摘要、审核结论和回放报告。`APPROVED` 尚未生效时不得正式命中。
 5. 回滚通过获准的新日历切换到仍合法的稳定定义。若旧版本已终止，按相同内容另发新版本。紧急撤销先阻断新的正式使用，再通知监控、决策和未执行的交付请求。旧动作单独查证和补救。
 
 ## 验收方法

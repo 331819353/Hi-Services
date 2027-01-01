@@ -12,12 +12,12 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方与内部入口 | 适配器接入方、编排器调用 `ResolveTarget` |
+| 调用方与内部入口 | 适配器接入方经管理接口提交能力版本，ACT-02 与编排器调用 `ResolveTarget` |
 | 输入 → 输出 | 操作、目标、环境、成功条件 → `TargetCapabilities` |
 | 版本与约束 | 固定适配器、动作清单、参数契约、回执映射、去重和查询能力。禁止只看渠道名称猜测效果 |
 | 核对记录 | [`action_target_version`](../data-model.md#table-action-target-version) |
 | 协作模块 | [CP01 能力目录与发布](../../../platform/capabilities/registry.md) · [ACT-04 目标提交](dispatch.md) |
-| 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+| 调用范围 | 由受信流程或服务内部调用。`target_ref` 与 `target_workflow_ref` 是 `definition` 类引用，登记类别为 `action.target` 与 `action.target_workflow`，经 `platform.list_refs` 发现。交付模板 `template_ref` 的登记类别为 `action.template`。[查看对外入口与依赖](../contracts/README.md) |
 
 ## 先约定成功条件
 
@@ -51,12 +51,12 @@ project_ref: stock_operations
 template_ref: stock_ticket@1
 audience_ref: aud_stock_ops@1
 allowed_priorities: [NORMAL, HIGH]
-required_fields: [title, queue, assignee, priority, due_at, evidence_link]
+required_fields: [title, queue, assignee, priority, due_at, evidence_link_ref]
 success_condition: TICKET_CREATED
 evidence:
   accepted: REQUEST_RECORDED
   completed: VERIFIED_TICKET
-  required_matches: [business_key, project, queue, title, body_digest, evidence_link,
+  required_matches: [business_key, project, queue, title, body_digest, evidence_link_ref,
                      audience, assignee, priority, due_at]
 deduplication:
   supported: true
@@ -72,13 +72,13 @@ remedy:
   approval_required: true
 ```
 
-工单正文 `ticket_stock_0608@1` 来自[展示服务](../../visualization/architecture.md#flow)。模板只允许经核验的标题、两期缺货组合数与分母、缺货率和变化、正式预警结论、排查说明及获准的受控证据链接。本例 `evidence_link` 是命令中独立登记的受控证据字段，另核其访问范围，不能在核验后拼入正文。目标队列、项目、责任人、优先级和期限来自已批准的工单命令。获准建立排查工单不包含修改可用库存、创建采购单或给供应商发送消息。
+工单正文 `ticket_stock_0608@1` 来自[展示服务](../../visualization/architecture.md#flow)。模板只允许经核验的标题、两期缺货组合数与分母、缺货率和变化、正式预警结论、排查说明及获准的受控证据链接。工单正文由 [`visualization.render_report`](../../visualization/contracts/README.md#render_report) 以 `mode: ticket_body` 生成。`title` 与 `evidence_link_ref` 是 [`action.create_ticket`](../contracts/README.md#create_ticket) 的必填入参，随意图清单冻结。本例 `evidence_link_ref` 是命令中独立登记的受控证据字段，指向受控资源的精确版本，另核其访问范围，不能在核验后拼入正文。目标队列、项目、责任人、优先级和期限来自已批准的工单命令。获准建立排查工单不包含修改可用库存、创建采购单或给供应商发送消息。
 
 <a id="boundary"></a>
 
 ### 什么情况下才能承诺自动建单
 
-`ResolveTarget` 对照批准字段与目标实际可核实的字段。标题与正文按冻结版本核对。独立的 `evidence_link` 按受控资源的精确版本和实际访问策略核对，不能只比较显示文字或一次性地址。上面的 `required_matches` 每项都要能从受信创建响应、目标对象或正式审计记录中得到证明。缺少查证途径时，不批准该成功条件下的自动提交。
+`ResolveTarget` 对照批准字段与目标实际可核实的字段。标题与正文按冻结版本核对。独立的 `evidence_link_ref` 按受控资源的精确版本和实际访问策略核对，不能只比较显示文字或一次性地址。上面的 `required_matches` 每项都要能从受信创建响应、目标对象或正式审计记录中得到证明。缺少查证途径时，不批准该成功条件下的自动提交。
 
 例如通过业务键查到一张工单，队列、正文、优先级都一致，但证据链接被目标模板改为最新库存页。对象存在不能证明已按要求建单。影响未明时保持 `UNKNOWN`，核实错链和可见范围后记 `PARTIAL`，限制访问并交[补救流程](remediation.md#correction)处理。不得再建一张同名工单。
 
@@ -109,7 +109,7 @@ remedy:
 | `VerifyReceipt` | 渠道身份、事件号、对象版本、原始凭据、预期操作 → 可归属证据或隔离原因 | 非预期租户、目标、业务键、金额或摘要不匹配时转调查 |
 | `DescribeRemedy` | 原始效果、当前对象与受影响范围 → 可以撤销、修订或需人工处理的项目 | 只输出补救能力与前提，不能自动恢复原值 |
 
-新增适配器时先登记能力，完成 `DRAFT → IN_REVIEW → APPROVED → ACTIVE`。退役或撤销后禁止新提交。需要保留独立批准的只读查证路径，使用原成功标准核实在途操作。旧版本不得通过回滚重新获得已撤销的权限。
+新增适配器时先经管理接口 `SubmitTargetCapability` 登记能力，`ReviewTargetCapability` 评审。内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED` 归本服务，生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 归 CP01，本服务返回的生效状态读自 CP01。退役或撤销后禁止新提交。需要保留独立批准的只读查证路径，使用原成功标准核实在途操作。旧版本不得通过回滚重新获得已撤销的权限。
 
 ## 验收方法
 

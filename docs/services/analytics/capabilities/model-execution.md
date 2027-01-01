@@ -14,7 +14,7 @@
 | --- | --- |
 | 调用方和内部接口 | 方法调度调用 `runModel` |
 | 输入 → 产出 | `SamplePlan`、版本化模型与评估配置 → 预测、分群、主题及验证结果 |
-| 边界 | 负责训练、验证或按冻结版本评分。模型发布、外部推理许可和业务使用分别控制 |
+| 边界 | 工具只按已登记的 `model_ref` 做回测、验证和评分。模型训练与发布是治理流程，经[管理接口](../contracts/README.md#admin)登记，不属于工具范围。外部推理许可和业务使用分别控制 |
 | 核对记录 | [`analysis_model_release`](../data-model.md#table-analysis-model-release) · [`analysis_job`](../data-model.md#table-analysis-job) · [`analysis_dependency`](../data-model.md#table-analysis-dependency) |
 | 协作模块 | [ANA-02 绑定与检查](sample-binding.md) · [CP05 计算与资源](../../../platform/capabilities/resources.md) |
 | 主责入口 | [`analytics.forecast`](../contracts/README.md#forecast) · [`analytics.segment`](../contracts/README.md#segment) · [`analytics.text_topics`](../contracts/README.md#text_topics) |
@@ -56,7 +56,7 @@
 
 ### 从预测走到预算试算
 
-在[预算案例](../../decision/architecture.md#case)中，需求预测 `an_demand_aug@1` 供核查环境和容量，渠道投入响应研究 `an_response_aug@1` 才用于估计不同预算下的投放增量。两份记录各有独立的 `analysis_ref`。后者必须注明对照、适用投入范围、重叠人群、渠道交互与时效。只有历史投入与归因人数的相关性时，允许做明确标注的假设情景，不得宣称投放带来已识别的因果增量或直接触发执行。
+在[预算案例](../../decision/architecture.md#case)中，需求预测 `an_demand_aug@1` 供核查环境和容量，渠道投入响应研究 `an_response_aug@1` 才用于估计不同预算下的投放增量。后者由 `analytics.causal_inference` 产出，按档位的数值放在[响应曲线](../contracts/README.md#response-curve)中。两份记录各有独立的 `analysis_ref`。后者必须注明对照、适用投入范围、重叠人群、渠道交互与时效。只有历史投入与归因人数的相关性时，允许做明确标注的假设情景，不得宣称投放带来已识别的因果增量或直接触发执行。
 
 发布新模型前固定训练样本、特征生成时点、评估集、基线和业务容忍误差。若数据漂移、预测失准或应用场景超出验证范围，先停止依赖该模型的决策，必要时回到已验证的朴素基线。更换模型或基线生成新的分析记录，并重新校验依赖方案。
 

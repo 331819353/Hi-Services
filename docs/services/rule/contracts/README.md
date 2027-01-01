@@ -10,7 +10,7 @@
 
 [get](#get) · [validate](#validate) · [match](#match) · [evaluate](#evaluate) · [calculate_score](#calculate_score)
 
-[完整 YAML 契约](rule.yaml)给出五项 v1 输入输出和样例。`arguments` 与 `result` 分别对应 MCP 业务入参和结构化结果。认证、运行预算、幂等身份和错误追踪由受信宿主处理。
+[完整 YAML 契约](rule.yaml)给出五项 v1 输入输出和样例，按[目录 v0.2](../../../architecture/revision-v0.4.md#catalog)登记 `mode`、`execution`、`refs`、领域错误码和事件。`arguments` 与 `result` 分别对应 MCP 业务入参和结构化结果。五个工具都是 `autonomous` 的读或计算操作，认证、运行预算和错误追踪由平台处理。输出里的 `run_id` 一律可选，直调由平台调用记录追踪。`rule.validate` 与 `rule.evaluate` 为 `async_capable`，批量超出同步期限时返回挂起结果，用 `platform.get_task` 取终态。
 
 <a id="get"></a>
 
@@ -21,7 +21,7 @@ P1 v1 · 读 · [RUL-02 版本解析](../capabilities/version-selection.md) · [
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 经授权的输入 | 政策 ID、场景、适用时点、必要时指定历史版本或可知时刻 |
-| 输出 | 生效版本、条件摘要、负责人、依赖事实清单、解释范围 |
+| 输出 | 政策版本、内容状态 `content_state`、读自 CP01 的生效状态 `release_state`、条件摘要、负责人、依赖事实清单、解释范围 |
 | 必须拦截或转换的情况 | 版本空档、重叠无法裁决、敏感条款不可见，按权限解释或返回配置问题 |
 | 调用场景 | 直接确认生效要求，或为 [`rule-validation`](../../../skills/README.md#S06)、[`alert-triage`](../../../skills/README.md#S15)、[`scenario-analysis`](../../../skills/README.md#S21) 获取前提 |
 | 解释或停止条件 | 稳定政策 ID 按时点解析，精确引用可用于获准历史查阅。查到定义不保证可正式执行 |
@@ -34,7 +34,7 @@ P1 v1 · 算 · [RUL-06 试算、回放与差异报告](../capabilities/replay.m
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 经授权的输入 | 候选版本或登记草案、对照版本、样本引用、测试范围 |
+| 经授权的输入 | 候选版本或登记草案、对照版本、已登记的事实包 `facts_ref`、测试范围 |
 | 输出 | 结构冲突、边界覆盖、差异矩阵、未定样本和证据 |
 | 必须拦截或转换的情况 | 未获准草案、样本不可比、输入快照不同，停止出具可发布结论 |
 | 调用场景 | [`rule-validation`](../../../skills/README.md#S06) 组织结构检查、边界试算和两版差异，调用 [RUL-01](../capabilities/compiler.md) 编译 |
@@ -48,8 +48,8 @@ P1 v1 · 算 · [RUL-04 条款求值与裁决](../capabilities/evaluation.md) ·
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 经授权的输入 | 精确政策、场景、业务时点、事实包和获准对象范围 |
-| 输出 | 候选条款、未满足条件及未知项，根据角色提供裁剪理由 |
+| 经授权的输入 | 精确政策、场景、业务时点、获准对象范围，以及事实包 `facts_ref` 或内联 `fact_bindings`（二选一） |
+| 输出 | `facts_ref`、候选条款、未满足条件及未知项，根据角色提供裁剪理由 |
 | 必须拦截或转换的情况 | 仅靠命中不得认定资格，受限排除原因不得透露给外部调用者 |
 | 调用场景 | 政策人员单独调查某项命中，检查未知和被覆盖候选 |
 | 解释或停止条件 | 只返回授权范围内的条款线索，不能代表最终资格 |
@@ -62,8 +62,8 @@ P1 v1 · 算 · [RUL-04 条款求值与裁决](../capabilities/evaluation.md) ·
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 经授权的输入 | 精确政策、场景、业务时点、事实包和获准对象范围，另含宿主允许的试算、重放或正式上下文 |
-| 输出 | `evaluation_ref`、状态、业务结果、最终条款、覆盖依据、证据和失效条件 |
+| 经授权的输入 | 精确政策、场景、业务时点、获准对象范围，事实包 `facts_ref` 或内联 `fact_bindings`（二选一），另含受信上下文允许的试算、重放或正式模式 |
+| 输出 | `evaluation_ref`、`facts_ref`、状态、业务结果、最终条款、覆盖依据、证据和失效条件。按政策取约束时另有 `constraint_set_ref` |
 | 必须拦截或转换的情况 | 不接受外部伪造的正式模式或审批。输入未知和冲突分别处理，拒绝覆盖历史判定 |
 | 调用场景 | 直接询问资格、受信监控分级、[`strategy-optimization`](../../../skills/README.md#S22) 核对约束 |
 | 解释或停止条件 | 单项读取状态、模式和业务值。批量按 `item_results_ref` 逐项取状态和业务值，不给全批单一结论。两种路径均须独立验证当前动作授权 |
@@ -76,8 +76,8 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 经授权的输入 | 固定评分卡版本、特征和主体范围、业务时点 |
-| 输出 | 分项映射、权重、未舍入总分、缺失理由和结果引用 |
+| 经授权的输入 | 固定评分卡版本、主体范围、业务时点，事实包 `facts_ref` 或内联 `fact_bindings`（二选一） |
+| 输出 | `facts_ref`、分项映射、权重、未舍入总分、缺失理由和结果引用 |
 | 必须拦截或转换的情况 | 特征版本不兼容、分值越界、权重非法或不满足缺失策略 |
 | 调用场景 | 已明确评分卡和主体的直接计算，可供政策或风险专家引用 |
 | 解释或停止条件 | 返回映射分数和权重贡献，预测概率或决策优化另行处理 |
@@ -91,12 +91,85 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 | 建议错误码 | 应对措施 |
 | --- | --- |
 | `ACCESS_DENIED`、`EVALUATION_MODE_MISMATCH` | 停止受限步骤，不能靠更换宿主或改填正式模式恢复 |
-| `RULE_VERSION_UNAVAILABLE`、`FACT_CONTRACT_MISMATCH` | 核对日历、版本、单位、主体和事实字段。若重建依赖则开新分支 |
+| `RULE_VERSION_UNAVAILABLE`、`CONTRACT_MISMATCH` | 核对日历、版本、单位、主体和事实字段。若重建依赖则开新分支。原 `FACT_CONTRACT_MISMATCH` 已并入平台通用码 `CONTRACT_MISMATCH` |
 | `QUALITY_BLOCKED`、`REFERENCE_EXPIRED` | 返回可披露的缺项，重新核验原输入或申请有依据的新版本 |
 | `BUDGET_EXCEEDED`、`EVALUATION_INCOMPLETE` | 保留批次身份，检查缺失分片与剩余预算。不能把局部结果发布为全量 |
-| `IDEMPOTENCY_CONFLICT` | 同一请求身份绑定了不同内容，停止覆盖并核对原记录 |
+
+本域拥有的领域码是 `RULE_VERSION_UNAVAILABLE`、`EVALUATION_MODE_MISMATCH` 和 `EVALUATION_INCOMPLETE`，登记在 YAML 的 `error_catalog`。其余为[平台通用码](../../../architecture/revision-v0.4.md#protocol)，对所有工具隐含适用，工具的 `errors` 不再重复列出。`rule.evaluate` 是落库的计算，按规范化输入摘要去重。输入完全相同返回原 `evaluation_ref`，任何输入变化都得到新判定，旧判定保留，因此不声明 `IDEMPOTENCY_CONFLICT`。
 
 业务拒绝、样本不足、未知和并列冲突是可以成功返回的业务信息。字段组合、类型或互斥校验不通过时在求值前拒绝。即使输入通过 Schema，服务仍核验权限、引用、条款适用性、单位和时间先后。
+
+<a id="refs"></a>
+
+### 引用从哪里来
+
+| 字段 | 类别 | 来源与登记 |
+| --- | --- | --- |
+| `rule_id`、`rule_ref`、`candidate_rule_ref`、`baseline_rule_ref` | `definition` | [`rule_version`](../data-model.md#table-rule-version)，类别 `rule.policy`。用 `platform.list_refs` 发现获准版本，或由 `rule.get` 按业务时点解析 |
+| `scorecard_ref` | `definition` | 同一张版本表中的评分卡，类别 `rule.scorecard` |
+| `facts_ref` | `result` | [RUL-03](../capabilities/fact-binding.md#owner) 登记的事实包。`rule.match`、`rule.evaluate`、`rule.calculate_score` 接受内联 `fact_bindings` 并在输出返回引用。`rule.validate` 只接受已登记的引用 |
+| `subject_ref` | `context` | 事实包内的主体键，服务端按事实包范围和授权核对 |
+| `subject_set_ref` | `result` | 数据或加工服务登记的主体集合数据集版本 |
+| `original_evaluation_ref` | `result` | 此前 `rule.evaluate` 返回的 `evaluation_ref`，字段名表示它在重放中的角色 |
+
+<a id="inline-facts"></a>
+
+### 内联绑定事实
+
+没有现成事实包时，调用方在首个消费工具里给出 `fact_bindings`。它只列已核实的来源引用和用途，不携带事实值。
+
+```json
+{
+  "rule_ref": "stockout_high@1",
+  "subject_ref": "pilot_stores@1",
+  "scenario": "stockout_warning",
+  "business_at": "2026-06-09T09:00:00+08:00",
+  "mode": "SIMULATE",
+  "fact_bindings": {
+    "purpose": "operations_review",
+    "sources": [
+      {"role": "approved_comparison", "source_type": "ANALYSIS", "source_ref": "calc_stock_08"},
+      {"role": "approved_counts", "source_type": "DATASET", "source_ref": "ds_stock_by_group@1", "fields": ["baseline_count", "current_count"]},
+      {"role": "calculation_check", "source_type": "QUALITY", "source_ref": "qr_stock_calc_08"}
+    ]
+  }
+}
+```
+
+服务端逐项鉴权，经 CP02 的 `CheckUse` 核对质量许可，按政策的输入契约解析角色，登记事实包并在输出中返回 `facts_ref`，本例为 `facts_stock_0608@1`。`source_type` 可取数据集、分析记录、质量记录、评分、检测结果和此前的判定。来源类别不被输入契约接受时返回 `CONTRACT_MISMATCH`。`facts_ref` 与 `fact_bindings` 同时出现或都缺失时在入口拒绝。
+
+<a id="projections"></a>
+
+### 同一用例的两个投影
+
+公开工具 `rule.evaluate` 与内部接口 `EvaluateBatch` 是同一求值用例的两个投影，共用 RUL-02 到 RUL-04 的同一条代码路径、同一张判定表和同一套去重规则。差别只在入口。前者面向获准宿主，后者只给监控和决策的受信步骤，用于大批量主体和托管任务内的分片续跑。两者的结果都以 `evaluation_ref` 标识，可相互引用和重放。依赖方向与防环约束见[架构页](../architecture.md#dependency)。
+
+<a id="admin"></a>
+
+## 管理接口
+
+以下入口由 `hi-api` 的受限管理接口提供，不进入 MCP 目录，依据见[人工处置入口](../../../architecture/revision-v0.4.md#product)。
+
+| 接口 | 调用方 | 作用 |
+| --- | --- | --- |
+| `CompilePolicy` | 政策作者 | 提交候选定义和输入契约，取得编译摘要与诊断。内容状态进入 `DRAFT` |
+| `SubmitForReview` | 政策作者 | 连同 `rule.validate` 的验证报告送审，内容状态进入 `IN_REVIEW`。批准由企业审批系统给出，通过后为 `APPROVED` |
+| `ScheduleRelease`、`RevokeRelease` | 政策负责人 | 请求 CP01 按生效日历激活、停用或撤销。生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 由 CP01 持有，本域只追加日历修订并发布 `rule.definition.changed` |
+| `ReplayEvaluation` | 受信复核人 | 按原判定重现或做带新版本的差异报告，不触发交付 |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 RUL-04 实现，不由人直接调用。按 `erasure_ref` 处置本域的事实包、判定、约束集和验证报告中涉及的对象。受影响判定发布 `rule.evaluation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+
+托管流程等待人工补充事实或政策负责人裁决冲突时，用 `platform.resolve_task` 提交结论。它不能用来提供批准。
+
+<a id="events"></a>
+
+## 发布的事件
+
+| 事件 | 发布模块 | 排序键 | 已知订阅方 |
+| --- | --- | --- | --- |
+| `rule.definition.changed` | RUL-02 | `rule_id` | 监控、决策、交付 |
+| `rule.evaluation.invalidated` | RUL-04 | `evaluation_ref` | 监控、决策、交付 |
+
+规则服务不订阅监控服务的事件。载荷结构见 [YAML 的 `events`](rule.yaml)。
 
 ## 业务调用与返回示例
 
@@ -106,7 +179,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 
 ### 客户 U01 的一次试算
 
-示例使用允许查看单客试算结果的内部运营角色。已锁定 `facts_coupon_0716@1`。宿主赋予试算权限，接口无权接收伪造身份、发布状态或正式授权。
+示例使用允许查看单客试算结果的内部运营角色。已锁定 `facts_coupon_0716@1`，它由此前的内联绑定登记。受信上下文赋予试算权限，接口无权接收伪造身份、发布状态或正式授权。
 
 ```json
 {

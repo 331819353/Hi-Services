@@ -1,17 +1,99 @@
+# 数据加工服务目录。结构见 ../../../platform/contracts/catalog.schema.json v0.2，裁决见 ../../../architecture/revision-v0.4.md。
 service: processing
+
+error_catalog:
+  INVALID_TRANSFORM:
+    meaning: 步骤、内联表达式或参数不符合受限变换语言，或与 spec_ref 允许的范围不符
+    retry: after_fix
+  KEY_CONFLICT:
+    meaning: 同一业务键下存在无法按声明规则裁决的冲突记录，或实际键集与声明的粒度不符
+    retry: after_fix
+  NON_ADDITIVE_MEASURE:
+    meaning: 请求的聚合缺少可加性依据，例如对去重人数、比率或期末存量直接求和
+    retry: after_fix
+  DUPLICATE_CELL:
+    meaning: 透视时同一行键与列成员对应多个值
+    retry: after_fix
+  WIDTH_EXCEEDED:
+    meaning: 透视派生列超出声明或获准的列集合与宽度
+    retry: after_fix
+  PACKAGE_REVOKED:
+    meaning: 受审转换包或其环境的批准已撤销或到期
+    retry: never
+  ISOLATION_UNAVAILABLE:
+    meaning: 没有满足隔离要求的执行环境，不降级到普通解释器
+    retry: same_request
+
+events:
+  - type: processing.transform.completed
+    version: 1
+    module: PROCESSING-05
+    description: 一次变换运行进入终态。COMMITTED 表示派生数据集已由 DATA-05 登记为 READY 且本域记录已提交
+    ordering_key: transform_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [transform_ref, state, revision, tool]
+      properties:
+        transform_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        state: {enum: [COMMITTED, FAILED, CANCELLED]}
+        revision: {type: integer, minimum: 1}
+        tool: {type: string, pattern: '^processing\.[a-z_]+$'}
+        dataset_ref: *ref
+        controls_ref: *ref
+        reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+    consumers: [quality, CP03, CP06]
+  - type: processing.package.revoked
+    version: 1
+    module: PROCESSING-06
+    description: 受审转换包的批准被撤销。引用该包的在途运行停止登记，已提交版本按撤销范围复核
+    ordering_key: package_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [package_ref, revocation_generation, reason_code]
+      properties:
+        package_ref: *ref
+        revocation_generation: {type: integer, minimum: 1}
+        reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+    consumers: [data, quality, CP06]
+
 tools:
   - name: processing.transform
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: PROCESSING-02
-    description: 按受限有序步骤变换单表，记录输入、输出、排除和异常
+    description: 按受限有序步骤变换单表，记录输入、输出、排除和异常。规则可引用已发布定义，也可内联受限表达式
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      spec_ref: {class: definition, source: "processing.spec"}
     inputSchema:
       type: object
       additionalProperties: false
       required: [dataset_ref, steps, output_grain]
+      $defs:
+        expr:
+          type: object
+          additionalProperties: false
+          required: [op]
+          properties:
+            op: {enum: [field, const, eq, ne, lt, lte, gt, gte, in, and, or, not, is_null, add, sub, mul, div, coalesce, if_else]}
+            field: *ref
+            value: {type: [string, number, boolean, "null"], maxLength: 256}
+            args: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/$defs/expr'}}
+          allOf:
+            - if: {properties: {op: {const: field}}}
+              then: {required: [field], properties: {value: false, args: false}}
+            - if: {properties: {op: {const: const}}}
+              then: {required: [value], properties: {field: false, args: false}}
+            - if: {properties: {op: {enum: [eq, ne, lt, lte, gt, gte, in, and, or, not, is_null, add, sub, mul, div, coalesce, if_else]}}}
+              then: {required: [args], properties: {field: false, value: false}}
       properties:
-        dataset_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        dataset_ref: *ref
+        spec_ref: *ref
         output_grain: &keys {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: *ref}
         steps:
           type: array
@@ -29,36 +111,60 @@ tools:
                 properties: {op: {const: rename}, field: *ref, alias: *ref}
               - type: object
                 additionalProperties: false
-                required: [op, field, logical_type, parse_profile_ref, invalid]
+                required: [op, field, logical_type, invalid]
                 properties:
                   op: {const: cast}
                   field: *ref
-                  logical_type: {enum: [string, integer, decimal, date, timestamp, boolean]}
+                  logical_type: &logicalType {enum: [string, integer, decimal, date, timestamp, boolean]}
                   parse_profile_ref: *ref
                   invalid: {enum: [reject, quarantine]}
               - type: object
                 additionalProperties: false
-                required: [op, predicate_ref, reason_code]
-                properties: {op: {const: filter}, predicate_ref: *ref, reason_code: *ref}
+                required: [op, reason_code]
+                properties:
+                  op: {const: filter}
+                  predicate_ref: *ref
+                  predicate: {$ref: '#/$defs/expr'}
+                  reason_code: *ref
+                oneOf:
+                  - required: [predicate_ref]
+                  - required: [predicate]
               - type: object
                 additionalProperties: false
-                required: [op, formula_ref, alias, inputs]
+                required: [op, alias]
                 properties:
                   op: {const: derive}
                   formula_ref: *ref
+                  expression: {$ref: '#/$defs/expr'}
                   alias: *ref
                   inputs: *keys
+                  logical_type: *logicalType
+                  unit: *ref
+                oneOf:
+                  - required: [formula_ref, inputs]
+                    properties: {expression: false, logical_type: false, unit: false}
+                  - required: [expression, logical_type]
+                    properties: {formula_ref: false, inputs: false}
               - type: object
                 additionalProperties: false
-                required: [op, field, policy_ref, proof_ref]
-                properties: {op: {const: resolve_missing}, field: *ref, policy_ref: *ref, proof_ref: *ref}
+                required: [op, field, proof_ref]
+                properties:
+                  op: {const: resolve_missing}
+                  field: *ref
+                  policy_ref: *ref
+                  fill_value: &scalar {type: [string, number, boolean], maxLength: 256}
+                  proof_ref: *ref
+                oneOf:
+                  - required: [policy_ref]
+                  - required: [fill_value]
               - type: object
                 additionalProperties: false
-                required: [op, keys, order_by, retention_rule_ref]
+                required: [op, keys, order_by]
                 properties:
                   op: {const: deduplicate}
                   keys: *keys
                   retention_rule_ref: *ref
+                  keep: {enum: [first, last]}
                   order_by:
                     type: array
                     minItems: 1
@@ -69,6 +175,9 @@ tools:
                       additionalProperties: false
                       required: [field, direction]
                       properties: {field: *ref, direction: {enum: [asc, desc]}}
+                oneOf:
+                  - required: [retention_rule_ref]
+                  - required: [keep]
     outputSchema:
       type: object
       additionalProperties: false
@@ -77,6 +186,7 @@ tools:
         run_id: *ref
         dataset_ref: *ref
         transform_ref: *ref
+        spec_ref: *ref
         snapshot_refs: *keys
         grain: *keys
         columns: &columns {type: array, minItems: 1, maxItems: 1024, uniqueItems: true, items: *ref}
@@ -88,6 +198,30 @@ tools:
         quarantined_rows: *count
         collapsed_rows: *count
         controls_ref: *ref
+        controls: &controls
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, unit, value]
+            properties:
+              name: *ref
+              unit: *ref
+              value: {type: [number, "null"]}
+              scope: {enum: [input, left, right, output]}
+              currency: &currency {type: string, pattern: '^[A-Z]{3}$'}
+        inline_definitions: &inlineDefinitions
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [step, kind, definition_ref]
+            properties:
+              step: {type: integer, minimum: 0, maximum: 63}
+              kind: {enum: [predicate, formula, missing_policy, retention_rule]}
+              definition_ref: *ref
         diagnostics_ref: *ref
         expires_at: &timestamp {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
       if: {properties: {quarantined_rows: {minimum: 1}}}
@@ -112,21 +246,33 @@ tools:
         quarantined_rows: 0
         collapsed_rows: 0
         controls_ref: ctrl_stock_flags@1
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, INVALID_TRANSFORM, QUALITY_BLOCKED, KEY_CONFLICT, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [INVALID_TRANSFORM, KEY_CONFLICT]
 
   - name: processing.aggregate
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: PROCESSING-04
-    description: 在批准的分组键上汇总可加量或计算去重数，保留控制量
+    description: 在声明的输入粒度和分组键上汇总可加量或计算去重数，核对可加性依据并保留控制量
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      spec_ref: {class: definition, source: "processing.spec"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      population_ref: {class: definition, source: "semantic.population"}
+      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, group_by, measures]
+      required: [dataset_ref, input_grain, group_by, measures, additivity_basis]
       properties:
         dataset_ref: *ref
+        spec_ref: *ref
+        input_grain: *keys
         group_by: *refs
+        additivity_basis: {enum: [METRIC_DEFINITION, DISJOINT_GROUPS, RECOUNT_FROM_KEYS]}
+        metric_ref: *ref
         measures:
           type: array
           minItems: 1
@@ -142,6 +288,7 @@ tools:
               field: *ref
               distinct_keys: *keys
               unit: *ref
+              currency: *currency
               null_policy: {enum: [reject, preserve_unknown]}
             oneOf:
               - properties: {fn: {const: count_rows}, field: false, distinct_keys: false, null_policy: false}
@@ -151,18 +298,21 @@ tools:
                 properties: {fn: {enum: [sum, min, max]}, distinct_keys: false}
         empty_group: {enum: [omit, preserve_unknown, verified_zero]}
         population_ref: *ref
-        proof_ref: *ref
+        controls_refs: *keys
       allOf:
         - if: {required: [empty_group], properties: {empty_group: {enum: [preserve_unknown, verified_zero]}}}
           then: {required: [population_ref]}
           else: {properties: {population_ref: false}}
         - if: {required: [empty_group], properties: {empty_group: {const: verified_zero}}}
           then:
-            required: [proof_ref]
+            required: [controls_refs]
             properties:
               measures:
                 items: {properties: {fn: {enum: [sum, count_rows, count_distinct]}}}
-          else: {properties: {proof_ref: false}}
+          else: {properties: {controls_refs: false}}
+        - if: {properties: {additivity_basis: {const: METRIC_DEFINITION}}}
+          then: {required: [metric_ref]}
+          else: {properties: {metric_ref: false}}
     outputSchema:
       type: object
       additionalProperties: false
@@ -171,6 +321,7 @@ tools:
         run_id: *ref
         dataset_ref: *ref
         transform_ref: *ref
+        spec_ref: *ref
         snapshot_refs: *keys
         grain: *refs
         columns: *columns
@@ -179,16 +330,20 @@ tools:
         input_rows: *count
         row_count: *count
         controls_ref: *ref
+        controls: *controls
         expires_at: *timestamp
       if: {properties: {grain: {maxItems: 0}}}
       then: {properties: {row_count: {maximum: 1}}}
     example:
       arguments:
         dataset_ref: ds_stock_flags@1
+        input_grain: [business_date, store_id, sku_id]
         group_by: [business_date, store_group]
+        additivity_basis: METRIC_DEFINITION
+        metric_ref: stockout_rate@1
         empty_group: verified_zero
         population_ref: calendar_store_group@1
-        proof_ref: ctrl_store_sku_08
+        controls_refs: [ctrl_store_sku_08]
         measures:
           - {fn: sum, field: is_stockout, alias: stockout_pairs, unit: pair, null_policy: reject}
           - {fn: count_rows, alias: eligible_pairs, unit: pair}
@@ -203,21 +358,34 @@ tools:
         input_rows: 200
         row_count: 4
         controls_ref: ctrl_stock_groups@1
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, GRAIN_UNSUPPORTED, NON_ADDITIVE_MEASURE, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+        controls:
+          - {name: stockout_pairs.sum, unit: pair, value: 12, scope: output}
+          - {name: eligible_pairs.sum, unit: pair, value: 200, scope: output}
+    errors: [INVALID_TRANSFORM, GRAIN_UNSUPPORTED, NON_ADDITIVE_MEASURE, KEY_CONFLICT]
 
   - name: processing.join
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: PROCESSING-03
-    description: 按声明基数合并两个精确输入，核对键、未匹配记录和金额
+    description: 按声明的两侧粒度和预期基数合并两个精确输入，核对键、未匹配记录和需要守恒的量。dataset_refs 按序为左、右输入
+    refs:
+      dataset_refs: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      spec_ref: {class: definition, source: "processing.spec"}
+      time_condition_ref: {class: definition, source: "semantic.relation"}
+      expansion_ref: {class: definition, source: "semantic.relation"}
+      exclusion_ref: {class: definition, source: "processing.exclusion_rule"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [left_ref, right_ref, kind, keys, cardinality, unmatched, left_columns, right_columns, output_grain]
+      required: [dataset_refs, left_grain, right_grain, kind, keys, cardinality, unmatched, left_columns, right_columns, output_grain]
       properties:
-        left_ref: *ref
-        right_ref: *ref
+        dataset_refs: {type: array, minItems: 2, maxItems: 2, items: *ref}
+        spec_ref: *ref
+        left_grain: *keys
+        right_grain: *keys
         kind: {enum: [inner, left]}
         keys:
           type: array
@@ -237,6 +405,20 @@ tools:
         left_columns: *keys
         right_columns: *keys
         output_grain: *keys
+        conserved_measures:
+          type: array
+          minItems: 1
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [side, field, unit]
+            properties:
+              side: {enum: [left, right]}
+              field: *ref
+              unit: *ref
+              currency: *currency
       allOf:
         - if: {properties: {unmatched: {const: keep_with_flag}}}
           then: {properties: {kind: {const: left}}}
@@ -253,30 +435,28 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, row_count, unmatched_left_rows, unreferenced_right_rows, state, quality_refs]
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, row_count, unmatched_left_rows, unreferenced_right_rows, state, quality_refs, controls_ref]
       properties:
         run_id: *ref
         dataset_ref: *ref
         transform_ref: *ref
+        spec_ref: *ref
         snapshot_refs: *keys
         grain: *keys
         columns: *columns
         row_count: *count
         unmatched_left_rows: *count
         unreferenced_right_rows: *count
-        left_paid_fen: *count
-        output_paid_fen: *count
         state: *ready
         quality_refs: *refs
         controls_ref: *ref
+        controls: *controls
         expires_at: *timestamp
-      dependentRequired:
-        left_paid_fen: [output_paid_fen]
-        output_paid_fen: [left_paid_fen]
     example:
       arguments:
-        left_ref: ds_store_sku_scope@1
-        right_ref: ds_stock_close@1
+        dataset_refs: [ds_store_sku_scope@1, ds_stock_close@1]
+        left_grain: [business_date, store_id, sku_id]
+        right_grain: [business_date, store_id, sku_id]
         kind: left
         keys:
           - {left: business_date, right: business_date}
@@ -297,22 +477,31 @@ tools:
         unmatched_left_rows: 0
         unreferenced_right_rows: 0
         controls_ref: ctrl_stock_match@1
+        controls:
+          - {name: distinct_keys, unit: key, value: 200, scope: left}
+          - {name: distinct_keys, unit: key, value: 200, scope: output}
         state: READY
         quality_refs: []
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, SNAPSHOT_MISMATCH, UNSAFE_JOIN, KEY_CONFLICT, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [INVALID_TRANSFORM, SNAPSHOT_MISMATCH, UNSAFE_JOIN, KEY_CONFLICT]
 
   - name: processing.pivot
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: PROCESSING-04
     description: 将键唯一的长表变为受限列集合的宽表
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      spec_ref: {class: definition, source: "processing.spec"}
     inputSchema:
       type: object
       additionalProperties: false
       required: [dataset_ref, row_keys, column_key, value_field, members, max_columns, missing]
       properties:
         dataset_ref: *ref
+        spec_ref: *ref
         row_keys: *keys
         column_key: *ref
         value_field: *ref
@@ -336,6 +525,7 @@ tools:
         run_id: *ref
         dataset_ref: *ref
         transform_ref: *ref
+        spec_ref: *ref
         snapshot_refs: *keys
         grain: *keys
         columns: *columns
@@ -343,6 +533,7 @@ tools:
         quality_refs: *refs
         row_count: *count
         controls_ref: *ref
+        controls: *controls
         column_map_ref: *ref
         expires_at: *timestamp
     example:
@@ -365,23 +556,30 @@ tools:
         row_count: 2
         controls_ref: ctrl_stock_wide@1
         column_map_ref: map_stock_wide@1
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, DUPLICATE_CELL, WIDTH_EXCEEDED, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [INVALID_TRANSFORM, DUPLICATE_CELL, WIDTH_EXCEEDED]
 
   - name: processing.create_dataset
     version: 1
     phase: P1
     operation: write
+    mode: managed
+    execution: async_capable
     module: PROCESSING-05
-    description: 经单独写入和保留授权，保存已获准派生结果的独立版本
+    description: 在托管流程的受信步骤中，把已获准的派生结果保存为可共享的独立版本。版本由 DATA-05 登记
+    refs:
+      dataset_ref: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
+      target_space_ref: {class: definition, source: "data.dataset_space"}
+      access_policy_ref: {class: definition, source: "platform.access_policy"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, target_space_ref, access_policy_ref, retain_until]
+      required: [dataset_ref, target_space_ref, access_policy_ref, retain_until, idempotency_key]
       properties:
         dataset_ref: *ref
         target_space_ref: *ref
         access_policy_ref: *ref
         retain_until: *timestamp
+        idempotency_key: {type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*$'}
     outputSchema:
       type: object
       additionalProperties: false
@@ -402,6 +600,7 @@ tools:
         target_space_ref: finance_review
         access_policy_ref: approved_finance_7d@1
         retain_until: "2026-06-16T09:00:00+08:00"
+        idempotency_key: save-order-7d-20260609-01
       result:
         dataset_ref: ds_order_7d_review@1
         source_dataset_ref: ds_order_7d_tmp@1
@@ -411,21 +610,29 @@ tools:
         access_policy_ref: approved_finance_7d@1
         expires_at: "2026-06-16T09:00:00+08:00"
         quality_refs: []
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, RETENTION_DENIED, QUALITY_BLOCKED, IDEMPOTENCY_CONFLICT, EXECUTION_UNKNOWN]
+    errors: [RETENTION_DENIED]
 
   - name: processing.run_python
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: PROCESSING-06
-    description: 在预先批准的环境内调用指定版本的受审转换包
+    description: 在预先批准的环境内调用指定版本的受审转换包。dataset_refs 的顺序对应包登记的输入角色
+    refs:
+      package_ref: {class: definition, source: "processing.package"}
+      dataset_refs: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      environment_ref: {class: definition, source: "processing.environment"}
+      output_contract_ref: {class: definition, source: "processing.output_contract"}
+      parameter_set_ref: {class: definition, source: "processing.parameter_set"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [package_ref, input_refs, environment_ref, output_contract_ref, limits]
+      required: [package_ref, dataset_refs, environment_ref, output_contract_ref, limits]
       properties:
         package_ref: *ref
-        input_refs: *keys
+        dataset_refs: *keys
         environment_ref: *ref
         output_contract_ref: *ref
         parameter_set_ref: *ref
@@ -453,6 +660,7 @@ tools:
         quality_refs: *refs
         row_count: *count
         controls_ref: *ref
+        controls: *controls
         environment_ref: *ref
         package_ref: *ref
         execution_ref: *ref
@@ -460,7 +668,7 @@ tools:
     example:
       arguments:
         package_ref: inventory_unit_decoder@2
-        input_refs: [ds_vendor_units@1]
+        dataset_refs: [ds_vendor_units@1]
         environment_ref: isolated_batch@1
         output_contract_ref: quantities_normalized@1
         limits: {cpu_seconds: 15, memory_bytes: 268435456, timeout_seconds: 30, max_output_bytes: 1048576}
@@ -477,4 +685,4 @@ tools:
         environment_ref: isolated_batch@1
         package_ref: inventory_unit_decoder@2
         execution_ref: job_vendor_units@1
-    errors: [ACCESS_DENIED, INPUT_EXPIRED, PACKAGE_REVOKED, ISOLATION_UNAVAILABLE, INVALID_TRANSFORM, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [PACKAGE_REVOKED, ISOLATION_UNAVAILABLE, INVALID_TRANSFORM]

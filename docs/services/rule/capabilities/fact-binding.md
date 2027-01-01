@@ -13,11 +13,24 @@
 | 交接项 | 设计约定 |
 | --- | --- |
 | 调用者 | 匹配、判定、评分和对照任务 |
-| 输入 → 输出 | `facts_ref`、主体范围、`FactSchema` → `BoundFacts` 或阻断原因 |
-| 配置与边界 | 按版本绑定获准字段，复查质量、身份、用途、时效和粒度。事实计算留给原生产者 |
-| 核对记录 | [`rule_fact_binding`](../data-model.md#table-rule-fact-binding) · [`rule_evaluation`](../data-model.md#table-rule-evaluation) |
+| 输入 → 输出 | `facts_ref` 或内联 `fact_bindings`、主体范围、`FactSchema` → 已登记的事实包、`BoundFacts` 或阻断原因 |
+| 配置与边界 | 本模块是事实包的主人，负责登记、版本和失效。按版本绑定获准字段，复查质量、身份、用途、时效和粒度。事实计算留给原生产者 |
+| 核对记录 | [`rule_fact_package`](../data-model.md#table-rule-fact-package) · [`rule_fact_binding`](../data-model.md#table-rule-fact-binding) · [`rule_evaluation`](../data-model.md#table-rule-evaluation) |
 | 协作模块 | [QUALITY-06 判定、适用性与撤销](../../quality/capabilities/validity.md) · [RUL-04 条款求值与裁决](evaluation.md) |
 | 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+
+<a id="owner"></a>
+
+## 谁登记事实包
+
+事实包 `facts_ref` 的唯一主人是本模块。没有别的服务或工具产出它。
+
+1. **入口。** `rule.match`、`rule.evaluate` 和 `rule.calculate_score` 接受 `facts_ref` 或内联 `fact_bindings`，两者互斥。[内联内容](../contracts/README.md#inline-facts)只有用途和来源清单，每个来源写明角色、类别和引用。类别可取数据集、分析记录、质量记录、评分、检测结果和此前的判定。
+2. **核验。** 逐项鉴权，经 CP02 的 `CheckUse` 核对质量许可，核对来源版本、主体覆盖、可知时间和用途。按政策或评分卡的输入契约把角色解析到字段。任一项不通过就不登记。
+3. **登记。** 规范化后按摘要写入 [`rule_fact_package`](../data-model.md#table-rule-fact-package)，输出返回 `facts_ref`。相同绑定再次提交返回原引用。事实包不可改，补证或来源更新生成新版本。
+4. **失效。** 订阅数据、分析和质量服务的失效事件，按来源反向索引标记受影响的事实包，阻止正式复用，并发布 `rule.evaluation.invalidated`。
+
+事实值始终留在原生产者处。事实包保存的是引用、字段投影和核验结论，调用方不能借内联绑定上传自称已通过的标签、质量状态或审批。
 
 ## 事实包中的一条记录
 
@@ -40,7 +53,7 @@ sample_row:
   last_claim_at: "2026-07-01T10:00:00+08:00"
 ```
 
-`sample_row` 只用于讲解。调用者在正式求值接口传入事实引用，不能上传自称已通过的分层标签、质量状态或审批。事实包和主体标识受权限约束，外部助手默认只能看到获批的汇总变化。
+`sample_row` 只用于讲解。调用者在求值接口传入事实引用或来源绑定，不能上传自称已通过的分层标签、质量状态或审批。事实包和主体标识受权限约束，外部助手默认只能看到获批的汇总变化。
 
 **完整性要求**　最近领取时间按判定业务时点之前的成功领取记录计算。同一时刻并发领取以目标系统的原子检查为准。`KNOWN` 要有有效事件，`NEVER` 要有完整历史或权威状态证明，`UNKNOWN` 保留无法确认的原因。仅能证明最近 30 天内无成功领取时，可以按已批准的窗口证明规则确认两版都过冷却期，但不能据此记录为从未领取。窗口证明短于候选政策要求时，该版本需补证。
 

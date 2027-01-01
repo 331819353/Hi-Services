@@ -2,59 +2,131 @@
 scenario: payment@1
 title: 支付转化日报、迟到分区与同一条群消息的对账
 environment: fixture_only
+skill_refs:
+  - metric-query@1
+  - metric-analysis@1
+  - report-generation@1
+  - report-review@1
+  - alert-triage@1
+  - report-delivery@1
+  - knowledge-lookup@1
 profiles:
   review:
     run_id: run_42
     template_ref: metric-analyst@0.2.0
     purpose: operations_review
-    limit: 固定业务窗，允许取数、核对和趋势分析，不发消息
+    limit: 固定业务窗，允许取数、核对和趋势分析，不发消息。需要等待补数，所以按托管流程运行
+    mode: managed
+    workflow_ref: paid-daily-review@1
+    task_ref: task_paid_daily_0608
+    trigger: submit_task
   monitor:
     run_id: run_paid_monitor_42
     template_ref: payment-monitor@1
     purpose: operations_review
     limit: 只登记来源和经营事故，不发送通知
+    mode: managed
+    workflow_ref: paid-daily-evaluation@1
+    task_ref: task_paid_monitor_42
+    trigger: schedule
   report:
     run_id: run_paid_report_42
     template_ref: daily-report@1
     purpose: operations_review
     limit: 制作和复核日报及独立正文
+    mode: autonomous
   delivery:
     run_id: run_paid_delivery_01
-    template_ref: report-delivery@1
+    template_ref: report-delivery-operator@1
     purpose: operations_review
     limit: 在独立的明确授权内只送达指定经营群
+    mode: managed
+    workflow_ref: paid-report-delivery@1
+    task_ref: task_paid_delivery_01
+    trigger: submit_task
   receipt:
     run_id: run_paid_receipt_01
     template_ref: receipt-review@1
     purpose: operations_review
     limit: 只核对原业务动作
+    mode: autonomous
   research:
     run_id: run_paid_context_01
-    template_ref: knowledge-lookup@1
+    template_ref: knowledge-assistant@1
     purpose: operations_review
     limit: 事后线索检索，不改已经送达的日报
+    mode: autonomous
+cuts:
+  p0:
+    mode: autonomous
+    entry:
+      - P01
+      - P07
+    steps:
+      - P01
+      - P02
+      - P07
+      - P08
+      - P09
+      - P10
+      - P12
+      - P13
+      - P17
+      - P18
+      - P18a
+      - P19
+    expect: 由用户触发，全部按直调执行，只用 P0 工具和对象。P01–P02 验证缺数时停止，本次到此结束，不建等待。数据到齐后用户重新触发，从 P07 走到 P19 的已核验草稿。
 steps:
+
+  - id: P00
+    at: '2026-06-09T08:19:50+08:00'
+    profile: review
+    needs: []
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: paid-daily-review@1
+      inputs:
+        baseline_date: '2026-06-01'
+        current_date: '2026-06-08'
+        time_zone: Asia/Shanghai
+      idempotency_key: req-paid-review-0608
+      deadline_at: '2026-06-09T09:00:00+08:00'
+    result:
+      task_ref: task_paid_daily_0608
+      workflow_ref: paid-daily-review@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-06-09T08:19:50+08:00'
+      poll_after: '2026-06-09T08:20:00+08:00'
+      deadline_at: '2026-06-09T09:00:00+08:00'
+    expect: 需要平台持续等待补数，所以提交具名流程。run_42 由平台与 task_ref 关联，调用方不能自填。P0 裁剪不含这一步。
 
   - id: P01
     at: '2026-06-09T08:19:59+08:00'
     profile: review
     needs: []
     internal: ResolveRef
+    module: DATA-03
     inputs:
-      monitor_ref: mon_paid_day@1
+      metric_ref: paid_conversion@3
+      requirement_ref: paid_daily_full@1
       dates:
         - '2026-06-01'
         - '2026-06-08'
+      time_zone: Asia/Shanghai
     outputs:
       snapshot_ref: snap_paid_41
       manifest_ref: manifest_paid_41
-    expect: 允许质量身份查看来源清单，不能把不完整结果交给经营用户。
+    expect: 按指标的已登记来源固定快照与清单，不依赖监控对象。允许质量身份查看来源清单，不能把不完整结果交给经营用户。
 
   - id: P02
     at: '2026-06-09T08:20:00+08:00'
     profile: review
     needs:
       - P01
+    skill_refs:
+      - metric-query@1
     tool: quality.check_readiness
     version: 1
     arguments:
@@ -74,10 +146,12 @@ steps:
         business_dates:
           - '2026-06-01'
           - '2026-06-08'
-        channels:
-          - A
-          - B
         time_zone: Asia/Shanghai
+        dimensions:
+          - name: first_visit_channel
+            members:
+              - A
+              - B
       status: BLOCK
       checks:
         - item: source_watermark
@@ -89,7 +163,9 @@ steps:
           observed_count: 3
           missing:
             - business_date: '2026-06-08'
-              first_visit_channel: B
+              members:
+                - name: first_visit_channel
+                  value: B
           status: BLOCK
       evidence_refs:
         - manifest_paid_41
@@ -103,6 +179,7 @@ steps:
     needs:
       - P02
     internal: AdvanceIncident
+    module: MON-04
     inputs:
       quality_ref: qr_paid_source_41
       monitor_ref: mon_paid_day@1
@@ -117,6 +194,8 @@ steps:
     profile: monitor
     needs:
       - P03
+    skill_refs:
+      - alert-triage@1
     tool: monitoring.get_metric_status
     version: 1
     arguments:
@@ -147,19 +226,22 @@ steps:
     needs:
       - P02
     internal: SuspendStep
+    module: CP03
     inputs:
       quality_ref: qr_paid_source_41
       missing_partition: 2026-06-08/B
     outputs:
+      schema_version: 1
       run_id: run_42
       step_id: source_check_41
       wait_id: wait_paid_partition_41
+      task_ref: task_paid_daily_0608
       state: WAITING_DATA
       condition_ref: need_paid_channel_b_41
       owner_ref: payment_data_owner
       next_review_at: '2026-06-09T08:25:00+08:00'
       row_version: 6
-    expect: 释放空闲槽，保留原快照的真实结论。
+    expect: 释放空闲槽，保留原快照的真实结论。这个等待由平台事件解除，不经 platform.resolve_task。
 
   - id: P06
     at: '2026-06-09T08:45:00+08:00'
@@ -167,6 +249,7 @@ steps:
     needs:
       - P05
     internal: ResumeRun
+    module: CP03
     inputs:
       wait_id: wait_paid_partition_41
       expected_row_version: 6
@@ -183,6 +266,8 @@ steps:
     profile: review
     needs:
       - P06
+    skill_refs:
+      - metric-query@1
     tool: semantic.generate_query
     version: 1
     arguments:
@@ -198,6 +283,7 @@ steps:
       as_of: '2026-06-09T08:45:00+08:00'
     result:
       query_ref: q_paid_channels_42
+      logical_plan_ref: lp_paid_channels_42
       release: commerce@2026.06.1
       mapping_ref: paid_daily_mapping@3
       grain:
@@ -220,6 +306,8 @@ steps:
     profile: review
     needs:
       - P07
+    skill_refs:
+      - metric-query@1
     tool: data.query
     version: 1
     arguments:
@@ -255,6 +343,8 @@ steps:
     profile: review
     needs:
       - P08
+    skill_refs:
+      - metric-query@1
     tool: quality.check_readiness
     version: 1
     arguments:
@@ -274,10 +364,12 @@ steps:
         business_dates:
           - '2026-06-01'
           - '2026-06-08'
-        channels:
-          - A
-          - B
         time_zone: Asia/Shanghai
+        dimensions:
+          - name: first_visit_channel
+            members:
+              - A
+              - B
       status: PASS
       checks:
         - item: source_watermark
@@ -300,6 +392,8 @@ steps:
     profile: review
     needs:
       - P09
+    skill_refs:
+      - metric-query@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -308,7 +402,7 @@ steps:
       expected_grain:
         - business_date
         - first_visit_channel
-      control_refs:
+      controls_refs:
         - control_daily_visitors_42
     result:
       quality_ref: qr_paid_keys_42
@@ -378,6 +472,7 @@ steps:
       - P03
       - P10
     internal: AdvanceIncident
+    module: MON-04
     inputs:
       previous_ref: alert_paid_source_0608@1
       quality_refs:
@@ -394,6 +489,8 @@ steps:
     profile: review
     needs:
       - P10
+    skill_refs:
+      - metric-analysis@1
     tool: analytics.trend
     version: 1
     arguments:
@@ -419,14 +516,15 @@ steps:
     profile: review
     needs:
       - P12
+    skill_refs:
+      - metric-analysis@1
     tool: quality.validate_calculation
     version: 1
     arguments:
       analysis_ref: calc_42
       requirement_ref: rate_review@1
       method_ref: rate_difference@1
-      basis_refs:
-        - ds_paid_by_channel_42
+      controls_refs:
         - control_daily_visitors_42
     result:
       quality_ref: qr_paid_calc_42
@@ -482,6 +580,7 @@ steps:
       - P11
       - P13
     internal: BindFacts
+    module: RUL-03
     inputs:
       rule_ref: paid_drop@1
       review_purpose: operations_review
@@ -537,6 +636,7 @@ steps:
     needs:
       - P15
     internal: AdvanceIncident
+    module: MON-04
     inputs:
       evaluation_ref: eval_paid_0608_01
       monitor_ref: mon_paid_day@1
@@ -552,6 +652,8 @@ steps:
     profile: report
     needs:
       - P13
+    skill_refs:
+      - report-generation@1
     tool: visualization.create_table
     version: 1
     arguments:
@@ -584,7 +686,11 @@ steps:
       page_size: 50
     result:
       artifact_ref: tbl_paid_channels_0608@1
+      component_ref: tbl_paid_channels_0608@1
       manifest_ref: mf_paid_table_42
+      claim_manifest_ref: cm_paid_table_42
+      template_ref: paid_channels_table@1
+      viewer_ref: viewer_paid_table_42
       content_check: PASS
       evidence_check: PENDING
       download_allowed: false
@@ -594,10 +700,12 @@ steps:
     expect: 总计来自已复核的计算控制量。表格仅可在相同受众、用途和隔离任务内作为待检组件，不得独立预览或下载。
 
   - id: P18
-    at: '2026-06-09T08:49:00+08:00'
+    at: '2026-06-09T08:48:00+08:00'
     profile: report
     needs:
       - P17
+    skill_refs:
+      - report-generation@1
     tool: visualization.render_report
     version: 1
     arguments:
@@ -607,23 +715,95 @@ steps:
       mode: report
       component_refs:
         - tbl_paid_channels_0608@1
-      claims_ref: claims_paid_daily_42@1
+      claims:
+        - claim_id: current_rate
+          kind: observation
+          text: 6 月 8 日支付转化率为 8.0%
+          evidence_refs:
+            - calc_42
+          evidence_locator: current
+          value_binding:
+            field: current
+            value: 0.08
+            unit: ratio
+            decimals: 1
+          slot: headline
+          limitations: []
+        - claim_id: period_change
+          kind: comparison
+          text: 较上周同日下降 2.0 个百分点
+          evidence_refs:
+            - calc_42
+          evidence_locator: delta_pp
+          value_binding:
+            field: delta_pp
+            value: -2
+            unit: pp
+            decimals: 1
+          slot: summary
+          limitations: []
+        - claim_id: channel_counts
+          kind: observation
+          text: 渠道 A 支付人数由 600 人变为 360 人，渠道 B 由 400 人变为 440 人
+          evidence_refs:
+            - ds_paid_by_channel_42
+          evidence_locator: first_visit_channel/paying_visitors
+          slot: detail
+          limitations:
+            - 只陈述人数变化，未识别原因
     result:
-      artifact_ref: rpt_paid_0608@1
-      manifest_ref: mf_paid_report_42
-      content_check: PASS
-      evidence_check: PENDING
-      download_allowed: false
-      format: html
-      mode: report
-      claim_manifest_ref: map_paid_report_42
-    expect: 冻结日报和表格版本。map_paid_report_42 纳入 map_paid_table_42 中全部实际展示单元与限制，证据复核仍在等待。
+      schema_version: 1
+      status: PENDING
+      task_ref: task_render_paid_0608
+      poll_after: '2026-06-09T08:48:30+08:00'
+      tool: visualization.render_report@1
+    expect: 论断随调用内联提交，由展示服务登记。渲染未在期限内完成，返回公共挂起结果。
+
+  - id: P18a
+    at: '2026-06-09T08:49:00+08:00'
+    profile: report
+    needs:
+      - P18
+    skill_refs:
+      - report-generation@1
+    tool: platform.get_task
+    version: 1
+    arguments:
+      task_ref: task_render_paid_0608
+    result:
+      task_ref: task_render_paid_0608
+      kind: OPERATION
+      tool: visualization.render_report@1
+      status: SUCCEEDED
+      revision: 3
+      created_at: '2026-06-09T08:48:00+08:00'
+      updated_at: '2026-06-09T08:48:50+08:00'
+      result_refs:
+        - rpt_paid_0608@1
+        - claims_paid_daily_42@1
+      result:
+        tool: visualization.render_report@1
+        content:
+          artifact_ref: rpt_paid_0608@1
+          manifest_ref: mf_paid_report_42
+          template_ref: daily_conversion@2
+          viewer_ref: viewer_paid_report_42
+          content_check: PASS
+          evidence_check: PENDING
+          download_allowed: false
+          format: html
+          mode: report
+          claims_ref: claims_paid_daily_42@1
+          claim_manifest_ref: map_paid_report_42
+    expect: 冻结日报和表格版本，返回登记后的 claims_ref。map_paid_report_42 纳入 map_paid_table_42 中全部实际展示单元与限制，证据复核仍在等待。
 
   - id: P19
     at: '2026-06-09T08:50:00+08:00'
     profile: report
     needs:
-      - P18
+      - P18a
+    skill_refs:
+      - report-review@1
     tool: quality.verify_evidence
     version: 1
     arguments:
@@ -681,29 +861,48 @@ steps:
     profile: report
     needs:
       - P19
-    internal: renderBody
-    inputs:
+    skill_refs:
+      - report-generation@1
+    tool: visualization.render_report
+    version: 1
+    arguments:
       template_ref: daily_summary@1
-      artifact_ref: rpt_paid_0608@1
       audience_ref: aud_ops_daily@7
-    outputs:
+      format: plain_text
+      mode: message_body
+      claims_ref: claims_paid_daily_42@1
+      links:
+        - slot: report_link
+          artifact_ref: rpt_paid_0608@1
+    result:
+      artifact_ref: body_paid_daily@1
       body_ref: body_paid_daily@1
-      claim_manifest_ref: map_paid_body_42
-      content: 6 月 8 日支付转化率为 8%，比 6 月 1 日下降 2 个百分点。口径与分母见日报。
-    expect: 另生成获准群组的短正文，使用受限链接。
+      manifest_ref: mf_paid_body_42
+      template_ref: daily_summary@1
+      viewer_ref: viewer_paid_body_42
+      content_check: PASS
+      evidence_check: PENDING
+      download_allowed: false
+      format: plain_text
+      mode: message_body
+      claims_ref: claims_paid_daily_42@1
+      claim_manifest_ref: cm_paid_body_42
+    expect: 另生成获准群组的短正文，使用受限链接。正文为“6 月 8 日支付转化率为 8%，比 6 月 1 日下降 2 个百分点。口径与分母见日报。”，复用已登记的论断。
 
   - id: P21
     at: '2026-06-09T08:52:00+08:00'
     profile: report
     needs:
       - P20
+    skill_refs:
+      - report-review@1
     tool: quality.verify_evidence
     version: 1
     arguments:
       artifact_ref: body_paid_daily@1
       requirement_ref: body_review@1
       audience_ref: aud_ops_daily@7
-      claim_manifest_ref: map_paid_body_42
+      claim_manifest_ref: cm_paid_body_42
       evidence_refs:
         - rpt_paid_0608@1
         - qr_paid_report_42
@@ -713,7 +912,7 @@ steps:
       artifact_ref: body_paid_daily@1
       requirement_ref: body_review@1
       audience_ref: aud_ops_daily@7
-      claim_manifest_ref: map_paid_body_42
+      claim_manifest_ref: cm_paid_body_42
       evidence_refs:
         - rpt_paid_0608@1
         - qr_paid_report_42
@@ -746,15 +945,44 @@ steps:
           reason_code: APPROVED_SCOPE
     expect: 对本版内容、引用、证据强度和受众独立核验。
 
-  - id: P22
-    at: '2026-06-09T08:55:00+08:00'
+  - id: P21a
+    at: '2026-06-09T08:54:00+08:00'
     profile: delivery
     needs:
       - P19
       - P21
-    internal: CheckApproval
+    skill_refs:
+      - report-delivery@1
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: paid-report-delivery@1
+      inputs:
+        business_request_ref: req_ops_paid_0608
+        artifact_ref: rpt_paid_0608@1
+        body_ref: body_paid_daily@1
+        target_ref: chat_ops_daily
+        audience_ref: aud_ops_daily@7
+      idempotency_key: idem_paid_delivery_flow_0608
+      deadline_at: '2026-06-09T10:00:00+08:00'
+    result:
+      task_ref: task_paid_delivery_01
+      workflow_ref: paid-report-delivery@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-06-09T08:54:00+08:00'
+      poll_after: '2026-06-09T08:54:10+08:00'
+      deadline_at: '2026-06-09T10:00:00+08:00'
+    expect: 宿主核对报告与正文后提交具名交付流程，做到这里为止。发送由流程内的受信步骤调用，宿主看不到 action.send_message。
+
+  - id: P21b
+    at: '2026-06-09T08:55:00+08:00'
+    profile: delivery
+    needs:
+      - P21a
+    internal: RegisterIntent
+    module: ACT-02
     inputs:
-      intent_ref: int_paid_report@1
       business_request_ref: req_ops_paid_0608
       purpose: operations_review
       business_date: '2026-06-08'
@@ -776,19 +1004,45 @@ steps:
           - qr_paid_report_42
           - qr_paid_body_42
       success_condition: DELIVERED_TO_APPROVED_CHAT
-      approval_ref: apr_paid_report_01
-      approval_valid_until: '2026-06-09T10:00:00+08:00'
       idempotency_key: idem_paid_report_0608
     outputs:
+      intent_ref: int_paid_report@1
+      digest_ref: digest_paid_delivery_01
+      wait_id: wait_paid_delivery_apr_01
+      state: WAITING_APPROVAL
+    expect: 交付意图由交付服务 ACT-02 登记和保存，锁定目标、正文、报告、受众和送达条件。流程随即送审并进入等待，等待只由企业审批系统的结论解除。
+
+  - id: P22
+    at: '2026-06-09T08:56:00+08:00'
+    profile: delivery
+    needs:
+      - P21b
+    internal: CheckApproval
+    module: CP02
+    inputs:
+      approval_ref: apr_paid_report_01
+      intent_ref: int_paid_report@1
+      approved_item: rpt_paid_0608@1
+      digest_ref: digest_paid_delivery_01
+      audience_ref: aud_ops_daily@7
+      approval_valid_until: '2026-06-09T10:00:00+08:00'
+      claim: true
+      claim_key: idem_paid_report_0608
+    outputs:
+      status: CLAIMED
       claim_ref: claim_paid_delivery_01
+      issuer: enterprise_approval
+      action: action.send_message
       max_effects: 1
-    expect: 锁定目标、正文、报告、受众、送达条件与批准。08:56 登记后才允许提交。
+    expect: 批准来自企业审批系统，按固定的群成员快照给出。一次性批准经 ApprovalClaimPort 由 CP02 的审批占用账原子占用，占用后才允许提交。
 
   - id: P23
     at: '2026-06-09T08:57:00+08:00'
     profile: delivery
     needs:
       - P22
+    skill_refs:
+      - report-delivery@1
     tool: action.send_message
     version: 1
     arguments:
@@ -798,24 +1052,27 @@ steps:
       artifact_ref: rpt_paid_0608@1
       target_ref: chat_ops_daily
       audience_ref: aud_ops_daily@7
+      body_ref: body_paid_daily@1
     result:
       run_id: run_paid_delivery_01
       intent_ref: int_paid_report@1
       operation_id: op_paid_report_01
       status: UNKNOWN
-      reason_code: DELIVERY_UNKNOWN
+      reason_code: OUTCOME_UNCONFIRMED
       receipt_ref: null
       pending_targets:
         - chat_ops_daily
       next_step: RECONCILE
       resubmit_allowed: false
-    expect: 发送后断网，保留原业务键。禁止重发。
+    expect: 受信步骤调用。发送后断网，结果未知用成功响应里的操作状态 UNKNOWN 表达，不是错误。保留原业务键，禁止重发。
 
   - id: P24
     at: '2026-06-09T08:59:00+08:00'
     profile: receipt
     needs:
       - P23
+    skill_refs:
+      - report-delivery@1
     tool: action.get_task_status
     version: 1
     arguments:
@@ -836,6 +1093,8 @@ steps:
     profile: receipt
     needs:
       - P24
+    skill_refs:
+      - report-delivery@1
     tool: action.get_task_status
     version: 1
     arguments:
@@ -857,6 +1116,8 @@ steps:
     profile: research
     needs:
       - P13
+    skill_refs:
+      - knowledge-lookup@1
     tool: knowledge.get_event_history
     version: 1
     arguments:
@@ -888,7 +1149,7 @@ steps:
             - cit_pay_release_1_row7
             - cit_pay_digest_1_p2
           field: rollout_scope
-          resolution: pending_owner_review
+          resolution: PENDING_OWNER_REVIEW
       coverage:
         sources:
           - release_register
@@ -904,6 +1165,8 @@ steps:
     profile: research
     needs:
       - P26
+    skill_refs:
+      - knowledge-lookup@1
     tool: knowledge.retrieve_document
     version: 1
     arguments:

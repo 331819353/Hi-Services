@@ -1,16 +1,100 @@
+# 数据服务目录。结构见 ../../../platform/contracts/catalog.schema.json v0.2，裁决见 ../../../architecture/revision-v0.4.md。
 service: data
+
+error_catalog:
+  GRAIN_UNSUPPORTED:
+    meaning: 现有来源或输入无法在不丢失键、分母或分摊依据的前提下得到请求的粒度。共享领域码，semantic、processing 同义使用
+    retry: after_fix
+  UNSAFE_JOIN:
+    meaning: 关联会违反声明的基数、复制不可重复累加的量，或缺少唯一归属依据。共享领域码
+    retry: after_fix
+  SNAPSHOT_UNAVAILABLE:
+    meaning: 无法固定或重读计划要求的一致输入版本。共享领域码
+    retry: after_fix
+  SNAPSHOT_MISMATCH:
+    meaning: 实际读取的输入版本与计划组或另一输入的版本不一致。共享领域码
+    retry: after_fix
+  PLAN_EXPIRED:
+    meaning: query_ref 因语义定义变更、结构修订或吊销而失效，须经 semantic.generate_query 重新规划。单纯到期用通用码 REFERENCE_EXPIRED
+    retry: after_fix
+  SCHEMA_CHANGED:
+    meaning: 物理对象的结构版本或对象代次与绑定时不同，旧绑定不能继续读取
+    retry: after_fix
+  FILE_FORMAT_INVALID:
+    meaning: 登记文件的实际格式、工作表、表头或编码不符合解析契约
+    retry: after_fix
+  LINEAGE_UNAVAILABLE:
+    meaning: 跨域索引或本域权威记录不足以给出完整依赖，不能据此判定没有上下游
+    retry: same_request
+
+events:
+  - type: data.dataset.state_changed
+    version: 1
+    module: DATA-05
+    description: 数据集版本的生命周期状态发生迁移。每次迁移一条，修订号取目录行版本
+    ordering_key: dataset_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, from_state, to_state, revision, reason_code, producer]
+      properties:
+        dataset_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        from_state: &datasetState {enum: [CREATING, REGISTERING, READY, QUARANTINED, FAILED, EXPIRED, ARCHIVED, DELETED]}
+        to_state: *datasetState
+        revision: {type: integer, minimum: 1}
+        reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+        producer: {enum: [data, processing, analytics, decision]}
+        transform_ref: *ref
+    consumers: [processing, quality, analytics, visualization, CP02, CP06]
+  - type: data.plan.invalidated
+    version: 1
+    module: DATA-02
+    description: 一份已签发的查询计划被吊销，或因语义定义、资产结构变更而失效
+    ordering_key: query_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [query_ref, to_state, revision, reason_code]
+      properties:
+        query_ref: *ref
+        to_state: {enum: [INVALIDATED, REVOKED]}
+        revision: {type: integer, minimum: 1}
+        reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
+        cause_event_id: *ref
+    consumers: [semantic, CP03]
+  - type: data.asset.schema_changed
+    version: 1
+    module: DATA-01
+    description: 资产绑定的物理对象出现新的结构修订或对象代次，依赖旧绑定的映射和计划需要重验
+    ordering_key: asset_ref
+    payload:
+      type: object
+      additionalProperties: false
+      required: [asset_ref, object_ref, previous_object_ref, schema_version, revision]
+      properties:
+        asset_ref: *ref
+        object_ref: *ref
+        previous_object_ref: *ref
+        schema_version: *ref
+        revision: {type: integer, minimum: 1}
+    consumers: [semantic, quality, CP06]
+
 tools:
   - name: data.list_sources
     version: 1
     phase: P0
     operation: read
+    mode: autonomous
+    execution: sync
     module: DATA-01
     description: 返回当前作用域下可发现的来源与受控读取能力
+    refs:
+      domain_ref: {class: definition, source: "semantic.domain"}
     inputSchema:
       type: object
       additionalProperties: false
       properties:
-        domain_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        domain_ref: *ref
         source_type: &sourceType {enum: [warehouse, database, api, file_store]}
         capabilities: &capabilities
           type: array
@@ -45,14 +129,18 @@ tools:
             source_type: warehouse
             capabilities: [projection, filter, aggregate, join, snapshot, estimate, cancel]
             limitations: [READ_ONLY, PARTITION_REQUIRED]
-    errors: [ACCESS_DENIED, CURSOR_EXPIRED, UPSTREAM_TIMEOUT]
+    errors: []
 
   - name: data.search_tables
     version: 1
     phase: P0
     operation: read
+    mode: autonomous
+    execution: sync
     module: DATA-01
     description: 从获准目录搜索表或视图并返回资产和版本候选
+    refs:
+      source_ref: {class: definition, source: "data.source"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -95,14 +183,18 @@ tools:
             object_kind: view
             grain: [business_date, store_group]
             match_reason: alias
-    errors: [ACCESS_DENIED, CURSOR_EXPIRED, UPSTREAM_TIMEOUT]
+    errors: []
 
   - name: data.get_schema
     version: 1
     phase: P0
     operation: read
+    mode: autonomous
+    execution: sync
     module: DATA-01
     description: 读取获准结构、键、单位、分区及约束来源
+    refs:
+      object_ref: {class: definition, source: "data.object"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -153,14 +245,18 @@ tools:
         key_evidence: declared
         unique_keys: [[business_date, store_group]]
         partition_keys: [business_date]
-    errors: [ACCESS_DENIED, SCHEMA_CHANGED, UPSTREAM_TIMEOUT]
+    errors: [SCHEMA_CHANGED]
 
   - name: data.query
     version: 1
     phase: P0
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: DATA-03
-    description: 重验已绑定计划和预算，登记已完整接收的精确结果版本
+    description: 重验本服务签发的计划和预算，登记已完整接收的精确结果版本。耗时超过期限时返回挂起结果
+    refs:
+      query_ref: {class: result, source: "semantic.generate_query"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -215,14 +311,18 @@ tools:
         quality_refs: []
         scanned_bytes: 16384
         expires_at: "2026-06-10T08:50:00+08:00"
-    errors: [ACCESS_DENIED, PLAN_EXPIRED, SCHEMA_CHANGED, SNAPSHOT_UNAVAILABLE, SNAPSHOT_MISMATCH, GRAIN_UNSUPPORTED, UNSAFE_JOIN, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [PLAN_EXPIRED, SCHEMA_CHANGED, SNAPSHOT_UNAVAILABLE, SNAPSHOT_MISMATCH, GRAIN_UNSUPPORTED, UNSAFE_JOIN]
 
   - name: data.get_dataset
     version: 1
     phase: P0
     operation: read
+    mode: autonomous
+    execution: sync
     module: DATA-05
-    description: 查看已有版本的可见元信息，按需取得受限预览引用
+    description: 查看已有版本的可见元信息，按需取得受限预览引用。预览是消费入口，服务端经 CheckUse 核验使用许可
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -240,7 +340,7 @@ tools:
       required: [dataset_ref, state]
       properties:
         dataset_ref: *ref
-        state: {enum: [CREATING, READY, FAILED, EXPIRED, ARCHIVED, DELETED]}
+        state: *datasetState
         grain: *refs
         columns: *columns
         row_count: *count
@@ -252,9 +352,10 @@ tools:
         preview:
           type: object
           additionalProperties: false
-          required: [preview_ref, returned_rows, sampled, truncated, expires_at]
+          required: [preview_ref, use_decision_ref, returned_rows, sampled, truncated, expires_at]
           properties:
             preview_ref: *ref
+            use_decision_ref: *ref
             returned_rows: {type: integer, minimum: 0, maximum: 100}
             sampled: {type: boolean}
             truncated: {type: boolean}
@@ -263,8 +364,7 @@ tools:
         - *globalCardinality
         - if: {required: [preview]}
           then:
-            required: [quality_refs]
-            properties: {state: {const: READY}, quality_refs: {minItems: 1}}
+            properties: {state: {const: READY}}
     example:
       arguments: {dataset_ref: ds_stock_by_group@1}
       result:
@@ -277,31 +377,43 @@ tools:
         snapshot_refs: [snap_stock_08]
         quality_refs: [qr_stock_source_08, qr_stock_keys_08]
         expires_at: "2026-06-10T08:50:00+08:00"
-    errors: [ACCESS_DENIED, DATASET_EXPIRED, QUALITY_BLOCKED, BUDGET_EXCEEDED]
+    errors: []
 
   - name: data.get_lineage
     version: 1
     phase: P1
     operation: read
+    mode: autonomous
+    execution: sync
     module: DATA-06
-    description: 沿获准依赖边查询数据来源、变换或受影响对象
+    description: 从一个数据集版本或数据资产出发，读取跨域血缘索引中获准可见的依赖边
+    refs:
+      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      asset_ref: {class: definition, source: "data.asset"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [target_ref, direction, max_depth]
+      required: [direction, max_depth]
       properties:
-        target_ref: *ref
+        dataset_ref: *ref
+        asset_ref: *ref
         direction: {enum: [upstream, downstream]}
         max_depth: {type: integer, minimum: 1, maximum: 8}
         fields: *keys
         limit: *limit
         cursor: *cursor
+      oneOf:
+        - required: [dataset_ref]
+          properties: {asset_ref: false}
+        - required: [asset_ref]
+          properties: {dataset_ref: false}
     outputSchema:
       type: object
       additionalProperties: false
-      required: [target_ref, edges, truncated]
+      required: [target_ref, index_revision, edges, truncated]
       properties:
         target_ref: *ref
+        index_revision: *ref
         edges:
           type: array
           maxItems: 100
@@ -320,21 +432,27 @@ tools:
       if: {required: [next_cursor]}
       then: {properties: {truncated: {const: true}}}
     example:
-      arguments: {target_ref: ds_stock_by_group@1, direction: upstream, max_depth: 2}
+      arguments: {dataset_ref: ds_stock_by_group@1, direction: upstream, max_depth: 2}
       result:
         target_ref: ds_stock_by_group@1
+        index_revision: lineage_rev_20260609_12
         edges:
           - {child_ref: ds_stock_by_group@1, parent_ref: snap_stock_08, edge_kind: snapshot}
           - {child_ref: snap_stock_08, parent_ref: asset_stock_group_day@1, edge_kind: physical}
         truncated: false
-    errors: [ACCESS_DENIED, CURSOR_EXPIRED, BUDGET_EXCEEDED, LINEAGE_UNAVAILABLE]
+    errors: [LINEAGE_UNAVAILABLE]
 
   - name: data.read_file
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: DATA-04
-    description: 用已批准解析契约读取登记文件的固定版本，保留异常行依据
+    description: 用已批准解析契约读取登记文件的固定版本，保留异常行依据。大文件可返回挂起结果
+    refs:
+      file_ref: {class: definition, source: "data.file"}
+      parse_profile_ref: {class: definition, source: "data.parse_profile"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -366,15 +484,15 @@ tools:
       if: {properties: {rejected_rows: {minimum: 1}}}
       then: {required: [diagnostics_ref]}
     example:
-      arguments: {file_ref: file_finance_7d@1, format: xlsx, worksheet: 七日净额, parse_profile_ref: order_amount_fen@1}
+      arguments: {file_ref: file_finance_7d@1, format: xlsx, worksheet: 七日净额, parse_profile_ref: order_amount_minor@1}
       result:
         file_ref: file_finance_7d@1
         dataset_ref: ds_finance_7d@1
         snapshot_ref: snap_finance_7d@1
-        parse_profile_ref: order_amount_fen@1
+        parse_profile_ref: order_amount_minor@1
         state: READY
         input_rows: 2
         parsed_rows: 2
         rejected_rows: 0
         quality_refs: []
-    errors: [ACCESS_DENIED, DATASET_EXPIRED, FILE_FORMAT_INVALID, SCHEMA_CHANGED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+    errors: [FILE_FORMAT_INVALID, SCHEMA_CHANGED]

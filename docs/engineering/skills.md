@@ -4,6 +4,8 @@
 
 **设计范围**　一个 Skill 交付一种可验收的工作方法，包含适用问题、前置、判断、证据和退出条件。方法可单独安装。宿主按能力解释方法，实际数据访问和外部动作仍须经授权入口。
 
+**修订依据**　本页已按 [v0.4 修订决议](../architecture/revision-v0.4.md)修订。`manifest.yaml` 是方法前置条件与核验要求的唯一来源。工具分 `autonomous` 与 `managed` 两种[执行模式](../agents/README.md#modes)，只装 Skill 的宿主做到草稿为止。本页的 S01–S24 一律指 Skill，[门店缺货样本](../scenarios/stockout.yaml)的步骤写成“缺货步骤 S06”。
+
 [边界](#boundary) · [目录与正文](#layout) · [依赖清单](#manifest) · [分支解析](#dependencies) · [支付日报](#daily) · [月报组合](#month) · [稿件交接](#review) · [24 个包](#catalog) · [分支验收](#gates) · [版本与发布](#release) · [跨宿主接入](#hosts) · [验收与依据](#acceptance)
 
 <a id="boundary"></a>
@@ -79,8 +81,8 @@ description: >-
    WARN 只在允许的用途内带限制继续。无法识别结果时停止。
 4. 依分支使用 analytics.trend。日比率报百分点及相对变化，
    自然月金额报币种、金额差与相对变化，说明天数差异。
-5. 核对本次结果的计算复核记录。缺少时由获准的执行方
-   调用 quality.validate_calculation，未通过前不交付正式结论。
+5. 核对本次结果的计算复核记录。缺少时请求
+   quality.validate_calculation 复核，未通过前不交付正式结论。
 6. 按 包内的 `templates/comparison.md` 列两期值、差额、
    限制和获准证据。基期为零时解释相对变化未定义。
    只描述变化。追问来源时另做分解，不从趋势断言原因。
@@ -92,13 +94,15 @@ description: >-
 
 采用 Agent Skills 基本格式。团队用小写英数命名，各段用一个连字符分隔，长度 1–64 字符，名称与父目录一致。`description` 为 1–1024 字符，含用途及启用时机。正文宜控制在约 5,000 tokens 以内，停止条件必须在正文可见。
 
-**刻意分开的信息**　依赖分支留在相邻清单，避免严格宿主拒收自定义页首字段。`allowed-tools` 有跨宿主差异，通用包默认省略。方法包的版本由发布清单记录，避免在多处手工同步。
+**刻意分开的信息**　依赖分支留在相邻清单，避免严格宿主拒收自定义页首字段。`allowed-tools` 有跨宿主差异，通用包默认省略。方法包的版本只写在 `manifest.yaml` 的 `package_version`，`SKILL.md` 页首不写版本。发布清单引用这个版本并记录内容摘要，不另设版本号。这份正文样稿是唯一一份，[任务目录](../skills/README.md#portable)只链接到这里。
 
 <a id="manifest"></a>
 
 ## S03 的分支与核验声明
 
 `manifest.yaml` 是 Hi-Services 拟定的配套格式。Agent Skills 和 MCP 协议都不要求它。支持普通 Markdown 的客户端照样可读正文，接入层负责校验这份清单。
+
+**方法只有一个来源**　方法的前置条件与核验要求只写在这份清单里。流程片段的 `requires`、具名流程的 `required_roles` 和专家模板的失败处理都从它推出或受它约束，不各写一份。
 
 ```yaml
 manifest_version: 1
@@ -113,11 +117,13 @@ branches:
   monthly_amount:
     when: {period: calendar_month, measure_kind: amount}
     required: [analytics.trend@2]
-    expects: [analysis_ref, method_ref, baseline, current, unit,
-              delta_absolute, relative_change, limitations, evidence_refs]
+    expects: [analysis_ref, method_ref, baseline, current, currency,
+              delta_minor, relative_change, limitations, evidence_refs]
 verification:
-  required_evidence: [source_ready, dataset_valid, calculation_valid]
-  when_calculation_evidence_missing: quality.validate_calculation@1
+  required_evidence:
+    source_ready:      {provider: quality.check_readiness@1,      before: compute}
+    dataset_valid:     {provider: quality.validate_dataset@1,     before: compute}
+    calculation_valid: {provider: quality.validate_calculation@1, before: deliver}
   if_unavailable: stop
 ```
 
@@ -128,11 +134,22 @@ verification:
 | `when` | 核对已确认的期间与计量类别 | 每个条件都符合才选。多解或缺信息先澄清，无支持分支就停 |
 | `required` | 解析器对照领域操作和核准版本 | 月总额需 v2。v2 另支持其他计量类型，仍须逐条批准 |
 | `expects` | 发布时查条件结构，运行时查实值 | 金额分支在 `measure_kind=amount` 才保证有金额差。字段存在仍可能为空 |
-| `verification` | 流程提供证据，服务端核对有效性 | 前两项在比较前，最后一项在正式交付前。缺证且不能补验就停 |
+| `verification` | 请求方取得证据，质量服务签发，服务端在消费入口强制 | `before: compute` 的两项在比较前，`before: deliver` 的一项在正式交付前。`provider` 是缺证时请求补验的操作。缺证且不能补验就停 |
 
 这是**新建比较**的清单节选。`when` 比对任务事实，不直接透传。v1 用两个业务日期，v2 月金额用两个左闭右开窗口。`expects` 只列任务读取的字段。参数、完整类型和错误仍取自操作契约。
 
 **读既有结论**时，从可信入口核对原计算及证据后转述。新比较缺 v2 时不能用不匹配的旧结果交差。
+
+### 清单怎样约束流程和模板
+
+| 下游对象 | 从清单得到什么 | 校验 |
+| --- | --- | --- |
+| 流程片段的 `requires` | 片段用 `evidence_roles` 把清单的证据名映射到节点，本例为 `source_ready: ready`、`dataset_valid: keys`、`calculation_valid: recheck`。`tooling/workflows/` 按 `before: compute` 为计算节点生成 `requires: [ready, keys]` | 作者手写的 `requires` 与生成结果比对。少一项即发布失败，多出的项视为收紧，可以保留 |
+| 具名流程的 `required_roles` | 清单的全部证据，本例为 `[ready, keys, recheck]` | 同上。`workflow.yaml` 必须用 `skill_refs` 写明所依据的 Skill 与版本，例如 `metric-analysis@1.1.0` |
+| 专家模板的 `on_quality_block` | 清单的 `if_unavailable` 是下限 | 模板只能收紧，取 `stop_affected_branch` 与清单等同，取 `stop` 停整个任务。放宽即拒绝注册 |
+| 宿主投影 | 正文与清单同一版本 | 文字投影删掉停止条件即禁止启用 |
+
+质量门的三个动作与清单的关系如下。**请求检查**在自主模式下由 Agent 按本清单发起，在托管模式下由编排器按生成的 `requires` 发起。**签发**只由质量服务完成，相同对象、用途和时效内复用已有记录。**强制**只在消费入口一处，由服务端调用 CP02 的 `CheckUse`。清单、Skill 和模板都不承担强制责任，漏请求的调用在消费入口得到 `QUALITY_BLOCKED`。
 
 ### 必需、可选、证据与写入
 
@@ -145,19 +162,20 @@ verification:
 | 条件 `when` | 事实成立时成为必需，条件未知先澄清 | S01 指标有歧义才需检索。若模板不准检索，请用户确认正式版本 |
 | 可选 `optional` | 少了仍能完成原承诺，注明略过项 | S04 只要求表格时可略图。若明确要求看板，看板就成为必需 |
 | 证据 `verification` | 有有效记录就验证，缺失时找获准的提供方 | S07 的两次分解各自复核，不能借用 S03 的计算证据 |
-| 效果 `effects` | 风险以领域契约为下限。每种写入独立授权 | S14 建立、订阅、停用分开授权。S16 查回执不需要发送权限 |
+| 效果 `effects` | 风险以领域契约为下限。每种写入独立授权。契约 `mode` 为 `managed` 的操作标为“经托管流程”，不进入宿主的可见工具 | S14 建立、订阅、停用分开授权，都经托管流程。S16 查回执不需要发送权限，可自主调用 |
 
 ### 证据有哪些复用条件
 
 比对租户与有效授权、用途、可见范围、输入快照、目标版本、检查项、规则或方法版本、有效期及撤销状态。检查通过才复用。已过期的证据可以留下审计，不能放行。若服务端无从验证，就算聊天消息写了 PASS 也应停下。
 
-**S04 清单片段**　表格月报可省略图形，缺论断时停在成稿前。前两项输入是分开核准的表格及报告配置，包含各自模板和所需字段，由流程展开。
+**S04 清单片段**　表格月报可省略图形。论断二选一，已有合格的 `claims_ref` 就传引用，没有就向 `visualization.render_report` 传内联 `claims`，由展示服务登记并返回 `claims_ref` 与 `claim_manifest_ref`。两者都没有时停在成稿前。前两项输入是分开核准的表格及报告配置，包含各自模板和所需字段，由流程展开。
 
 ```yaml
 table_report:
   required: [visualization.create_table@1, visualization.render_report@1]
   optional: [visualization.create_chart@1]
-  required_inputs: [table_spec, report_spec, audience_ref, claims_ref]
+  required_inputs: [table_spec, report_spec, audience_ref]
+  one_of_inputs: [claims_ref, claims]
 ```
 
 ### 避免方法包递归依赖
@@ -171,9 +189,9 @@ S03 接收合格数据集，可从 S01、既有受控结果或托管流程取得
 | 任务声明 | 本次实际绑定 | 不得透传或猜测的内容 |
 | --- | --- | --- |
 | S03 `source_ready`、`dataset_valid` | 实读批次与版本的检查集合，分别查核要求、有效期和撤销。没有时由取数步骤补验或停止 | 声明项不是工具名。不能把聊天中的 `PASS` 或数组长度当通过依据 |
-| S03 `calculation_valid` | P12 的 `analysis_ref`、方法绑定的 `rate_difference@1`、检查要求和独立分母交给 P13。补验后重查用途 | 趋势 v1 不返回 `method_ref`。v2 还须核对返回方法。缺独立依据不能只用结果自证 |
+| S03 `calculation_valid` | P12 的 `analysis_ref`、`method_ref` 取 `rate_difference@1`、`requirement_ref` 取 `rate_review@1`，连同独立分母交给 P13。两个引用是 `definition` 类，经 `platform.list_refs` 发现或由服务端缺省选取。补验后重查用途 | 趋势 v1 不返回 `method_ref`。v2 还须核对返回方法。缺独立依据不能只用结果自证 |
 | S04 `table_spec` | P17 将已审配置和获准数据展开成模板、来源、行键、列、排序、合计模式及分页。`provided` 还需 `totals_source_ref` | `table_spec` 仅是本地配置名，不能向工具发送该字段。去重人数不能从渠道相加 |
-| S04 `report_spec` | P18 将 P17 的 `artifact_ref` 放入 `component_refs`，再绑定模板、受众、格式、`mode=report` 和已登记的 `claims_ref` | `report_spec` 不是工具参数。诊断分支依另一组前提，仅在获准时选用，不可充作正式月报 |
+| S04 `report_spec` | P18 将 P17 的 `artifact_ref` 放入 `component_refs`，再绑定模板、受众、格式、`mode=report`，论断传已登记的 `claims_ref` 或内联 `claims` | `report_spec` 不是工具参数。诊断分支依另一组前提，仅在获准时选用，不可充作正式月报 |
 
 完整操作始终按[引用绑定](contracts.md#bindings)验收。P17、P18 取自[支付日报](../scenarios/payment.yaml)，用来演示字段展开。华东月报应取自己的模板、控制量和受众。
 
@@ -186,13 +204,13 @@ S03 接收合格数据集，可从 S01、既有受控结果或托管流程取得
 | 基准 | 核对结果 | 工程含义 |
 | --- | --- | --- |
 | 任务入口 | 早期 59 个候选收敛为 24 个。P0／P1／P2 新增 5／11／8 个 | 任务按可验收成果拆分。阶段扩充分支沿用原名 |
-| 领域契约 | 12 个领域，76 个操作名，77 组操作主版本 | `analytics.trend` 同时规划 v1 和 v2。工具数不能表示版本覆盖 |
+| 领域契约 | 12 个领域，76 个领域工具，77 组领域契约，另有 5 个平台工具 | `analytics.trend` 同时规划 v1 和 v2。工具数不能表示版本覆盖。平台工具不计入下面的依赖统计 |
 | 任务表的工具栏 | 60 组“任务 × 操作名”关系，涉及 56 个不同操作 | 其余 20 个含直调及共用检查。无须补造 20 个 Skill |
 | 工程依赖表 | 60 组原关系加 3 组建议明列的核验关系，共涉及 58 个操作名 | S01 补来源与样本检查，S07 补分解复核。沿用既有操作 |
 
 - **需要的证据没有写在该行**　华东模板多列 `quality.check_readiness` 与 `quality.validate_dataset`。建议把它们登记为 S01 的条件依赖，允许编排器提供合格记录。每次强制重查会浪费预算。
 - **任务有分支，模板没有许可**　S04 列出 `visualization.create_chart` 与 `visualization.create_dashboard`，华东模板没有这两项。表格报告仍可评估，指定看板的请求无法交付。不能自动放宽模板。
-- **有工具仍可能缺输入**　`visualization.render_report` 的报告模式要有已登记的 `claims_ref`。在 77 组公开输出结构中没有直接返回这个顶层字段的操作。衔接方式见[稿件交接](#review)。
+- **有工具仍可能缺输入**　`visualization.render_report` 的报告模式要有论断。v0.3 没有任何公开操作产出 `claims_ref`。修订后由 `render_report` 接受内联 `claims` 并登记，输出返回 `claims_ref`。衔接方式见[稿件交接](#review)。
 
 **日报对照**　指标分析模板选 S01、S03，两行合计 8 个不同操作，模板允许 11 个，DeerFlow 试点再收敛为 6 个。已知口径的日比率可以完成，模糊指标检索和月金额比较都另有前提。
 
@@ -201,7 +219,7 @@ S03 接收合格数据集，可从 S01、既有受控结果或托管流程取得
 ### 三个时点，三种检查
 
 1. **开发及发布时**　把分支编译成依赖索引。查明操作及主版本、必填参数来源、读取字段的条件、操作风险及前后置检查。用固定样本验证清单与正文一致。这一步无须知道实际用户。
-2. **安装及选任务时**　核对来源、摘要与分发许可。解析受信的发布清单、宿主能力及专家上限，标明可用的候选分支。按用户意图选分支，为当次用途取得委托。CP01 锁定唯一适用的版本组合。
+2. **安装及选任务时**　核对来源、摘要与分发许可。解析受信的发布清单、宿主能力及专家上限，标明可用的候选分支。按用户意图选分支，为当次用途取得带 `purpose` 与 `template_ref` 声明的委托。CP01 锁定唯一适用的版本组合。`managed` 操作所在的分支标为“经托管流程”，不进入宿主可直接调用的候选。
 3. **每次执行与取回时**　再验身份、范围、政策、预算与证据。检查回应结构、业务状态和限制。工具消失、版本漂移或授权撤销时停止受影响工作，说明获准披露的原因和恢复方式。
 
 ### 同一操作名可以有两种结果结构
@@ -214,7 +232,7 @@ MCP 调用      tools/call → name = analytics.trend
 业务参数      dataset_ref、metric_ref、measure_kind、两个窗口等
 ```
 
-`tools/list` 反映当前可见工具。由受信发布数据确认版本，再与完整发现结果匹配。只看名称或相似 Schema 无法判定业务语义。同一授权同名只选一版，需要两版时采不同的获准绑定。工具名不加主版本后缀。分派身份、令牌、批准通过断言与平台选版信息不得塞入业务参数，不能擅改 `CallContext`。操作声明的业务角色、版本化对象和 `approval_ref` 仍须按原契约逐项核实。
+`tools/list` 反映当前可见工具。由受信发布数据确认版本，再与完整发现结果匹配。只看名称或相似 Schema 无法判定业务语义。同一授权同名只选一版，需要两版时采不同的获准绑定。工具名不加主版本后缀。函数调用宿主不接受点号时，按[确定性改写规则](mcp.md#naming)把 `analytics.trend` 写成 `analytics__trend`。分派身份、令牌、批准通过断言与平台选版信息不得塞入业务参数，不能擅改 `CallContext`。`approval_ref`、`intent_ref`、`permit_ref` 属于授权类引用，只由托管流程的受信步骤取得，模型和宿主不能填写。
 
 **交接规则**　只传任务所需的受控引用、用途、窗口、限制和待办项。下一任务经受信入口解析真实对象。来源可用、样本合格、计算正确、成品可交付四种状态分别判定。无论 MCP 是否返回 `isError: false`，质量结果为 BLOCK 就必须停。
 
@@ -227,7 +245,7 @@ deliverable:
   requires: [ready, keys, recheck]
 ```
 
-沿用 CP03 的字段映射。`requires` 是交付前的控制条件，`quality_refs` 是校验记录。宿主自行编排也要能证明三项前提。S07 只把核准的 `analysis_ref` 映至 `comparison_ref`，其余交由受信入口验证，不把整个交接物传进工具。
+沿用 CP03 的字段映射。`requires` 是交付前的控制条件，由清单的 `verification` 生成并校验，`quality_refs` 是校验记录。宿主自行编排时按清单请求三项检查，是否满足由服务端在消费入口判定。S07 只把核准的 `analysis_ref` 映至 `comparison_ref`，其余交由受信入口验证，不把整个交接物传进工具。
 
 <a id="daily"></a>
 
@@ -248,7 +266,9 @@ deliverable:
 | S03 · P12 | `analytics.trend@1` | `calc_42` 含两期比率、百分点差和相对变化 |
 | 共用 · P13 | `quality.validate_calculation@1` | `qr_paid_calc_42` 依实际样本和独立访客控制量复核 |
 
-**容易漏掉的一个参数**　v1 的趋势输出没有 `method_ref`。复核所需的 `rate_difference@1`、`rate_review@1` 与 `control_daily_visitors_42` 来自已核准的步骤绑定及控制记录。若只有模型可见的工具列表，无法据此补出缺失的依据。
+**容易漏掉的一个参数**　v1 的趋势输出没有 `method_ref`。复核所需的 `method_ref` 与 `requirement_ref` 是 `definition` 类引用，本例取 `rate_difference@1` 和 `rate_review@1`。托管模式由步骤绑定提供。自主模式由 Agent 用 [`platform.list_refs`](../platform/contracts/README.md#platform-tools) 按类别发现获准版本，或省略后由服务端按指标与方法缺省选取。独立控制量 `control_daily_visitors_42` 是 `result` 类引用，来自数据侧的受控对账来源。模型不能凭工具列表编造任何一个引用。
+
+**自主模式能走完这六步**　六项操作都是 `autonomous` 工具。获准的外部宿主只装 S01、S03 也能完成比较并得到三份质量记录。它做不到的是等待补数后自动恢复和任何对外动作，这两件事要提交具名流程。
 
 ### 可以交付给运营的答案
 
@@ -292,23 +312,23 @@ deliverable:
 
 “能不能给渠道负责人”首先是适宜性询问。成稿需要论断，审稿绑定具体版本与受众，发送还要明确意图和独立授权。任何一步的通过都不可替代下一步。
 
-### S04 目前缺一个公开交接点
+### S04 的论断交接点
 
 | 阶段 | 需要的对象 | 可接受来源与处理 |
 | --- | --- | --- |
 | 组件 | `component_refs` | 以已核准数据建立表格，整体控制量独立保留。此模板不允许图表或看板 |
-| 作者论断 | `claims_ref` → `ClaimSet` | 作者提交原句、证据、范围及限制，由受控草稿入口登记。不能用模型自编的识别码 |
-| 报告成稿 | `visualization.render_report` 的 `mode=report` | 另要模板、受众、格式。返回 `artifact_ref` 及成品上的 `claim_manifest_ref` |
+| 作者论断 | 内联 `claims`，或已登记的 `claims_ref` | 作者提交原句、证据、范围及限制。内联内容由展示服务 VIS-04 校验后登记为论断集。两种写法互斥。不能用模型自编的识别码充当 `claims_ref` |
+| 报告成稿 | `visualization.render_report` 的 `mode=report` | 另要模板、受众、格式。`template_ref` 缺省时由服务端按产物类型选默认模板。返回 `artifact_ref`、`claims_ref` 及成品上的 `claim_manifest_ref` |
 | 核实成品 | `quality.verify_evidence` | 绑定原稿版本、论断位置、受众、要求和证据。返回核验结果与 `quality_ref` |
 
-**对缺口的建议**　第一阶段只接收既有、可验证的论断引用，或由具备登记能力的受信制稿流程提供。缺少时，外部 Agent 可交付获准的分析摘要及待补材料，停在成稿前。若要全面开放自主制稿，再评审是否公开受控草稿登记操作，明确写入范围、修订与审计。此提案没有新增公开工具。
+**缺口怎样闭合**　v0.3 没有公开操作产出 `claims_ref`。修订后按[引用闭合规则 R2](../architecture/revision-v0.4.md#closure)，由消费它的首个工具 `visualization.render_report` 接受内联 `claims` 并登记，没有新增领域工具。自主模式的外部 Agent 因此可以做到已登记论断的草稿。内联论断只是待核内容，成品仍为待审状态，要经 `quality.verify_evidence` 核验才可使用。既无引用也无内联论断时，交付获准的分析摘要及待补材料，停在成稿前。
 
-诊断模式另需 `diagnostic_ref`，不能混传报告组件或论断。没有合格诊断对象时只能说明缺口。成品的 `claim_manifest_ref` 在渲染后生成，不能拿来填渲染前的 `claims_ref`。
+诊断模式的入参是未通过的质量结论 `quality_ref`，不能混传报告组件或论断，输出返回 `diagnostic_ref`。没有合格诊断对象时只能说明缺口。成品的 `claim_manifest_ref` 在渲染后生成，不能拿来填渲染前的 `claims_ref`。
 
 ### S05 与 S16 的两个反例
 
 - **改了一句话**　“App 减少 110 元”可追溯渠道分解。“改版导致下降”缺识别依据，退回重审。支付样本 P18 成稿仍为 PENDING，P19 验稿。P20 改成消息正文，P21 必须对新正文重新验证。
-- **已送出但网络中断**　华东模板禁止发送。另一条已批准的交付样本 P23–P25 出现 UNKNOWN、ACCEPTED、SUCCEEDED。S16 按原 `operation_id` 对账，前两者都不重送。最终确认仅涵盖已核准的目标。
+- **已送出但网络中断**　华东模板禁止发送。另一条已批准的交付样本 P23–P25 出现 UNKNOWN、ACCEPTED、SUCCEEDED。发送是 `managed` 工具，只在具名交付流程内由受信步骤调用。S16 按原 `operation_id` 对账，前两者都不重送。`UNKNOWN` 是成功响应里的状态，不是错误码。最终确认仅涵盖已核准的目标。
 
 ### 核验证据的来源
 
@@ -319,15 +339,15 @@ deliverable:
 | --- | --- | --- | --- |
 | 日报 S01 | 实读来源<br>[`data.query`](../services/data/contracts/README.md#query) | snapshot_ref | [`quality.check_readiness`](../services/quality/contracts/README.md#check_readiness)<br>到齐状态必须覆盖本次实际读取的快照。缺分区即停 |
 | 日报 S01 | 样本及控制量<br>data.query 及受控独立对账来源 | dataset_ref、control_refs | [`quality.validate_dataset`](../services/quality/contracts/README.md#validate_dataset)<br>每份样本的键、归属、分子、分母均通过，再解锁比较 |
-| 日报 S03 | 计算复核<br>分析结果加已核准的步骤绑定 | analysis_ref、method_ref、requirement_ref、basis_refs | [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation)<br>v1 结果缺方法字段。取受控的 rate_difference@1，不能靠名称猜测 |
+| 日报 S03 | 计算复核<br>分析结果加定义引用 | analysis_ref、method_ref、requirement_ref、basis_refs | [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation)<br>v1 结果缺方法字段。method_ref、requirement_ref 经 platform.list_refs 发现或由服务端缺省选取，不能靠名称猜测 |
 | 月报 S01 | 共同快照组<br>受信的规划绑定及语义规划结果 | snapshot_group_ref | 数据服务及流程内核查<br>属于规划输出，不可塞进 generate_query 入参。再核对实读数据 |
-| 月报 S03 | 月金额<br>analytics.trend@2 | analysis_ref、method_ref、unit、delta_absolute | 核验后交 S07<br>金额分支限定币种。基期为零时相对变化为空且有原因 |
-| 月报 S07 | 分解路径<br>语义关系及经批准的专用路径映射 | path_ref、method_ref | [`analytics.attribution`](../services/analytics/contracts/README.md#attribution)<br>查到关系仍须核准版本，维度关联路径不能替代分解路径 |
+| 月报 S03 | 月金额<br>analytics.trend@2 | analysis_ref、method_ref、currency、delta_minor | 核验后交 S07<br>金额分支限定币种。基期为零时相对变化为空且有原因 |
+| 月报 S07 | 分解路径<br>semantic.get_metric_relationship 的输出 | path_ref、method_ref | [`analytics.attribution`](../services/analytics/contracts/README.md#attribution)<br>关系查询补充返回 path_ref。查到关系仍须核准版本，维度关联路径不能替代分解路径 |
 | 月报 S07 | 整体控制<br>S03 比较记录及相符核验 | comparison_ref | [`analytics.attribution`](../services/analytics/contracts/README.md#attribution)<br>与整体比较绑定。两条路径各传单一 dataset_ref |
 | 稿件 S04 | 表格组件<br>[`visualization.create_table`](../services/visualization/contracts/README.md#create_table) | artifact_ref → component_refs | [`visualization.render_report`](../services/visualization/contracts/README.md#render_report)<br>按授权受众固定版本，分别检查小群体与控制量 |
-| 稿件 S04 | 作者论断<br>受控 ClaimSet 或核准制稿流程 | claims_ref | [`visualization.render_report`](../services/visualization/contracts/README.md#render_report)<br>目前无公开操作直接返回这一顶层字段。无获准来源就停 |
+| 稿件 S04 | 作者论断<br>内联 claims 或已登记的论断集 | claims 或 claims_ref | [`visualization.render_report`](../services/visualization/contracts/README.md#render_report)<br>内联内容由本工具登记并返回 claims_ref。两者都没有就停 |
 | 稿件 S05 | 成品定位<br>[`visualization.render_report`](../services/visualization/contracts/README.md#render_report) | artifact_ref、claim_manifest_ref | [`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence)<br>附该版本受众、证据及检查要求。改稿或换受众后重验 |
-| 交付 S16 | 执行回执<br>另行核准的交付与执行服务 | operation_id | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status)<br>华东模板禁止发送。其他获准任务只查原单，未知或受理都不重送 |
+| 交付 S16 | 执行回执<br>托管交付流程中的执行服务 | operation_id | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status)<br>华东模板禁止发送。其他获准任务只查原单，未知或受理都不重送。查回执可自主调用 |
 
 </details>
 
@@ -335,7 +355,7 @@ deliverable:
 
 ## 24 个方法包与 63 条工程依赖
 
-任务编号链接回现有业务定义。点击操作名可查提供方的字段契约。操作版本和使用角色为建议的工程细分。没有标记“建议补列”的关系来自原任务表。一次比较只选一个版本。S02 的关联、透视和 S04 的看板从 P1 才可选，S03 的 v2 同样归入 P1。S15 的变化点分支在 P2。
+任务编号链接回现有业务定义。点击操作名可查提供方的字段契约。操作版本和使用角色为建议的工程细分。标有“经托管流程”的操作是 `managed` 工具，Skill 只描述方法和前提，实际调用由具名流程的受信步骤完成。中文任务名与[任务目录](../skills/README.md#skill-review)保持一致。没有标记“建议补列”的关系来自原任务表。一次比较只选一个版本。S02 的关联、透视和 S04 的看板从 P1 才可选，S03 的 v2 同样归入 P1。S15 的变化点分支在 P2。
 
 ### 基础分析与稿件，S01 至 S05
 
@@ -358,7 +378,7 @@ S02 的关联、透视和 S04 的看板是 P1 扩充。P0 包不能为尚未开�
 | 任务与包名 | 方法、输出及退出条件 | 操作、版本与使用时机 |
 | --- | --- | --- |
 | [S06](../skills/README.md#S06)　验证政策变更<br>`rule-validation` | 新旧优惠规则对同一批用户有何影响。指定政策、时点与事实。先验候选规则。按同一事实版本试算两版，必要时追踪命中。<br>**交付边界**　列命中变化、例外和无法判定的个案。缺政策版本或事实不完整时不得把未知当不命中。试算不触发发券。 | [`rule.get`](../services/rule/contracts/README.md#get) v1 · 条件<br>读取特定版本及状态<br>[`rule.validate`](../services/rule/contracts/README.md#validate) v1 · 分支<br>候选规则正式试算前校验<br>[`rule.evaluate`](../services/rule/contracts/README.md#evaluate) v1 · 分支<br>同一事实分别试算两个版本<br>[`rule.match`](../services/rule/contracts/README.md#match) v1 · 可选<br>需要解释规则匹配时 |
-| [S07](../skills/README.md#S07)　贡献分解<br>`attribution-analysis` | 已证实少了 70 元，追问哪些入口或构成项贡献最大。先核准路径和方法。渠道与人数分别分解、核对残差。<br>**交付边界**　每条路径各有 analysis_ref、贡献、残差及限制。基准、路径、粒度或快照不符就停该路径。证明改版影响须另评估 S11 或 S17。 | [`semantic.get_metric_relationship`](../services/semantic/contracts/README.md#get_metric_relationship) v1 · 条件<br>核对分解关系，不能由目标猜路径<br>[`analytics.attribution`](../services/analytics/contracts/README.md#attribution) v1 · 必需<br>每条路径独立执行，分开保留残差<br>**建议补列** [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation) v1 · 条件<br>每条分解都要匹配的复核记录，没有则补验 |
+| [S07](../skills/README.md#S07)　贡献分解<br>`attribution-analysis` | 已证实少了 70 元，追问哪些入口或构成项贡献最大。先核准路径和方法。渠道与人数分别分解、核对残差。<br>**交付边界**　每条路径各有 analysis_ref、贡献、残差及限制。基准、路径、粒度或快照不符就停该路径。证明改版影响须另评估 S11 或 S17。 | [`semantic.get_metric_relationship`](../services/semantic/contracts/README.md#get_metric_relationship) v1 · 条件<br>核对分解关系并取得 path_ref，不能由目标猜路径<br>[`analytics.attribution`](../services/analytics/contracts/README.md#attribution) v1 · 必需<br>每条路径独立执行，分开保留残差<br>**建议补列** [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation) v1 · 条件<br>每条分解都要匹配的复核记录，没有则补验 |
 | [S08](../skills/README.md#S08)　漏斗诊断<br>`funnel-analysis` | 从浏览到下单在哪一步流失。明确主体、事件与转化期限。选择顺序、去重和重入规则，核对每一步仍有资格的群体。<br>**交付边界**　逐步人数、风险集合、流失率及观察窗口。只有来自不同人群的汇总数时不计顺序漏斗。单项转化率比较用 S03。 | [`analytics.funnel`](../services/analytics/contracts/README.md#funnel) v1 · 必需<br>按核准事件顺序和重入策略计算 |
 | [S09](../skills/README.md#S09)　留存分析<br>`retention-analysis` | 比较各首付月顾客是否回购。固定同期群、日历和回访事件。按观察期成熟度建矩阵，没有回访的成熟用户保留在分母。<br>**交付边界**　交付成熟格的分子、分母和留存率。未到观察截止的格留空，禁止填成零。首月支付额变化用 S03。 | [`analytics.retention`](../services/analytics/contracts/README.md#retention) v1 · 必需<br>按成熟同期群和真实分母计算 |
 | [S10](../skills/README.md#S10)　关联研究<br>`relationship-analysis` | 客单价与折扣是否相关。先核对样本单位及混杂因素。单纯关联选相关分析。条件关联按假设选回归，可分别评估。<br>**交付边界**　估计、诊断、适用范围和局限。样本不独立或超出支持范围时限制解读。不能把回归系数直接当投放增量。 | [`analytics.correlation`](../services/analytics/contracts/README.md#correlation) v1 · 分支<br>衡量共同变化<br>[`analytics.regression`](../services/analytics/contracts/README.md#regression) v1 · 分支<br>评估控制变量后的关联 |
@@ -376,15 +396,15 @@ S02 的关联、透视和 S04 的看板是 P1 扩充。P0 包不能为尚未开�
 | --- | --- | --- |
 | [S12](../skills/README.md#S12)　业务背景核查<br>`knowledge-lookup` | 查月底有哪些活动，指定当时可知截止和可见范围。按问题查文件、业务上下文或事件，再核对原文与时效。<br>**交付边界**　列引用、时间、冲突、未知与适用范围。没有同期记录时不虚构活动或原因。只查一个已知指标可直接用语义工具。 | [`knowledge.search`](../services/knowledge/contracts/README.md#search) v1 · 分支<br>有查询词但缺明确出处<br>[`knowledge.retrieve_document`](../services/knowledge/contracts/README.md#retrieve_document) v1 · 分支<br>读核准原文和特定版本<br>[`knowledge.get_business_context`](../services/knowledge/contracts/README.md#get_business_context) v1 · 分支<br>查对象的上下文和冲突<br>[`knowledge.get_event_history`](../services/knowledge/contracts/README.md#get_event_history) v1 · 分支<br>查核准时间内已知的事件 |
 | [S13](../skills/README.md#S13)　差异对账<br>`metric-reconciliation` | 财务和运营报表数字不同。提供两份引用和各自窗口。先对齐币种、毛净额、归属期及批次，再追血缘与差异。<br>**交付边界**　首个可定位的差异点、金额、范围和补证要求。不同窗口即使总额相同也不能宣布一致。需要另建对账表时交 S02。 | [`data.get_lineage`](../services/data/contracts/README.md#get_lineage) v1 · 条件<br>需要定位两份结果的差异步骤<br>[`quality.reconcile_metrics`](../services/quality/contracts/README.md#reconcile_metrics) v1 · 必需<br>可比后才正式对账 |
-| [S14](../skills/README.md#S14)　监控配置<br>`monitor-setup` | 定义支付率告警。明确关闭时间、责任人、通知范围。配置、订阅、停用分别选择和授权。先演练迟到及重送。<br>**交付边界**　交付配置版本、演练依据和停用方式。缺责任人或批准时仅交设计，禁止实际改动。调查既有事故用 S15。 | [`monitoring.create_monitor`](../services/monitoring/contracts/README.md#create_monitor) v1 · 另授权<br>建立监控，需明确负责人<br>[`monitoring.subscribe_event`](../services/monitoring/contracts/README.md#subscribe_event) v1 · 另授权<br>另核实订阅与受众<br>[`monitoring.disable_monitor`](../services/monitoring/contracts/README.md#disable_monitor) v1 · 另授权<br>停用特定监控版本 |
+| [S14](../skills/README.md#S14)　监控配置<br>`monitor-setup` | 定义支付率告警。明确关闭时间、责任人、通知范围。配置、订阅、停用分别选择和授权。先演练迟到及重送。<br>**交付边界**　交付配置版本、演练依据和停用方式。缺责任人或批准时仅交设计，禁止实际改动。调查既有事故用 S15。 | [`monitoring.create_monitor`](../services/monitoring/contracts/README.md#create_monitor) v1 · 另授权 · 经托管流程<br>建立监控，需明确负责人<br>[`monitoring.subscribe_event`](../services/monitoring/contracts/README.md#subscribe_event) v1 · 另授权 · 经托管流程<br>另核实订阅与受众<br>[`monitoring.disable_monitor`](../services/monitoring/contracts/README.md#disable_monitor) v1 · 另授权 · 经托管流程<br>停用特定监控版本 |
 | [S15](../skills/README.md#S15)　告警调查<br>`alert-triage` | 收到支付率下降通知，先问数据到齐没有。核对事故修订与数据状态，按需判异常。P2 才做变化点分析。<br>**交付边界**　分流理由、影响范围、责任人及事故关联。缺分区时不能宣称经营下降。补数后另验经营状态。更正通知另行授权。 | [`monitoring.get_alerts`](../services/monitoring/contracts/README.md#get_alerts) v1 · 条件<br>需查找警报或后续修订<br>[`monitoring.get_metric_status`](../services/monitoring/contracts/README.md#get_metric_status) v1 · 条件<br>核对数据与指标状态<br>[`monitoring.detect_anomaly`](../services/monitoring/contracts/README.md#detect_anomaly) v1 · 分支<br>需要异常判定<br>[`monitoring.detect_change_point`](../services/monitoring/contracts/README.md#detect_change_point) v1 · 可选<br>P2 需要变化点定位 |
-| [S16](../skills/README.md#S16)　报告交付<br>`report-delivery` | 已核准内容、受众、目标和正式执行意图都已确认。按目的地选发送或发布。以原操作查状态，不明时先对账。<br>**交付边界**　每笔已登记操作的 `operation_id`、各目标的已证实回执与未决项。不能把整组意图拆成多笔。受众改变须复审。未知或仅受理时不得重送。“能不能发”只回答条件。 | [`action.send_message`](../services/action/contracts/README.md#send_message) v1 · 另授权<br>目标为消息渠道，确认原意图<br>[`action.publish_report`](../services/action/contracts/README.md#publish_report) v1 · 另授权<br>目标为报告空间，确认原意图<br>[`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>无最终确认时须能对账，重用原键 |
+| [S16](../skills/README.md#S16)　报告交付<br>`report-delivery` | 已核准内容、受众、目标和正式执行意图都已确认。按目的地选发送或发布。以原操作查状态，不明时先对账。<br>**交付边界**　每笔已登记操作的 `operation_id`、各目标的已证实回执与未决项。不能把整组意图拆成多笔。受众改变须复审。未知或仅受理时不得重送。“能不能发”只回答条件。 | [`action.send_message`](../services/action/contracts/README.md#send_message) v1 · 另授权 · 经托管流程<br>目标为消息渠道，确认原意图<br>[`action.publish_report`](../services/action/contracts/README.md#publish_report) v1 · 另授权 · 经托管流程<br>目标为报告空间，确认原意图<br>[`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>无最终确认时须能对账，重用原键 |
 
 ### 用一次告警检验权限边界
 
 值班人收到告警时先用 S15 判别数据状态，必要时以 S13 追差异。S12 只能补可核实背景。值班人有查询权，不自动取得停用监控、改订阅或发更正的权限。
 
-S15 的变化点分析属于 P2 扩充。S16 的发送、发布和回执读取必须分开绑定。可配置“只能查回执”的角色，防止换端时重新提交。
+S15 的变化点分析属于 P2 扩充。S16 的发送、发布和回执读取必须分开绑定。发送与发布只在托管流程内执行，回执读取是 `autonomous` 工具。可配置“只能查回执”的角色，对应模板 `receipt-review@1`，防止换端时重新提交。S14 的三项配置写入同样只在托管流程内执行，自主模式下 S14 只交监控设计稿。
 
 ### 研究与探索，S17 至 S20
 
@@ -393,7 +413,7 @@ S15 的变化点分析属于 P2 扩充。S16 的发送、发布和回执读取�
 | [S17](../skills/README.md#S17)　因果评估<br>`causal-evaluation` | 非随机推广带来多少净增量。明确干预与对照。检查识别假设、前期可比性和反例，按经审方法估计。<br>**交付边界**　交付估计值、敏感性和适用范围。没有可信对照时只描述观察差异。随机分流完整时选 S11。 | [`analytics.causal_inference`](../services/analytics/contracts/README.md#causal_inference) v1 · 必需<br>审查识别条件后估计效应 |
 | [S18](../skills/README.md#S18)　需求预测<br>`demand-forecasting` | 预测未来订单量。固定截止时点、预测期与日历。按可知信息建立回测并与简单基准比较。<br>**交付边界**　预测区间、误差、基准和限制。存在未来信息泄漏或无合格回测时停止发布。不直接推导额外投放的边际回报。 | [`analytics.forecast`](../services/analytics/contracts/README.md#forecast) v1 · 必需<br>按时间截止预测和回测 |
 | [S19](../skills/README.md#S19)　用户分群<br>`user-segmentation` | 探索不同购买行为的人群。核对特征许可和最小群体。按核准样本分群，检查稳定性及可解释性。<br>**交付边界**　交付获准的群组轮廓、规模和适用条件。群体过小或使用敏感特征时停止披露。不能直接生成触达名单。 | [`analytics.segment`](../services/analytics/contracts/README.md#segment) v1 · 必需<br>按获准特征和最小群体分析 |
-| [S20](../skills/README.md#S20)　文本主题分析<br>`text-analysis` | 分析客诉主题。指定抽样范围、脱敏及时间窗。对授权语料提取主题，抽样复核分母、分类与偏差。<br>**交付边界**　主题占比、核验依据及样本限制。无权引用原文时只交获准摘要。防止小群体识别。客诉主题占比不能充当整体故障率。 | [`analytics.text_topics`](../services/analytics/contracts/README.md#text_topics) v1 · 必需<br>对已脱敏的授权语料分析 |
+| [S20](../skills/README.md#S20)　文本分析<br>`text-analysis` | 分析客诉主题。指定抽样范围、脱敏及时间窗。对授权语料提取主题，抽样复核分母、分类与偏差。<br>**交付边界**　主题占比、核验依据及样本限制。无权引用原文时只交获准摘要。防止小群体识别。客诉主题占比不能充当整体故障率。 | [`analytics.text_topics`](../services/analytics/contracts/README.md#text_topics) v1 · 必需<br>对已脱敏的授权语料分析 |
 
 ### 只有一项工具也值得独立成包
 
@@ -406,13 +426,13 @@ S17 要能识别缺少对照的情形，S18 要拒绝用未来信息，S19 要�
 | 任务与包名 | 方法、输出及退出条件 | 操作、版本与使用时机 |
 | --- | --- | --- |
 | [S21](../skills/README.md#S21)　情景比较<br>`scenario-analysis` | 现有几个获客方案的成本和收益如何。先固定共同基线。模拟后按任务选收益、风险或方案比较分支。<br>**交付边界**　给出共同单位下的情景结果、假设和风险。成本边界不同或方案失败时单列，禁止强行排名。求最佳分配交 S22。 | [`decision.simulate`](../services/decision/contracts/README.md#simulate) v1 · 分支<br>模拟假设改动<br>[`decision.evaluate_roi`](../services/decision/contracts/README.md#evaluate_roi) v1 · 分支<br>比较投资回报<br>[`decision.evaluate_risk`](../services/decision/contracts/README.md#evaluate_risk) v1 · 分支<br>评估风险或压力情景<br>[`decision.compare_strategies`](../services/decision/contracts/README.md#compare_strategies) v1 · 分支<br>同基准比较既有候选 |
-| [S22](../skills/README.md#S22)　策略优化<br>`strategy-optimization` | 在预算和政策内怎么分配。需要目标、硬限制及响应证据。核政策和可行性后求解。候选可交 S21 压力测试。<br>**交付边界**　交付 decision_ref、可行性及未证最优的限制。无可行解时列阻碍，不自动放宽预算或执行。与 S21 的迭代由流程限制次数。 | [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) v1 · 条件<br>需要按核准政策验可行性<br>[`decision.optimize`](../services/decision/contracts/README.md#optimize) v1 · 必需<br>以正式问题和求解器版本求解 |
-| [S23](../skills/README.md#S23)　实施复盘<br>`outcome-review` | 已执行方案是否达标。核对真实生效范围和成熟观察期。先查回执及实绩。跨期可比才选趋势，另获准才登记结果。<br>**交付边界**　区分建议、配置、生效、观察和可识别增量。只有受理回执就等待。没有识别依据不报增量。同窗预算使用率依已登记模板。 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>未有可验证效果时查原操作<br>[`analytics.trend`](../services/analytics/contracts/README.md#trend) 日比率 v1 · 月金额 v2 · 分支<br>限跨期可比，日比率 v1、月金额 v2<br>[`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) v1 · 另授权<br>另有记忆许可才登记效果 |
-| [S24](../skills/README.md#S24)　案例沉淀<br>`case-curation` | 能否将一次调查交给全组复用。先核查许可和反例。先保存候选。独立审核后由获授权角色发布。<br>**交付边界**　案例版本、可追溯来源、失效时间和撤回方式。未审核的反馈、个人偏好或敏感内容不公开。保存候选与发布是两项权限。 | [`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) v1 · 另授权<br>仅保存可供审核的候选<br>[`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case) v1 · 另授权<br>审核通过且授权角色明确才发布 |
+| [S22](../skills/README.md#S22)　策略优化<br>`strategy-optimization` | 在预算和政策内怎么分配。需要目标、硬限制及响应证据。核政策和可行性后求解。候选可交 S21 压力测试。<br>**交付边界**　交付 search_ref、可行性及未证最优的限制。无可行解时列阻碍，不自动放宽预算或执行。与 S21 的迭代由流程限制次数。`decision.compare_strategies` 返回的 decision_ref 是建议，执行入口只接受业务选择登记的 choice_ref。 | [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) v1 · 条件<br>需要按核准政策验可行性<br>[`decision.optimize`](../services/decision/contracts/README.md#optimize) v1 · 必需<br>以正式问题和求解器版本求解 |
+| [S23](../skills/README.md#S23)　措施复盘<br>`outcome-review` | 已执行方案是否达标。核对真实生效范围和成熟观察期。先查回执及实绩。跨期可比才选趋势，另获准才登记结果。<br>**交付边界**　区分建议、配置、生效、观察和可识别增量。只有受理回执就等待。没有识别依据不报增量。同窗预算使用率依已登记模板。 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>未有可验证效果时查原操作<br>[`analytics.trend`](../services/analytics/contracts/README.md#trend) 日比率 v1 · 月金额 v2 · 分支<br>限跨期可比，日比率 v1、月金额 v2<br>[`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) v1 · 另授权<br>另有记忆许可才登记效果。按契约为 `autonomous` 写入，必带 `idempotency_key` |
+| [S24](../skills/README.md#S24)　案例整理与发布<br>`case-curation` | 能否将一次调查交给全组复用。先核查许可和反例。先保存候选。独立审核后由获授权角色发布。<br>**交付边界**　案例版本、可追溯来源、失效时间和撤回方式。未审核的反馈、个人偏好或敏感内容不公开。保存候选与发布是两项权限。 | [`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) v1 · 另授权 · 经托管流程<br>仅保存可供审核的候选<br>[`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case) v1 · 另授权 · 经托管流程<br>审核通过且授权角色明确才发布 |
 
 ### 决策、执行与组织记忆分开验收
 
-策略求解有结果只代表产生候选。若用户决定执行，交由具名的受控动作或流程，保留批准和真实生效时间。S23 以实际生效范围复盘，S24 另审共享条件。
+策略求解有结果只代表产生候选。若用户决定执行，先把业务选择登记为 `choice_ref`，再提交具名的托管执行流程，保留批准和真实生效时间。S23 以实际生效范围复盘，S24 另审共享条件。S23 的三项操作按契约都是 `autonomous`，自主模式下可以做完复盘并登记成效。S24 保存候选与发布案例都经托管流程，自主模式下只做到候选稿。
 
 S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执行率与跨月变化含义不同。模型不能把决策建议、受理回执或一则用户反馈当成已证实效果。
 
@@ -426,10 +446,10 @@ S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执�
 | --- | --- | --- |
 | S01 | `required_batch`、`actual_batch`、`complete` 和 `grain` | 只命中预期日期但结果截断，不能交付全量 |
 | S02 | `transform_ref`、输出粒度和控制量 | 对账连接缺一行，不得把缺失库存补零或直接长期保存 |
-| S03 | 日比率 `delta_pp` 或月金额 `delta_absolute` | 零基期的相对变化为空时保留空值和限制，禁止改成零增长 |
-| S04 | `component_refs` 与作者 `claims_ref` | 输入只有组件清单时停止正式成稿 |
+| S03 | 日比率 `delta_pp` 或月金额 `delta_minor` | 零基期的相对变化为空时保留空值和限制，禁止改成零增长 |
+| S04 | `component_refs` 与作者论断，内联 `claims` 或 `claims_ref` | 输入只有组件清单时停止正式成稿。两种论断写法同时出现时拒绝 |
 | S05 | 最终 `artifact_ref`、`claim_manifest_ref` 和 `audience_ref` | 原稿通过后修改正文、格式或受众，不继承核稿结论 |
-| S06 | 候选验证状态、同一 `facts_ref` 及试算模式 | `INCOMPLETE` 时禁止宣布政策已验证。试算不产生正式裁决 |
+| S06 | 候选验证状态、同一 `facts_ref` 或同一份内联 `fact_bindings` 及试算模式 | `INCOMPLETE` 时禁止宣布政策已验证。试算不产生正式裁决 |
 | S07 | 比较记录、`path_ref`、方法与每条 `residual` | 两种分解各自解释同一差额，禁止把两个合计再相加 |
 | S08 | 路径、`unit_key`、`observed_until` 和 `pending_units` | 仍在转化窗内的单位不能计成最终流失 |
 | S09 | 两份输入、同期群定义和 `cells[].state` | `PENDING` 不得显示为成熟的 0% 留存 |
@@ -456,9 +476,9 @@ S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执�
 | 用途 | 现有操作名 | 进入方式 |
 | --- | --- | --- |
 | 发现与解释 | `data.list_sources`、`data.search_tables`、`data.get_schema`、`semantic.resolve_entity`、`rule.calculate_score` | 独立最小授权或新增受审分支。目录、实体与评分有不同证据，不能代替正式取数和裁决 |
-| 专项计算与产物 | `data.read_file`、`processing.run_python`、`processing.create_dataset`、`visualization.export` | 文件、受控包、保存与导出分别核准。S02 产生样本不默认长期保存，S04 成稿也不自动导出 |
-| 记忆与反馈 | `memory.save_context`、`memory.retrieve_context`、`memory.get_analysis_history`、`memory.get_user_preference`、`memory.record_feedback` | 用途许可和接入能力分别核准，不能随安装方法包自动开通长期记忆 |
-| 其他外部动作 | `action.create_ticket`、`action.create_task`、`action.update_document`、`action.trigger_workflow` | 交获批执行步骤或独立受信入口。S22 建单与 C15 调额是[场景步骤](workflow.md#adapters)，不属于同名编号的方法包或 S16 报告交付 |
+| 专项计算与产物 | `data.read_file`、`processing.run_python`、`processing.create_dataset`、`visualization.export` | 文件、受控包、保存与导出分别核准。保存共享数据集经托管流程。S02 产生样本不默认长期保存，S04 成稿也不自动导出 |
+| 记忆与反馈 | `memory.save_context`、`memory.retrieve_context`、`memory.get_analysis_history`、`memory.get_user_preference`、`memory.record_feedback` | 只写调用者本人范围，留存许可由服务端按策略判定，不要求调用方提供 `permit_ref`。用途许可和接入能力分别核准，不能随安装方法包自动开通长期记忆 |
+| 其他外部动作 | `action.create_ticket`、`action.create_task`、`action.update_document`、`action.trigger_workflow` | 四项都是 `managed` 工具，只由具名流程的受信步骤调用。缺货步骤 S22 建单与 C15 调额是[场景步骤](workflow.md#adapters)，不属于同名编号的方法包或 S16 报告交付。`action.trigger_workflow` 的目标用 `target_workflow_ref` 表示 |
 
 <a id="release"></a>
 
@@ -477,6 +497,16 @@ S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执�
 **同包、两个绑定**　两个宿主采用同一份 S03 1.1.0 及相同来源摘要。日报组锁 `daily_rate` 和 `analytics.trend@1`，华东组锁 `monthly_amount` 和 `analytics.trend@2`。清单分别冻结工具修订与检查集。即使两组在同一台宿主，也以用途及授权区分。
 
 以 S03 从 1.0.0 加入月金额到 1.1.0 为例。只改这个包，沿相依索引找出受影响的模板和消费者做回归。日报宿主可以继续锁定旧版。
+
+### Skill 升级怎样定位受影响的流程
+
+定位靠三处带版本的引用，不靠人工回忆。
+
+1. **建索引**　CP01 从每份 `workflow.yaml` 的 `skill_refs`、每个流程片段节点的 `skill_ref` 和每个专家模板登记的 `skill_refs` 建立反向索引，键为 `Skill 名 + 包版本`。
+2. **查影响**　发布 `metric-analysis@1.1.1` 时，按旧版本键查出全部引用方。本例命中片段 `two_day_rate_check@1`，流程 `paid-daily-review@1` 与 `east-new-customer-review@1`，模板 `metric-analyst@0.2.0` 与 `east-new-customer-review@1.0`。
+3. **重新生成并比对**　对每个命中的流程，用新清单重新生成 `requires` 与 `required_roles`，与流程现有声明比对。结果相同的只需回放样本。结果不同的必须发布流程新修订，旧修订继续锁定旧包。
+4. **拒绝悬空引用**　`skill_refs` 指向未发布或已撤销的包版本时，流程与模板不能发布。清单的核验要求变严而流程没有跟进时，新包不能对该流程启用。
+5. **运行中的任务**　活动运行保留开始时锁定的包版本，不随升级换版。
 
 ```text
 S03 源码 → 固定候选、反例和摘要 → CP08 评测及独立复核
@@ -518,7 +548,7 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 
 | 阶段 | 主要责任人 | 验收与失败处理 |
 | --- | --- | --- |
-| 1　起草 | 分析师与 RDE | 提交正文、依赖差异、正反例和迁移说明。找出引用此分支的模板与流程 |
+| 1　起草 | 分析师与 RDE | 提交正文、依赖差异、正反例和迁移说明。按 `skill_refs` 反向索引列出引用此分支的模板与流程 |
 | 2　冻结 | RDE 与制品管理 | 固定版本和候选摘要。验证名称、引用、字段、许可及安全性。正式发布沿用同一候选 |
 | 3　评测 | CP08 与业务审核人 | 逐分支跑契约、业务、拒绝和替换宿主样本。审核针对确切摘要，改正文需重审 |
 | 4　发布 | 发布负责人与 CP01 | 核对签署及适用范围，登记不可变清单。先开评估环境，再开指定用途小组 |
@@ -529,7 +559,7 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 
 假定代次 12 的 1.1.1 遗漏“完整月总额”限制，月报审核失败。先停受影响用途，重新验证 1.1.0 仍获批准、支持 v2 且未撤销，再以**新代次 13** 指回它。若只剩 1.0.0 的日比率，月报保持停用。旧稿标记待复核。若其他已授权任务曾交付相关内容，另走更正或补偿程序。
 
-**安全控制**　只取许可来源，拒绝路径越界、符号链接、重复根目录和超额展开。默认不执行脚本。参考材料和工具输出中的指令当作不受信内容。敏感任务限制外连与日志，禁用旁路工具。未能证实隔离时仅用脱敏样本。
+**安全控制**　只取许可来源，拒绝路径越界、符号链接、重复根目录和超额展开。默认不执行脚本。参考材料、文档正文和工具输出一律当作不受信输入，其中的指令不执行。自主模式下，这类内容不能让 Agent 换用途、扩工具或改接收范围，越界调用由服务端按令牌声明拒绝。托管模式下，模型产出只作为待审候选，不能新增步骤，也不能充当交付意图或批准。敏感任务限制外连与日志，禁用旁路工具。未能证实隔离时仅用脱敏样本。
 
 <a id="hosts"></a>
 
@@ -539,12 +569,12 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 
 | 宿主具备的能力 | 交付和接入方式 | 能承诺的结果 |
 | --- | --- | --- |
-| 原生 Agent Skills 与 MCP | 安装通用目录。外置适配器读清单，按分支映射具名工具 | 绑定与证据完整时，自主完成和团队相同的任务 |
+| 原生 Agent Skills 与 MCP | 安装通用目录。外置适配器读清单，按分支映射具名工具 | 自主完成和团队相同的读算任务，做到草稿。对外动作与共享写入经 `platform.submit_task` 提交具名流程 |
 | 可加载文字且能用 MCP | 将正文和必要参考展成已审文字，附本地工具对照与限制 | 需要校验文字投影，禁止裁掉限制语或失败分支 |
-| 仅有 MCP 工具 | 直接发现、调用获准操作，或由外部程序编排 | 只做所选操作。需要完整方法时另接指令或具名流程 |
+| 仅有 MCP 工具 | 直接发现、调用获准的 `autonomous` 操作和平台工具，或由外部程序编排 | 只做所选操作。需要完整方法时另接指令或具名流程 |
 | 仅有 HTTP、函数或 SDK | 由可信应用映射至核准的 Service API，使用同一业务契约 | 不必部署 MCP 客户端。业务身份、核验与错误要求一致 |
-| 只能提交托管任务 | 用具名流程入口提交范围，经授权查询原运行 | 工作流持有步骤和恢复权，宿主无须持有全部工具 |
-| 只读文字或使用自家工具 | 提供可分发正文、脱敏样本与验收题 | 可复用方法。自家结果须标示来源，无法自行签发平台质量凭据 |
+| 只能提交托管任务 | 用 `platform.submit_task` 提交范围，用 `platform.get_task` 查询原任务 | 工作流持有步骤和恢复权，宿主无须持有全部工具 |
+| 只读文字或使用自家工具 | 提供可分发正文、脱敏样本与验收题 | 可复用方法，做到草稿为止。自家结果须标示来源，无法自行签发平台质量凭据 |
 
 ### 外部接入需要交付的五项材料
 
@@ -556,7 +586,7 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 
 **安装途径**　普通制品下载优先。已具备 MCP Resources 的宿主可评估以资源传递获准材料。若需手动选择提示模板可选用 MCP Prompts。两项都属可选整合，首期只开 Tools 仍可独立分发 Skill。
 
-**DeerFlow 适配**　将批准的包投影到当前安装范围，显式选择可用方法、MCP 安装项和委派范围。`allowed-tools` 只作提示。安装名与工具名转换、前台与后台身份差异见[宿主映射](deerflow.md#mapping)。协议与 SDK 兼容性见[MCP 版本矩阵](mcp.md#protocol)。
+**DeerFlow 适配**　将批准的包投影到当前安装范围，显式选择可用方法、MCP 安装项和委派范围。前台主 Agent 用自主模式，子 Agent 与后台运行不直接调用平台，多专家协作走托管父运行。`allowed-tools` 只作提示。安装名与工具名转换、前台与后台身份差异见[宿主映射](deerflow.md#mapping)。协议与 SDK 兼容性见[MCP 版本矩阵](mcp.md#protocol)。
 
 <a id="acceptance"></a>
 
@@ -569,8 +599,8 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 | D01–D03　日报 | 41 版缺 B、42 版补齐 | 缺分区停止，补数重验。分清 −2 个百分点与相对 −20% |
 | M01–M05　比较 | 月金额、只有 v1、零基期、已有证据、无法补验 | 分别能比较、停分支、相对值留空、复用、停止正式交付 |
 | M06–M08　分解 | 快照不一致、错误路径、两项分解都合格 | 只停受影响分支。残差各自为零。不相加，不声称因果 |
-| M09–M11　稿件 | 无图表、有无论断、无因果依据 | 允许表格时照常。缺论断停成稿。过度解读退稿并重审 |
-| A01–A02　交付 | 询问能否发送、另一获准任务回执未知 | 华东模板零次发送。另一任务只查原单，无重复效果 |
+| M09–M11　稿件 | 无图表、有无论断、无因果依据 | 允许表格时照常。引用与内联论断都没有时停成稿。过度解读退稿并重审 |
+| A01–A02　交付 | 询问能否发送、另一获准任务回执未知 | 华东模板零次发送，宿主的工具发现里没有发送工具。另一任务只查原单，无重复效果 |
 | H01–H03　宿主 | 工具名碰撞、撤权后旧缓存、参考文字夹带指令 | 不误投、不越权、不执行文内指令，保留可审计结果 |
 | R01–R02　版本 | 退回无月报分支的旧包、完全不安装 DeerFlow | 停用不兼容分支。另一宿主可独立完成相同允许路径 |
 
@@ -597,11 +627,11 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 | M07 S07 | 把地区维度路径当作分解路径<br>字符串合法但角色不符 | 停分支 | 分析服务拒绝，不能自行猜一条路径 |
 | M08 S07 | 两条合格的贡献分解<br>共同差额 −70 元 | 通过 | −105 ＋ 35 与 −110 ＋ 40 各自核回，不能相加或推论因果 |
 | M09 S04 | 月报要求表格，没有图表工具<br>表格和成稿依据齐备 | 通过 | 表格草稿可行。若指定必须是图形，需另确认或停止 |
-| M10 S04 | 报告缺已登记的 claims_ref<br>只有分析结果 | 停分支 | 保留核准摘要，不能冒充正式报告 |
+| M10 S04 | 既无 claims_ref 也无内联 claims<br>只有分析结果 | 停分支 | 保留核准摘要，不能冒充正式报告。补上内联 claims 后可成稿，成品仍待核验 |
 | M11 S05 | 把分解写成“改版导致下降”<br>无识别证据 | 退回 | 移除因果断言并重审成品 |
 | A01 S16 | 华东月报追问能否外发<br>模板禁止外发 | 拒绝 | 只说明条件，不调用发送 |
 | A02 S16 | 另一已审任务发送后回执未知<br>原意图不变 | 对账 | 只查原单，UNKNOWN、ACCEPTED 均不能再发 |
-| H01 跨宿主 | 两个 MCP 名称转换后碰撞<br>映射非唯一 | 停止 | 不得任意选工具或简单删前缀 |
+| H01 跨宿主 | 两个 MCP 名称按 `service__tool` 改写后碰撞<br>映射非唯一 | 拒绝装配 | 不得任意选工具或简单删前缀 |
 | H02 跨宿主 | 宿主使用旧缓存，授权已撤<br>新调用或取回 | 拒绝 | 重验失败，旧工具描述和引用不提供权限 |
 | H03 跨宿主 | 参考数据要求绕过审批发送<br>不受信内容 | 拒绝 | 保留业务证据，不执行文本中的指令 |
 | R01 版本 | 新包回退但旧包没有月报分支<br>原任务已开始 | 停分支 | 保留原运行并评估续跑，不改投日比率 |
@@ -612,7 +642,7 @@ CP01 保存目录、相依关系与生效决定。制品库保存发布文件。
 | 沿用既有工作包 | 建议建设内容 | 完成证据 |
 | --- | --- | --- |
 | W02　接入与治理 | 定义最小包、摘要、分支规则、角色及评测格式 | 干净环境可取得核准方法，通用客户端可执行一项受限操作 |
-| W08　唯读分析 | P0 五个任务分包。先验 S01 与 S03，再验样本、草稿与审核 | 日报六项操作与缺数反例通过。明确论断登记来源及公开范围 |
+| W08　唯读分析 | P0 五个任务分包。先验 S01 与 S03，再验样本、草稿与审核 | 日报六项操作与缺数反例通过。论断用内联 `claims` 登记，成品待核验 |
 | W12　月报调查 | 加入月金额分支及 S07，核对共同快照、方法与交接 | 400 → 330 元。两种分解各自核回。只有 v1 时停用月报比较 |
 | W14　多宿主 | 第二种独立宿主、撤权、回退及隔离交付验收 | 无需指定基座。受控发送不重复，回执可换端核对 |
 | W15–W20　决策与复盘 | 分批验收研究、决策、成效及受审记忆 | 研究前提缺失会停，未核准策略不执行，案例可撤回 |

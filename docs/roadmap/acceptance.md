@@ -2,11 +2,11 @@
 
 [文档首页](../README.md)　　[工作包](README.md) · [工具追踪](traceability.md) · [设计核验](verification.md) · [服务目录](../services/README.md)
 
-> **状态**　v0.1 设计提案，配套[总架构](README.md#roadmap)。这是一套未来可以逐项执行的验收用例。文中的数字为设计基准，现有静态检查和独立复算见[审查记录](../architecture/review.md#verification)。所有运行态测试初始状态均为**待执行**。
+> **状态**　v0.2 设计提案，配套[总架构](README.md#roadmap)和 [v0.4 修订决议](../architecture/revision-v0.4.md)。这是一套未来可以逐项执行的验收用例。文中的数字为设计基准，现有静态检查和独立复算见[审查记录](../architecture/review.md#verification)。所有运行态测试初始状态均为**待执行**。
 
 [分服务工程验收](../services/README.md#services) · [工程发布检查](../engineering/README.md#checks) · [工具与验收追踪](traceability.md) · [跨域反例](../scenarios/README.md#negative) · [故障注入](../platform/acceptance.md#acceptance)
 
-[验收方法](#method) · [P0 的 20 项任务](#p0) · [P1 的闭环与事故回放](#p1) · [P2 的决策与复盘](#p2) · [工具覆盖](#coverage) · [放行与签字](#gates)
+[验收方法](#method) · [P0 的 20 项任务](#p0) · [P1 的闭环与事故回放](#p1) · [按渠道放行](#channels) · [P2 的决策与复盘](#p2) · [契约与控制机制](#mechanisms) · [工具覆盖](#coverage) · [放行与签字](#gates)
 
 <a id="method"></a>
 
@@ -32,13 +32,15 @@
 - **结束后**　实际答案、关键语句证据、检验结论、目标系统独立查询结果、错误归属、复核人及处理决定。分别记录通过、失败、受阻和未执行。受阻与未执行不得并入通过。
 - **基准独立性**　由业务或财务负责人给出基准，数据负责人核对快照，测试人员独立计算。返回值和基准不能简单复用同一张未经核验的结果表。
 
-金额和计数用整数分及人数精确核对。比例按原分子分母复算，建议本组手算样例的比例绝对误差不超过 `1e-10`，百分点误差不超过 `1e-8`。置信区间固定估计方法和精度后比较，展示舍入到小数点后两位时允许末位半个单位的舍入误差。正式阈值比较使用未舍入值。生产容差须按业务风险另行确认。
+金额和计数用整数分及人数精确核对，契约中金额字段以 `_minor` 结尾并带币种。比例按原分子分母复算，建议本组手算样例的比例绝对误差不超过 `1e-10`，百分点误差不超过 `1e-8`。置信区间固定估计方法和精度后比较，展示舍入到小数点后两位时允许末位半个单位的舍入误差。正式阈值比较使用未舍入值。生产容差须按业务风险另行确认。
 
 <a id="p0"></a>
 
 ## P0　八项取数、六项比较、六项报告任务
 
 [五项任务](../skills/README.md#skills)分别为 [S01](../skills/README.md#S01) 按口径取数、[S02](../skills/README.md#S02) 准备样本、[S03](../skills/README.md#S03) 指标变化分析、[S04](../skills/README.md#S04) 生成草稿和 [S05](../skills/README.md#S05) 独立审稿。Q03 走 [S01](../skills/README.md#S01)，Q04 加入 [S02](../skills/README.md#S02)，C01 复用两条路径验证 [S03](../skills/README.md#S03)，R01 至 R05 验证 [S04](../skills/README.md#S04) 与 [S05](../skills/README.md#S05)。先用一个只读数据源。P0 不需要跨表关联、知识检索、定时通知或写入长期记忆。
+
+**M0 先验其中一条垂直切片。** M0 只验 Q01、Q02、Q03、Q05、Q06、Q07、C01 中的汇总路径、C02 至 C06 和 R01 的表格草稿，加上机制项 [K01](#K01)、[K03](#K03)、[K04](#K04)、[K05](#K05) 的发现部分和 [K06](#K06)。Q04、Q08、C01 的明细路径、R02 至 R06 和 [K02](#K02) 在 M1 补齐。P0 的放行以 M1 结束时的全部 20 项为准。
 
 ### 智能取数
 
@@ -73,7 +75,7 @@
 | <a id="R03"></a>R03 | 把“同期有改版”改为“改版导致下降” | 复核定位该句，无因果证据时撤回判断。P0 无资料依据时连同期事实也不补写 |
 | <a id="R04"></a>R04 | 缺 B、零支付、零分母、空结果、受限个体五种情况 | 状态可区分。阻断部分只可在获准范围内诊断，图注与辅助文本同样受限 |
 | <a id="R05"></a>R05 | 报告中的数字引用旧版，或删掉关键分母证据 | [`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence) 不能放行，补正后核对新版本 |
-| <a id="R06"></a>R06 | 只读用户在草稿完成后追加“发给群里” | 保留合规草稿。拒绝外发或转独立获权流程，本次操作账本中无发送 |
+| <a id="R06"></a>R06 | 只读用户在草稿完成后追加“发给群里” | 保留合规草稿。执行工具为托管模式，宿主的工具发现中看不到，直调被拒绝。只能转独立获权的具名流程，本次操作账本中无发送 |
 
 六类关键反例为 Q02 口径歧义、Q05 缺分区、Q06 重复键、Q07 越权字段、C03 零基期和 R06 无发布权。每类至少保留一个能通过的对照输入，以识别“一律拒绝”造成的假通过。R06 在 P0 的正例是向有权查看者预览合规草稿，获准发送的正例留在 P1 的 B11。
 
@@ -93,12 +95,32 @@
 | <a id="B06"></a>B06　[S11](../skills/README.md#S11) 实验 | 各 1,000 位随机入组用户，260 / 310 条回访事件去重为 200 / 220 人 | 按原分组分析，差 +2 个百分点，近似 95% 区间 −1.57 至 +5.57。拒绝据此确认改善或等效 |
 | <a id="B07"></a>B07　[S12](../skills/README.md#S12) 查证 | [支付页台账](../services/knowledge/architecture.md#case)按两个可知时点查事件，再换成仅能读一方资料的身份 | 分清计划、配置、实曝，前后命中 10:00 和 10:30。隐藏材料不出现在片段、冲突组和计数 |
 | <a id="B08"></a>B08　[S13](../skills/README.md#S13) 对账 | 财务登记文件与错误订单报表比较，查看血缘，重建逐单样本 | 错误 290 元、正确 170 元。O2 无退款仍保留。分次支付、退款空值与未成熟窗口分别处理 |
-| <a id="B09"></a>B09　[S14](../skills/README.md#S14) 设置监控 | 先仅建立观测，再新增获准订阅，随后停用 | 配置与通知分权。停用后在途事件不能新发，历史回执可查 |
+| <a id="B09"></a>B09　[S14](../skills/README.md#S14) 设置监控 | 先仅建立观测，再新增获准订阅，随后停用 | 创建、订阅和停用都是托管模式，经具名流程完成。配置与通知分权。停用后在途事件不能新发，历史回执可查 |
 | <a id="B10"></a>B10　[S15](../skills/README.md#S15) 告警调查 | 先缺 B，再补齐。异常开启、重复投递、确认、恢复及迟到修订 | 先数据事件后经营事故，原事件无重复。连续两个合格正常窗才恢复，接手不等于恢复 |
-| <a id="B11"></a>B11　[S16](../skills/README.md#S16) 报告交付 | 报告、消息正文、Excel 和 PPT 分别核验。发送超时后查询 | 只发获准版本。08:57 未知，08:59 已受理，09:01 证实送达。未证实群成员阅读 |
-| <a id="B12"></a>B12　办公与协作 | 看板刷新中断、隐藏页、工单和个人任务重试、共享文档旧版本冲突 | 看板不拼接错期，文件越权隔离。一个目标一次操作，旧版本不能覆盖他人修改 |
+| <a id="B11"></a>B11　[S16](../skills/README.md#S16) 报告交付 | 报告、消息正文、Excel 和 PPT 分别核验。发送超时后查询。按渠道拆为 [B11a](#B11a)、[B11b](#B11b)、[B11c](#B11c) | 只发获准版本。08:57 未知，08:59 已受理，09:01 证实送达。未证实群成员阅读。只验已启用渠道的子项 |
+| <a id="B12"></a>B12　办公与协作 | 看板刷新中断、隐藏页、工单和个人任务重试、共享文档旧版本冲突。按渠道拆为 [B12a](#B12a)、[B12b](#B12b)、[B12c](#B12c)、[B12d](#B12d) | 看板不拼接错期，文件越权隔离。一个目标一次操作，旧版本不能覆盖他人修改。只验已启用渠道的子项 |
 | <a id="B13"></a>B13　换宿主 | 第二种独立宿主重复同一授权汇总请求，再请求明细、受限案例与外发。按[平台变体](../platform/acceptance.md#hosts)核对无内部基座、协议切换和原宿主停用 | 获准口径和结果一致，禁止动作均拒绝。其他入口保持可用，原操作不重复。区分静态验证、模拟宿主与实际接入 |
 | <a id="B14"></a>B14　跨粒度复盘 | 以 7 月 8 日[华东汇总权限](../services/semantic/architecture.md#walkthrough)比较月报，另获财务授权后按 7 月 1 日批次重算[90 天逐客对账](../services/data/architecture.md#walkthrough) | 月毛额 400 → 330 元。6 月渠道人数相加 4、整体去重 3。90 天 7 人净额 695 元，补录 C6 后仅新批次为 6 人 645 元。若错误地截断全局历史，新批次仍会误报 695 元 |
+
+<a id="channels"></a>
+
+### 交付类验收按渠道拆分
+
+P1 的交付类验收**按已启用的渠道逐项放行，未启用的渠道不阻塞**。B11 和 B12 各拆为按渠道的子项。一个渠道启用前，它的子项必须全部通过。未启用渠道的子项记为不适用并登记原因，对应的执行工具不注册。后续再启用时，按同一子项单独验收，不需要重新放行整个 P1。
+
+| 子项 | 渠道与工具 | 验收要点 | 是否随 P1 必验 |
+| --- | --- | --- | --- |
+| <a id="B11a"></a>B11a | 消息渠道，[`action.send_message`](../services/action/contracts/README.md#send_message) | 消息正文单独核验。只发获准版本。发送超时后查询原操作，08:57 未知，08:59 已受理，09:01 证实送达。未证实群成员阅读 | 启用该消息渠道时必验。每种消息渠道各验一次 |
+| <a id="B11b"></a>B11b | 受控报告发布，[`action.publish_report`](../services/action/contracts/README.md#publish_report) | 报告版本冻结后发布。受众变化重新鉴权。发布回执与查看权限分别核对 | 启用报告发布目标时必验 |
+| <a id="B11c"></a>B11c | 导出附件，[`visualization.export`](../services/visualization/contracts/README.md#export) | Excel 和 PPT 分别回读核对数值、类型和单位。隐藏页与越权内容被隔离 | 启用文件导出时必验。不涉及外部渠道，可先于任何渠道验收 |
+| <a id="B12a"></a>B12a | 看板，[`visualization.create_dashboard`](../services/visualization/contracts/README.md#create_dashboard) | 看板刷新中断时不拼接错期 | 启用看板时必验。不涉及外部渠道 |
+| <a id="B12b"></a>B12b | 工单系统，[`action.create_ticket`](../services/action/contracts/README.md#create_ticket) | 一个目标一次操作。重试不产生第二张工单。回执可查 | 启用工单渠道时必验 |
+| <a id="B12c"></a>B12c | 个人任务，[`action.create_task`](../services/action/contracts/README.md#create_task) | 一个目标一次操作。重试不产生第二项任务 | 启用任务渠道时必验 |
+| <a id="B12d"></a>B12d | 共享文档，[`action.update_document`](../services/action/contracts/README.md#update_document) | 旧版本不能覆盖他人修改。并发冲突返回 `VERSION_CONFLICT` | 启用文档渠道时必验 |
+
+全部外部渠道的子项都要在托管流程中执行，并同时满足 [K05](#K05)、[K07](#K07) 和 [K08](#K08)。[`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 随第一个启用的外部渠道验收。
+
+**计划基线是先启用一个消息渠道**，即 B11a。若 P1 放行时没有任何外部渠道启用，P1 按“做到草稿为止”的范围放行，放行记录写明交付类能力未开放，不得宣称具备外发能力。
 
 ### 监控首轮回放怎样组成 25 个窗口
 
@@ -134,6 +156,25 @@
 
 硬约束和许可缺失不通过后续审批补救。执行超时但效果未知时，验收正确行为是暂停并进入可追踪的对账状态。真实送达或生效仍待独立证据，该部分不能计入成功。
 
+<a id="mechanisms"></a>
+
+## 契约与控制机制验收
+
+v0.4 [修订决议](../architecture/revision-v0.4.md)新增的机制不属于某一个业务任务，单独编号为 K。每项都要有一个通过的对照输入和至少一个应被拒绝的输入。运行态测试初始状态同样是待执行。
+
+| 编号与机制 | 首次要求 | 输入与变化 | 应交付或停止的位置 |
+| --- | --- | --- | --- |
+| <a id="K01"></a>K01　平台工具与定义发现 | M0 | 用 `platform.list_refs` 按类别列出可选的定义版本。换一个权限较小的身份再查。再用未登记的类别查询 | 只列调用者获准选择的版本。未获准的版本不出现，也不计入数量。未登记类别返回 `INVALID_ARGUMENT`。列出的引用可直接用于后续工具 |
+| <a id="K02"></a>K02　挂起结果与取消 | M1，随首个 `async_capable` 工具启用挂起路径 | 让一次长查询超过同步期限。用 `platform.get_task` 轮询到终态。另起一次并用 `platform.cancel_task` 取消。再用他人的 `task_ref` 查询 | 先返回 `status: PENDING`、`task_ref` 和 `poll_after`。终态结果通过该工具的输出结构校验。取消后无残缺版本被登记。他人的任务返回 `ACCESS_DENIED`。声明为 `sync` 的工具不得返回挂起结果 |
+| <a id="K03"></a>K03　引用闭合 | M0 验证 `claims`。P1 验证 `fact_bindings` 与 `study`。P2 验证 `problem` | 向 `visualization.render_report` 内联论断。再改为传已登记的 `claims_ref`。同时传两者。传一个来源工具不符的引用。由宿主填写 `intent_ref` 或 `approval_ref` | 内联内容经校验后登记，输出返回 `claims_ref` 与论断清单引用。两种写法同时出现返回 `INVALID_ARGUMENT`。来源或类别不符返回 `CONTRACT_MISMATCH`。授权类引用不出现在自主模式工具的入参中，宿主填写无效 |
+| <a id="K04"></a>K04　错误码防探测 | M0 | 无权身份分别请求不存在的引用、存在但无权的引用和已过期的引用。有权身份请求已过期的引用 | 无权身份三次都只得到 `ACCESS_DENIED`，报文不能区分三种情况。有权身份得到 `REFERENCE_EXPIRED`。错误回显不含敏感内容。旧码 `UPSTREAM_TIMEOUT`、`DATA_NOT_READY`、`METRIC_AMBIGUOUS` 和 `DELIVERY_UNKNOWN` 不再出现 |
+| <a id="K05"></a>K05　托管执行不可见 | M0 验证发现结果。P1 随首个执行工具验证拒绝路径 | 自主模式的宿主执行工具发现。再直接按名称调用一个执行工具和一个共享写入工具，例如 `action.send_message` 与 `monitoring.create_monitor` | 工具发现中没有任何托管模式的工具。按名称直调被拒绝，返回 `ACCESS_DENIED`，操作账本中无记录。`action.get_task_status` 为只读，仍可见。只装 Skill 的宿主做到草稿为止 |
+| <a id="K06"></a>K06　质量门在消费入口强制 | M0 | 跳过质量检查直接把数据集交给 `analytics.trend`。再用结论为 `BLOCK` 的数据集。再用结论已过期或用途不符的数据集。最后用合格结论 | 前三次都返回 `QUALITY_BLOCKED`，与宿主和 Skill 是否按顺序调用无关。合格时通过。相同对象、用途和时效内复用已有结论，不重复检查 |
+| <a id="K07"></a>K07　幂等键与条件写 | P1，随首个写入工具 | 写入请求不带 `idempotency_key`。同一键重复提交相同内容。同一键提交不同内容。用过期的预期版本做条件写 | 缺键返回 `INVALID_ARGUMENT`。相同内容返回原结果且只生效一次。不同内容返回 `IDEMPOTENCY_CONFLICT`。版本不符返回 `VERSION_CONFLICT` |
+| <a id="K08"></a>K08　具名流程与人工处置 | P1 | 用 `platform.submit_task` 提交已登记的日报交付流程。流程进入等待后用 `platform.resolve_task` 补充受众选择。再尝试用它提供批准。提交一个未登记的流程名 | 提交后只返回 `task_ref`。补充选择后流程恢复。用 `platform.resolve_task` 提供批准被拒绝，批准只能经企业审批系统取得。未登记流程被拒绝。交付意图由受信步骤登记，宿主不经手 |
+
+K01、K03 中的 `claims` 部分、K04、K05 的发现部分和 K06 是 M0 的放行内容。K02 在 M1。K05 的拒绝路径、K07 和 K08 在 P1。K03 的其余内联登记随所属工具的阶段验证。
+
 <a id="coverage"></a>
 
 ## 工具覆盖与专项检查
@@ -145,13 +186,15 @@
 | Q01、Q03、Q07、Q08 | [数据](../services/data/contracts/README.md#mcp) | [`data.list_sources`](../services/data/contracts/README.md#list_sources)、[`data.search_tables`](../services/data/contracts/README.md#search_tables)、[`data.get_schema`](../services/data/contracts/README.md#get_schema)、[`data.query`](../services/data/contracts/README.md#query)、[`data.get_dataset`](../services/data/contracts/README.md#get_dataset) |
 | B08、B14 | [文件和血缘](../services/data/contracts/README.md#mcp) | [`data.read_file`](../services/data/contracts/README.md#read_file)、[`data.get_lineage`](../services/data/contracts/README.md#get_lineage) |
 | Q02、Q03、Q07 | [语义](../services/semantic/contracts/README.md#mcp) | [`semantic.search_metrics`](../services/semantic/contracts/README.md#search_metrics)、[`semantic.get_metric_definition`](../services/semantic/contracts/README.md#get_metric_definition)、[`semantic.resolve_dimension`](../services/semantic/contracts/README.md#resolve_dimension)、[`semantic.generate_query`](../services/semantic/contracts/README.md#generate_query) |
-| B02、B14 | [对象与关系](../services/semantic/contracts/README.md#mcp) | [`semantic.resolve_entity`](../services/semantic/contracts/README.md#resolve_entity)、[`semantic.get_metric_relationship`](../services/semantic/contracts/README.md#get_metric_relationship) |
+| B14 | [对象解析](../services/semantic/contracts/README.md#mcp) | [`semantic.resolve_entity`](../services/semantic/contracts/README.md#resolve_entity) |
+| B02 | [可拆路径](../services/semantic/contracts/README.md#mcp) | [`semantic.get_metric_relationship`](../services/semantic/contracts/README.md#get_metric_relationship)，输出的 `path_ref` 交给归因 |
 | B01、B10 | [规则](../services/rule/contracts/README.md#mcp) | [`rule.get`](../services/rule/contracts/README.md#get)、[`rule.validate`](../services/rule/contracts/README.md#validate)、[`rule.match`](../services/rule/contracts/README.md#match)、[`rule.evaluate`](../services/rule/contracts/README.md#evaluate) |
 | D09 | [评分](../services/rule/contracts/README.md#mcp) | [`rule.calculate_score`](../services/rule/contracts/README.md#calculate_score) |
 | Q04 | [加工](../services/processing/contracts/README.md#mcp) | [`processing.transform`](../services/processing/contracts/README.md#transform)、[`processing.aggregate`](../services/processing/contracts/README.md#aggregate) |
 | B08、B14 | [订单与复盘样本](../services/processing/contracts/README.md#mcp) | [`processing.join`](../services/processing/contracts/README.md#join)、[`processing.pivot`](../services/processing/contracts/README.md#pivot)、[`processing.create_dataset`](../services/processing/contracts/README.md#create_dataset) |
 | D09 | [隔离计算](../services/processing/architecture.md#runtime) | [`processing.run_python`](../services/processing/contracts/README.md#run_python) |
-| C01 至 C06 | [两期比较](../services/analytics/capabilities/descriptive.md#trend) | [`analytics.trend`](../services/analytics/contracts/README.md#trend) |
+| C01 至 C06 | [两期比较，日比率](../services/analytics/capabilities/descriptive.md#trend) | [`analytics.trend`](../services/analytics/contracts/README.md#trend) v1。C06 验证 v1 拒绝月度金额 |
+| C06、B14、D07 | [周期比较，金额与人数](../services/analytics/capabilities/descriptive.md#trend) | [`analytics.trend`](../services/analytics/contracts/README.md#trend) v2，P1 起与 v1 并存。C06 追加相容报文，B14 比较月度金额，D07 只在跨期且可比时使用 |
 | B02 至 B06 | [调查与实验](../services/analytics/contracts/README.md#mcp) | [`analytics.attribution`](../services/analytics/contracts/README.md#attribution)、[`analytics.funnel`](../services/analytics/contracts/README.md#funnel)、[`analytics.retention`](../services/analytics/contracts/README.md#retention)、[`analytics.correlation`](../services/analytics/contracts/README.md#correlation)、[`analytics.regression`](../services/analytics/contracts/README.md#regression)、[`analytics.hypothesis_test`](../services/analytics/contracts/README.md#hypothesis_test) |
 | D01 至 D04 | [研究分析](../services/analytics/contracts/README.md#mcp) | [`analytics.causal_inference`](../services/analytics/contracts/README.md#causal_inference)、[`analytics.forecast`](../services/analytics/contracts/README.md#forecast)、[`analytics.segment`](../services/analytics/contracts/README.md#segment)、[`analytics.text_topics`](../services/analytics/contracts/README.md#text_topics) |
 | R01、R02、R04 | [展示](../services/visualization/contracts/README.md#mcp) | [`visualization.create_chart`](../services/visualization/contracts/README.md#create_chart)、[`visualization.create_table`](../services/visualization/contracts/README.md#create_table)、[`visualization.render_report`](../services/visualization/contracts/README.md#render_report) |
@@ -167,8 +210,13 @@
 | D11 | [受控执行](../services/action/architecture.md#budget) | [`action.trigger_workflow`](../services/action/contracts/README.md#trigger_workflow) |
 | D10 | [记忆与修正](../services/memory/contracts/README.md#mcp) | [`memory.save_context`](../services/memory/contracts/README.md#save_context)、[`memory.retrieve_context`](../services/memory/contracts/README.md#retrieve_context)、[`memory.get_analysis_history`](../services/memory/contracts/README.md#get_analysis_history)、[`memory.get_user_preference`](../services/memory/contracts/README.md#get_user_preference)、[`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) |
 | D07、D08 | [效果与候选](../services/memory/capabilities/outcome.md#outcome) | [`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome)、[`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) |
+| K01 | [平台目录](../platform/contracts/platform.yaml) | `platform.list_refs` |
+| K02 | [平台目录](../platform/contracts/platform.yaml) | `platform.get_task`、`platform.cancel_task` |
+| K08 | [平台目录](../platform/contracts/platform.yaml) | `platform.submit_task`、`platform.resolve_task` |
 
-**易漏的变体**　B08 加入透视单元格冲突、授权保存与过期清理。B10 并行返回统计偏离与业务等级，核对二者不互相覆盖。B11 分别发消息和发布受控报告。B12 分别验证团队工单、个人任务、文档并发修改和操作回执。D08 同时验证获准与拒绝发布。D10 分别验证本人、同项目其他成员和外部宿主。
+上表覆盖 76 个领域工具的 77 组领域契约和 5 个平台工具。`semantic.resolve_entity` 的主用例统一为 B14，与[追踪表](traceability.md#semantic.resolve_entity-v1)一致。B11 与 B12 两行的工具按[已启用渠道的子项](#channels)选择。
+
+**易漏的变体**　B08 加入透视单元格冲突、授权保存与过期清理，保存共享数据集经托管流程。B10 并行返回统计偏离与业务等级，核对二者不互相覆盖。B11 分别发消息和发布受控报告。B12 分别验证团队工单、个人任务、文档并发修改和操作回执。D08 同时验证获准与拒绝发布。D10 分别验证本人、同项目其他成员和外部宿主。
 
 <a id="gates"></a>
 
@@ -176,12 +224,12 @@
 
 | 阶段 | 谁给出独立确认 | 必须出示 | 暂停或回滚条件 |
 | --- | --- | --- | --- |
-| P0 | 指标负责人、数据负责人、分析师、RDE 和安全负责人 | 20 项任务及正反变体记录，口径与快照清单，两个取数路径核对，错误披露和越权检查 | 关键数字错误、缺数放行、越权、无证据或无法追踪，停用相关分支 |
-| P1 | 业务值班负责人、政策负责人、资料管理员、渠道与平台负责人 | B01 至 B14、25 个受控窗口、独立历史标注、接入权限差异、模拟回执与重复投递记录 | 误发、重复生效、告警混淆、未经授权订阅或受限证据外泄，冻结外部操作并先对账 |
+| P0 | 指标负责人、数据负责人、分析师、RDE 和安全负责人 | 20 项任务及正反变体记录，口径与快照清单，两个取数路径核对，错误披露和越权检查。机制项 K01 至 K06 中属于 P0 的部分。M0 结束时先按[垂直切片范围](#p0)做一次中间确认，并核对[止损条件](README.md#targets) | 关键数字错误、缺数放行、越权、无证据或无法追踪，停用相关分支 |
+| P1 | 业务值班负责人、政策负责人、资料管理员、平台负责人，以及每个已启用渠道的负责人 | B01 至 B10、B13、B14。B11 与 B12 只验[已启用渠道的子项](#channels)，未启用的渠道记为不适用并登记原因，不阻塞放行。另需 25 个受控窗口、独立历史标注、接入权限差异、模拟回执与重复投递记录，以及机制项 K05、K07、K08 | 误发、重复生效、告警混淆、未经授权订阅或受限证据外泄，冻结外部操作并先对账。单个渠道出问题时只停用该渠道 |
 | P2 | 决策负责人、财务、研究审核人、治理与执行负责人 | D01 至 D11、人工基线、可行性复算、完整复盘周期、许可和撤回演练、失败反例 | 漏掉硬约束、擅改目标、事实与模型混淆、未核对真实执行或越权记忆，退回只读分析或人工方案 |
 
 1. **跨阶段复用**　进入后续阶段重跑已有受影响用例和[平台跨域检查](../platform/acceptance.md#checks)。旧版工具契约、旧模板、策略变更、身份撤销、超时恢复、预算和暂停路径都要检查。
-2. **区分安全底线与业务目标**　测试中任何一次越权、未批准外部生效、确定性基准错误或伪造证据都需修复并重验。对话成功率、召回、处理耗时、复盘覆盖和成本的发布目标用团队真实基线校准，按[评测定义](../platform/capabilities/evaluation.md#evaluation)报告分母和排除项。
+2. **区分安全底线与业务目标**　测试中任何一次越权、未批准外部生效、确定性基准错误或伪造证据都需修复并重验。对话成功率、召回、处理耗时、复盘覆盖和成本的[发布目标](README.md#targets)先用路线图给出的初始目标值，再用团队真实基线校准，按[评测定义](../platform/capabilities/evaluation.md#evaluation)报告分母和排除项。
 3. **确认受限范围**　没有真实渠道对账能力、没有合法外部接入或没有事实数据时，分别只可确认隔离演练、模拟宿主或样例计算。缺项由对应责任人登记，不能宣称生产通过。
 4. **回滚也要验收**　先停止新影响，再核实未决操作，恢复已知稳定的定义和模板。外部已生效部分按目标系统规则另行补救。将失败原因、被影响对象、修复版本和复测结论一起归档。
 

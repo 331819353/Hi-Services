@@ -29,7 +29,7 @@
 | 5. 定位变化 | [`analytics.attribution`](../services/analytics/contracts/README.md#attribution) 拆分贡献，核对合计与整体差异 | A 贡献 −2.4 个百分点，B 抵消 0.4 个百分点，残差为零 |
 | 6. 调查背景 | [`knowledge.get_event_history`](../services/knowledge/contracts/README.md#get_event_history) 检索同期产品变更，[`knowledge.retrieve_document`](../services/knowledge/contracts/README.md#retrieve_document) 返回原文 | 即使找到支付页改版记录，也只列作待验证假设 |
 | 7. 输出证据 | [`visualization.render_report`](../services/visualization/contracts/README.md#render_report) 生成草稿，[`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence) 逐项核对 | 关联口径版本、快照、计算和文档。缺少引用的判断降级或删除 |
-| 8. 选择行动 | 用户在询问是否值得通知，先提供建议。取得发送指令并通过权限与审批检查后调用 [`action.send_message`](../services/action/contracts/README.md#send_message) | 记录发送回执，超时用 [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 核实 |
+| 8. 选择行动 | 用户在询问是否值得通知，先提供建议。取得发送指令后用 `platform.submit_task` 提交具名交付流程。企业审批系统批准后，由流程内的受信步骤调用 [`action.send_message`](../services/action/contracts/README.md#send_message)，宿主不能直调 | 记录发送回执。结果未知时操作状态为 `UNKNOWN`，用 [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 核实 |
 
 **可交付的结论示例**
 
@@ -43,9 +43,9 @@
 
 1. **声明目标和限制**　业务方给出下月新增用户目标、总预算上限、渠道承诺下限及风险偏好。通过 [`rule.get`](../services/rule/contracts/README.md#get) 选定生效的政策版本，[`rule.evaluate`](../services/rule/contracts/README.md#evaluate) 返回适用的渠道约束，[`analytics.forecast`](../services/analytics/contracts/README.md#forecast) 返回需求区间和回测误差。渠道投入对 8 月去重首次支付新客增量的影响需要另有经过核验的依据，保留与预测分开的 `analysis_ref`。缺少投入响应，只能在已声明假设下试算，不能承诺增量。
 2. **比较方案**　[`decision.simulate`](../services/decision/contracts/README.md#simulate) 评估乐观、基准和保守情景，[`decision.optimize`](../services/decision/contracts/README.md#optimize) 求可行解，[`decision.compare_strategies`](../services/decision/contracts/README.md#compare_strategies) 显示收益、风险与假设。若无解，返回冲突约束，停止自动推进。按[决策服务示例](../services/decision/architecture.md#case)，上限从 10 万元降到 8 万元，在承压情景的预计首次支付新客增量下限为 900 人时可推荐搜索 5 万元、信息流 3 万元。提高下限至 950 人后重新评估，原组合不再可行，4 万元加 4 万元仍可行。
-3. **确认执行**　展示建议与原方案差异，由业务负责人选择并审批。执行前按生效规则及最新预算重新验证，[`action.trigger_workflow`](../services/action/contracts/README.md#trigger_workflow) 绑定获批的 `decision_ref`、`intent_ref` 与 `approval_ref`。远端受理只说明已接单。逐项查证渠道配置生效、实际消耗和时间，部分成功按实际范围复盘。未知部分先对账。
+3. **确认执行**　展示建议与原方案差异。执行只能经 `platform.submit_task` 提交的具名流程。业务负责人用 `platform.resolve_task` 在建议的可选范围内选择，决策服务登记 `choice_ref`，企业审批系统独立批准。执行前按生效规则及最新预算重新验证，受信步骤调用 [`action.trigger_workflow`](../services/action/contracts/README.md#trigger_workflow)，绑定 `choice_ref`、`intent_ref` 与 `approval_ref`。建议的 `decision_ref` 不能直接进入执行。远端受理只说明已接单。逐项查证渠道配置生效、实际消耗和时间，部分成功按实际范围复盘。未知部分先对账。
 4. **追踪效果**　达到约定观察期后，按相同口径取数并整理实际投入与产出。本例实际消耗 7.8 万元，按渠道归属的首次支付新客为 1,210 人。模型预计增量 1,250 人依赖反事实，不能用两个数相减计算预测误差。缺可靠对照时只描述实绩和可比的差异。[`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) 将策略、执行回执和分析结果关联保存。
-5. **沉淀经验**　[`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) 记录修正和失败原因，[`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) 形成候选。经业务复核、脱敏和可见性审批后，由 [`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case) 发布。获得独立评测许可后再做样本去重和分组，防止已发布答案进入盲测。
+5. **沉淀经验**　[`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) 记录修正和失败原因，[`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) 形成候选。经业务复核、脱敏和可见性审批后，由 [`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case) 发布。这两个工具都是托管模式，各由一条具名流程的受信步骤调用。获得独立评测许可后再做样本去重和分组，防止已发布答案进入盲测。
 
 <a id="refund-case"></a>
 
@@ -108,7 +108,7 @@
 | “把昨天已核准的日报导成 Excel。” | 核对产物、版本与下载权限，直接调用 [`visualization.export`](../services/visualization/contracts/README.md#export)，参数为 `format=xlsx` | 交付受控文件。改导 PPT 只改格式和模板，无需重新分析或外发 |
 | “今天的日报请重点解释转化率下降。” | [`metric-analysis`](../skills/README.md#S03) 复用已校验的指标结果，需要拆解时加 [`attribution-analysis`](../skills/README.md#S07)。[`report-generation`](../skills/README.md#S04) 选图与组织证据，调用 [`visualization.render_report`](../services/visualization/contracts/README.md#render_report) | 返回可审核草稿。若关键渠道尚未到齐，只给出缺数说明 |
 | “复核报告中‘改版导致下滑’这句话。” | [`report-review`](../skills/README.md#S05) 复用同版本的数值校验，调用 [`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence) 检查引文，再评估因果依据 | 给出待修改原句、证据缺口和建议措辞。同期改版记录只能支持待验证假设 |
-| “把已批准的版本发到经营群。” | [`report-delivery`](../skills/README.md#S16) 核对受众和内容版本，获准后调用 [`action.send_message`](../services/action/contracts/README.md#send_message)。若超时，用原幂等键调用 [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) | 取得回执或标记待对账。未确认时停止重发 |
+| “把已批准的版本发到经营群。” | [`report-delivery`](../skills/README.md#S16) 核对受众和内容版本，提交具名交付流程。获准后由流程内的受信步骤调用 [`action.send_message`](../services/action/contracts/README.md#send_message)。若结果未知，用原幂等键调用 [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) | 取得回执或标记待对账。未确认时停止重发 |
 | “刚才那份发成功了吗？” | 已有操作标识且只需查状态时，直接调用 [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) | 返回可披露的状态，查询者无需发送权限 |
 
 **同一工具的两种用法**　查回执既可作为交付流程的一步，也可独立满足一次只读请求。若所有发送都采用相同的固定订阅、固定受众和确定的重试策略，可以交给调度与交付服务。只有需要判断受众、版本差异和异常升级路径时才加载 [`report-delivery`](../skills/README.md#S16)。

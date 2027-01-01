@@ -17,7 +17,7 @@
 | 必须守住的边界 | 追到具体行、字段与证据范围。限制数字、标题、替代文本、备注和下载的可见性 |
 | 核对记录 | [`visualization_binding`](../data-model.md#table-visualization-binding) · [`visualization_artifact`](../data-model.md#table-visualization-artifact) |
 | 协作模块 | [ANA-06 结果与证据](../../analytics/capabilities/evidence.md) · [QUALITY-05 成品证据与受众](../../quality/capabilities/evidence-review.md) |
-| 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+| 调用范围 | 由公开工具触发后在服务内部调用。论断经 [`visualization.render_report`](../contracts/README.md#render_report) 内联提交并登记 |
 
 ## 同一数字在不同位置的映射
 
@@ -37,29 +37,34 @@ claims:
     kind: observation
     text: 6 月 8 日支付转化率为 8.0%
     evidence_refs: [calc_42]
+    evidence_locator: current
     value_binding: {field: current, value: 0.08, unit: ratio, decimals: 1}
+    limitations: []
     locations: [headline]
   - claim_id: period_change
     kind: comparison
     text: 较上周同日下降 2.0 个百分点
     evidence_refs: [calc_42]
+    evidence_locator: delta_pp
     value_binding: {field: delta_pp, value: -2, unit: pp, decimals: 1}
+    limitations: []
     locations: [summary]
   - claim_id: next_check
     kind: recommendation
     text: 建议先检查 A 的支付路径
     evidence_refs: [ds_paid_by_channel_42]
-    limitation: 仅观察到人数变化，未识别原因
+    evidence_locator: "first_visit_channel=A/paying_visitors"
+    limitations: [仅观察到人数变化，未识别原因]
     locations: [next_check]
 ```
 
-这是内容清单节选。完整版还应覆盖表格单元格、样本、时间与限制语。方向词和负号只能表达一次。示例显示“下降 2.0 个百分点”或“变化 −2.0 个百分点”，避免双重否定。报告检查结果在清单冻结后生成。
+这是内容清单节选。`claim_id`、`kind`、`text`、`evidence_refs`、`evidence_locator`、`value_binding` 和 `limitations` 来自调用方内联提交的论断，`locations` 由排版后反查填入。完整版还应覆盖表格单元格、样本、时间与限制语。方向词和负号只能表达一次。示例显示“下降 2.0 个百分点”或“变化 −2.0 个百分点”，避免双重否定。报告检查结果在清单冻结后生成。
 
 <a id="boundary"></a>
 
 ### 从实际成品反查漏项
 
-`claims_ref` 标记作者提交的论断。先把每个论断关联到来源和模板位置，排版后再从成品反向枚举每一处业务表达，按位置、绑定和格式核对原值。一个标题可含多项绑定，一项绑定也可在多个位置出现。模板固定语句单列，不能把未绑定的动态文本归为固定语句。`claim_manifest_ref` 固定最后核对的位置及对应证据，随 `manifest_ref` 一起冻结。
+`claims_ref` 标记作者提交的论断。它没有别的生产者，由 `render_report` 接受内联 `claims`，VIS-04 逐条校验分析引用、证据位置和限制后登记，并在输出中返回。先把每个论断关联到来源和模板位置，排版后再从成品反向枚举每一处业务表达，按位置、绑定和格式核对原值。一个标题可含多项绑定，一项绑定也可在多个位置出现。模板固定语句单列，不能把未绑定的动态文本归为固定语句。`claim_manifest_ref` 固定最后核对的位置及对应证据，随 `manifest_ref` 一起冻结，并由各工具的输出直接返回。
 
 例如表头和正文都写当期 8%，同一表的无障碍摘要却复制了基期 10%。即使两数都能在 `calc_42` 中找到，摘要的当期位置仍然错绑，须返回 `BINDING_MISMATCH`。只核对论断数量、只比对可见文本都会漏检。
 

@@ -4,6 +4,8 @@
 
 > **版本**　v0.1 设计提案，配套 [Hi-Services 架构设计 v0.3 · 规则服务](../../architecture/README.md#rule)。面向活动运营、财务、值班负责人、分析师和 RDE。本文的政策、时间、样本、审批及工具报文用于设计评审，未发布生产规则或执行活动。
 
+> **v0.4 修订**　本目录已按[v0.4 修订决议](../../architecture/revision-v0.4.md)更新。事实包由 RUL-03 登记并持有，约束集只由规则服务产出，`rule.evaluate` 与 `EvaluateBatch` 是同一用例的两个投影，规则不回调监控。
+
 规则服务回答**在指定业务时点，按哪一版政策，这组已核验事实应得到什么判定，依据是什么**。同一位高价值客户在两次活动中可以得到不同的领券结果。回放时既要能解释当时为何拒绝，也要能估计改动冷却期会影响多少人。
 
 **首个研发目标**　让同一套受控求值逻辑处理资格、等级和约束。业务负责人换一版条件，平台能用不变的输入解释哪些对象的结论翻转。调用方拿到的是有适用范围和版本的判定，执行授权仍由审批与交付流程另行核实。
@@ -18,7 +20,7 @@
 | --- | --- | --- |
 | [RUL-01 政策编译与静态检查](capabilities/compiler.md) | 政策什么时候可以送审？ | 内部协作 |
 | [RUL-02 版本解析](capabilities/version-selection.md) | 今天审核昨天的判断该选哪一版？ | [`rule.get`](contracts/README.md#get) |
-| [RUL-03 事实核验与绑定](capabilities/fact-binding.md) | 如何证明事实属于这次判断？ | 内部协作 |
+| [RUL-03 事实核验与绑定](capabilities/fact-binding.md) | 如何证明事实属于这次判断？ | 内部协作。登记三个求值工具内联的事实包 |
 | [RUL-04 条款求值与裁决](capabilities/evaluation.md) | 同时符合资格和禁发条件如何裁决？ | [`rule.match`](contracts/README.md#match) · [`rule.evaluate`](contracts/README.md#evaluate) |
 | [RUL-05 评分与约束交付](capabilities/scoring.md) | 哪些评分分项能变成硬约束？ | [`rule.calculate_score`](contracts/README.md#calculate_score) |
 | [RUL-06 试算、回放与差异报告](capabilities/replay.md) | 如何定位政策调整影响了谁？ | [`rule.validate`](contracts/README.md#validate) |
@@ -66,7 +68,7 @@ flowchart TB
     A --> X["获准交付或转人工"]
 ```
 
-事实提供方先生成输入，规则只消费授权引用。需要统计历史资格人数时，语义服务可以定义对已保存的正式判定记录的统计口径。禁止在同一次请求中让资格判定依赖“本次符合资格人数”，再反过来使用该人数决定本次资格。总额或配额分配应使用上一个确定的快照或单独的决策和预留步骤。
+事实提供方先生成输入，规则不计算事实。RUL-03 把已核实的来源引用登记为事实包，它是 `facts_ref` 的唯一主人。监控和决策单向调用规则，规则不回调它们，检测结果只能作为事实包内容进入。需要统计历史资格人数时，语义服务可以定义对已保存的正式判定记录的统计口径。禁止在同一次请求中让资格判定依赖“本次符合资格人数”，再反过来使用该人数决定本次资格。总额或配额分配应使用上一个确定的快照或单独的决策和预留步骤。
 
 ## 谁负责新增能力
 

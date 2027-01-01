@@ -12,10 +12,10 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方和内部接口 | 评审发布流程登记方法，工具入口调用 `resolveMethod` |
+| 调用方和内部接口 | 评审发布流程登记方法，工具入口调用 `resolveMethod`。三个推断工具的内联 `study` 由 `registerStudy` 校验并登记 |
 | 输入 → 产出 | 工具与契约版本、问题类型、指标类型、批准用途 → `MethodSpec` |
 | 边界 | 解析唯一有效版本。禁止模型临时提供公式、代码或训练环境 |
-| 核对记录 | [`analysis_method`](../data-model.md#table-analysis-method) · [`analysis_model_release`](../data-model.md#table-analysis-model-release) |
+| 核对记录 | [`analysis_method`](../data-model.md#table-analysis-method) · [`analysis_model_release`](../data-model.md#table-analysis-model-release) · [`analysis_study`](../data-model.md#table-analysis-study) · [`analysis_definition`](../data-model.md#table-analysis-definition) |
 | 协作模块 | [CP01 能力目录与发布](../../../platform/capabilities/registry.md) · [ANA-02 绑定与检查](sample-binding.md) |
 | 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
 
@@ -34,6 +34,22 @@
 方法版本和指标版本分开。将渠道贡献从份额差切换为结构分解需要新方法记录。把按支付人数统计改为按订单数统计则需要新的语义定义。相同数据集可以回答多个问题，每次分析保留自己的基准和结论。
 
 **受控模板也可登记描述性记录。** [8 月获客复盘](../../decision/architecture.md#review)只有一个业务期。预先评审的模板绑定实际生效额度、已结算流水和归属人数，服务端按批准公式核算 `78,000 / 80,000 = 97.5%` 的额度使用率。分析服务登记 `an_budget_aug_observed@1`，通过计算复核后方可使用。[`outcome-review`](../../../skills/README.md#S23) 只引用这份证据，不需要虚构另一个月份来调用趋势工具。模板的输入、公式、诊断、权限与版本一并受控，Agent 无权自填 `analysis_ref` 或调用任意表达式。
+
+<a id="detection"></a>
+
+### 检测方法也登记在这里
+
+统计方法版本只有一个目录。监控服务使用的稳健偏离 `median_mad@1` 和单变化点 `single_break_sse@1` 同样是本目录的方法记录，`contracts` 列出 `monitoring.detect_anomaly@1` 或 `monitoring.detect_change_point@1`，并固定损失量纲、尺度系数和并列规则。监控服务只保存对 `method_ref` 的引用、本域的检测参数绑定和检测运行记录，不另建方法表。依据见[对象主责 O14](../../../architecture/revision-v0.4.md#owners)。
+
+<a id="study"></a>
+
+### 研究设计的内联登记
+
+`analytics.regression`、`analytics.hypothesis_test` 和 `analytics.causal_inference` 接受 `study_ref` 或内联 `study`，两者互斥。`registerStudy` 核对估计对象、分配与分析单位、设计类别与所选方法相容，规范化后按摘要登记到 `analysis_study`，输出返回 `study_ref`。相同内容再次提交返回原引用。请求参数与已登记设计不一致时返回 `DESIGN_MISMATCH`，不按请求改写设计。
+
+### 发现与变更通知
+
+方法、模型和分析定义都是 `definition` 类引用，调用方用 `platform.list_refs` 按类别发现获准版本。版本生效、停用或撤销后发布 `analytics.method.changed`，监控与决策据此重验绑定。
 
 ## 方法配置样例
 
@@ -87,6 +103,6 @@ binding:
 
 ## 验收方法
 
-将月度金额 400 元与 330 元提交给日比率版时拒绝。选择支持金额的版本后应交付 −70 元，不能显示为百分点。
+将月度金额 400 元与 330 元提交给日比率版时拒绝。选择支持金额的版本后应交付 `delta_minor = −7000`、`currency = CNY`，即 −70 元，不能显示为百分点。
 
 **关联检查**　[ANA-T01](../acceptance.md#check-ana-t01) · [ANA-T02](../acceptance.md#check-ana-t02)

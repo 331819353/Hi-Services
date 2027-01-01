@@ -13,10 +13,10 @@
 | 交接项 | 设计约定 |
 | --- | --- |
 | 调用者与内部入口 | 调查工具或正式任务调用 `AssessWindow` |
-| 输入 → 输出 | 合格两期事实、获准历史、方法与政策 → `DetectionResult`、`evaluation_ref` |
-| 配置来源及职责 | 检测算法给出统计证据。业务等级始终来自[规则服务](../../rule/capabilities/evaluation.md#flow)，缺历史不得捏造离群分数 |
-| 核对记录 | [`monitor_observation`](../data-model.md#table-monitor-observation) · [`monitor_dependency`](../data-model.md#table-monitor-dependency) |
-| 协作模块 | [RUL-04 条款求值与裁决](../../rule/capabilities/evaluation.md) · [ANA-03 描述与路径计算](../../analytics/capabilities/descriptive.md) |
+| 输入 → 输出 | 合格两期事实、获准历史、检测配置与政策 → `DetectionResult`（`detection_ref`）、`evaluation_ref` |
+| 配置来源及职责 | 检测算法给出统计证据，方法版本归分析服务的[方法目录](../../analytics/capabilities/method-registry.md#detection)，本模块只保存引用、参数绑定和运行记录。业务等级始终来自[规则服务](../../rule/capabilities/evaluation.md#flow)，缺历史不得捏造离群分数 |
+| 核对记录 | [`monitor_observation`](../data-model.md#table-monitor-observation) · [`monitor_dependency`](../data-model.md#table-monitor-dependency) · [`monitor_detector`](../data-model.md#table-monitor-detector) · [`monitor_detection_run`](../data-model.md#table-monitor-detection-run) |
+| 协作模块 | [RUL-04 条款求值与裁决](../../rule/capabilities/evaluation.md) · [ANA-01 方法登记与计划](../../analytics/capabilities/method-registry.md) · [ANA-03 描述与路径计算](../../analytics/capabilities/descriptive.md) |
 | 主责入口 | [`monitoring.detect_anomaly`](../contracts/README.md#detect_anomaly) · [`monitoring.detect_change_point`](../contracts/README.md#detect_change_point) |
 
 <a id="detection"></a>
@@ -27,7 +27,7 @@
 
 - **两期变化**由 [`analytics.trend`](../../analytics/contracts/README.md#trend) 计算。本例有两个完整周一，足够计算绝对差和相对差。
 - **统计异常**由 [`monitoring.detect_anomaly`](../contracts/README.md#detect_anomaly) 评估。需要足够的可比历史和可解释的基线。只给两个日期，无法声称 8% 已经超出历史正常波动。
-- **业务分级**由 [`rule.evaluate`](../../rule/contracts/README.md#evaluate) 根据正式政策和事实包裁决。`paid_drop@1` 直接使用两期差值，示例不要求统计异常同时成立。若后续政策要求统计证据，需发布新版本并把检测结果列为必需事实。
+- **业务分级**由 [`rule.evaluate`](../../rule/contracts/README.md#evaluate) 根据正式政策和事实包裁决。`paid_drop@1` 直接使用两期差值，示例不要求统计异常同时成立。正式任务经规则服务的内部接口 `EvaluateBatch` 取得判定，它与公开工具是[同一用例的两个投影](../../rule/architecture.md#dependency)。监控单向调用规则，规则不回调监控。若后续政策要求统计证据，需发布新版本并把检测结果列为必需事实。此时监控先完成检测，再把 `detection_ref` 作为事实绑定中 `source_type=DETECTION` 的来源交给规则。
 
 两期均有至少 5,000 名有效访客时，示例政策对未舍入的百分点差进行以下分级。任一分母为零或事实未知会阻止业务结论，正分母不足 5,000 时返回 `INSUFFICIENT_BASE`，两者都不能当作恢复。
 
@@ -45,6 +45,18 @@
 固定每个历史点的口径、业务日和当时可见版本。检查分母规模、节假日、促销、渠道结构与缺口。若差异足以改变基线，改用批准的同类时段并单独回测。监测大量对象时还需校准整体误报和处理量，不能将稳健参考带称为置信区间。
 
 本例八个历史周一是另一份完整样本，不能从支付日报的两个日期外推出它们。连续变化检测要求日历和数据版本可比。分区重建、指标改版或暂未成熟的后段均要单独解释。未复核的异常段不得立即写回训练窗成为新的正常水平。
+
+<a id="ownership"></a>
+
+## 方法归谁，监控保存什么
+
+| 对象 | 主人 | 监控服务保存的内容 |
+| --- | --- | --- |
+| 统计方法版本，如 `median_mad@1`、`single_break_sse@1` | 分析服务的方法目录，类别 `analytics.method` | 只保存 `method_ref` |
+| 检测配置 `detector_ref`，如 `comparable_weekdays@1` | 监控服务，类别 `monitoring.detector` | 方法版本、参数、最少样本、比较方式和用途角色 |
+| 检测运行 `detection_ref` | 监控服务 | 每次调用一条运行记录，含方法版本、输入、状态、结果和证据 |
+
+`monitoring.detect_anomaly` 通过 `detector_ref` 间接引用方法，并在输出返回实际使用的 `method_ref`。`monitoring.detect_change_point` 直接引用 `method_ref`。方法的算法、量纲和适用条件以分析服务的登记为准，下面的规格是监控对两个已登记方法的使用约定。订阅 `analytics.method.changed`，方法版本被撤销或替换时，依赖它的检测配置标记不可用，直到绑定新版本并回放通过。
 
 ## 检测方法的最小实现规格
 

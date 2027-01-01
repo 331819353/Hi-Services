@@ -12,11 +12,11 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用者 | 候选调查、正式判定、批量计算 |
+| 调用者 | 候选调查、正式判定、批量计算。公开工具与内部接口 `EvaluateBatch` 是[同一用例的两个投影](../architecture.md#dependency) |
 | 输入 → 输出 | `CompiledRule`、`BoundFacts` → `MatchTrace`、`DecisionResult` |
 | 配置与边界 | 先求条件真值，再按明确组合策略裁决。命中、阻断、被覆盖与未求值分开保存 |
 | 核对记录 | [`rule_evaluation`](../data-model.md#table-rule-evaluation) · [`rule_evaluation_item`](../data-model.md#table-rule-evaluation-item) |
-| 协作模块 | [RUL-03 事实核验与绑定](fact-binding.md) · [MON-03 检测与分级](../../monitoring/capabilities/detection.md) |
+| 协作模块 | [RUL-03 事实核验与绑定](fact-binding.md)。[MON-03 检测与分级](../../monitoring/capabilities/detection.md)单向调用本模块，本模块不回调监控 |
 | 主责入口 | [`rule.match`](../contracts/README.md#match) · [`rule.evaluate`](../contracts/README.md#evaluate) |
 
 <a id="evaluation"></a>

@@ -13,10 +13,10 @@
 | 交接项 | 设计约定 |
 | --- | --- |
 | 谁调用，内部端口 | 试算和求解流程调用 `evaluateScenario` |
-| 输入 → 输出 | 问题版本、候选、环境和响应版本 → `ScenarioResult` |
+| 输入 → 输出 | 问题版本、候选方案、环境和响应曲线 → `ScenarioResult` |
 | 退出条件 | 单项越界返回原因。依赖失效停止使用同一依赖的全部项 |
 | 核对记录 | [`decision_scenario`](../data-model.md#table-decision-scenario) · [`decision_dependency`](../data-model.md#table-decision-dependency) |
-| 协作模块 | [ANA-05 模型执行](../../analytics/capabilities/model-execution.md) · [DEC-05 财务、风险与比较](assessment.md) |
+| 协作模块 | [ANA-04 估计与推断](../../analytics/capabilities/inference.md#response) · [ANA-05 模型执行](../../analytics/capabilities/model-execution.md) · [DEC-05 财务、风险与比较](assessment.md) |
 | 主责入口 | [`decision.simulate`](../contracts/README.md#simulate) |
 
 ## 需求、响应和归属各回答一个问题
@@ -31,9 +31,23 @@
 
 响应研究需说明非投放对照如何得到、预算随机分配或其他识别依据、地区和人群、剂量档、同期开店或促销、重复触达、季节与估计误差。可选设计如按可比地区分层随机分配预算组合，留出未投放对照并检查跨区流动，按分配单位估计效果。只有观察数据时按[因果研究条件](../../analytics/capabilities/inference.md#causal)评估识别假设。仅对历史支出回归不足以证明增量。
 
+<a id="response"></a>
+
+## 响应表从哪里来
+
+响应表不在决策服务产生。它是 [`analytics.causal_inference`](../../analytics/contracts/README.md#response-curve) 输出的 `response_curve`，问题在 `response.analysis_ref` 中绑定该分析记录，本例为 `an_response_aug@1`。
+
+1. 绑定时核对分析记录为 `identification=ESTIMATED` 且带曲线，目标指标、对照、人群和期间与问题一致，质量许可由服务端经 CP02 的 `CheckUse` 强制。
+2. 变量的单位、币种和每档单位量须与曲线的 `dose_unit` 对齐。档数乘每档单位量得到 `level`，只能取曲线列出的点。`interpolation=none` 时不插值。
+3. 曲线的 `interaction` 原样带入问题。`additive_assumed` 时结果必须带 `ADDITIVE_CHANNEL_RESPONSE_ASSUMED` 限制。
+4. 曲线缺失、未识别或只有相关性时，问题的 `response.basis` 只能是 `stated_assumption`。这样的问题可以试算，结果带限制，`decision.compare_strategies` 不据此给出建议。
+5. 订阅 `analytics.record.invalidated`。响应记录失效后，依赖它的问题、候选方案和建议一并标记。
+
+环境系数属于问题，不属于曲线。它作用在曲线给出的估计上，不改变曲线本身。
+
 ## 可手算的响应表
 
-下表为给定额度配置的**累计增量估计**，已按统一客户去重。仅为展示分配逻辑，假设两渠道可加，且在支持范围内不相互争抢客户。这里的 0 投放是研究对照点，不能在 0 到 2 档之间任意插值。
+下表是 `an_response_aug@1` 响应曲线的十个点，表示给定额度配置的**累计增量估计**，已按统一客户去重。仅为展示分配逻辑，假设两渠道可加，且在支持范围内不相互争抢客户。这里的 0 投放是研究对照点，不能在 0 到 2 档之间任意插值。
 
 | 单渠道预算档数 | 2 | 3 | 4 | 5 | 6 |
 | --- | ---: | ---: | ---: | ---: | ---: |

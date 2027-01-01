@@ -12,7 +12,7 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用者与内部入口 | 正式任务、获授权的值班控制面调用 `AdvanceIncident` |
+| 调用者与内部入口 | 正式任务、计时器和[管理接口](../contracts/README.md#admin)调用 `AdvanceIncident` |
 | 输入 → 输出 | 观测、正式等级、前一修订或接手凭据 → `AlertRevision`、待投事件 |
 | 配置来源及职责 | 按对象和业务顺序合并异常、记录升级、恢复、确认和关闭。未完成的交付状态不推动事故恢复 |
 | 核对记录 | [`monitor_incident`](../data-model.md#table-monitor-incident) · [`monitor_alert_revision`](../data-model.md#table-monitor-alert-revision) · [`monitor_event`](../data-model.md#table-monitor-event) |
@@ -30,7 +30,7 @@
 | 事故状态 | 开始条件 | 后续 |
 | --- | --- | --- |
 | `OPEN` | 第一个符合开启条件的有效窗口，无同类在途事故 | 记录首次发现时间、首个异常业务日、等级、责任团队和确认期限 |
-| `ACKNOWLEDGED` | 获授权的处理人在控制面确认接手 | 保持检测，允许升级。已读、已送达或自动建单不能代替人工确认 |
+| `ACKNOWLEDGED` | 获授权的处理人经管理接口 `AcknowledgeIncident` 确认接手 | 保持检测，允许升级。已读、已送达或自动建单不能代替人工确认 |
 | `RESOLVED` | 满足已登记的恢复条件 | 记录恢复区间和证据，等待复核与未完事项交接 |
 | `CLOSED` | 授权人员完成复核，或因停用、误报等原因按流程关闭 | 保留关闭类型。人工关闭不得伪造正常窗口 |
 | `RETRACTED` | 复核确认原事故成立的事实已被有效更正推翻 | 关联替代证据，审查是否需要对先前通知更正 |
@@ -56,7 +56,7 @@
 
 - 接手先提交，超时任务按旧修订写入失败。重读已确认的记录后停止，不发事件。
 - 超时先提交，最多产生一个本轮升级事件。接手者重读后仍可确认。尚未送出的“无人接手”提醒已不成立，[路由模块](subscription.md)应抑制并记原因。已提交的提醒继续查回执，不回删事件。
-- 责任人改变需重新确认时，按批准策略另开确认轮次并关闭旧任务。旧轮次的计时器不能催办新负责人。
+- 责任人改变需重新确认时，经管理接口 `ReassignIncident` 回到 `OPEN`，按批准策略另开确认轮次并关闭旧任务。旧轮次的计时器不能催办新负责人。
 
 ## 事故转移与纠错
 
@@ -68,7 +68,35 @@
 | 跟进中 | 合格正常窗 | 每个不同业务窗至多累计一次。业务指标连续两个正常窗后 `RESOLVED`，负责人复核后 `CLOSED` |
 | 跟进中 | `WATCH`、样本不足、缺口或不可比较 | 中断连续正常计数，保留上次有效状态。单个受阻窗口不能消除异常 |
 | 已恢复 | 后续独立窗口再次达到开启门槛 | 新建事故并关联旧事故。历史更正仍回到原事故轨迹复核 |
+| `ACKNOWLEDGED` | 负责人变更且策略要求重新确认 | 回到 `OPEN`，另开确认轮次并重新计时，旧轮次的计时器作废 |
+| `RESOLVED` | 复核负责人经管理接口归档 | `CLOSED`，关闭类型为复核归档 |
+| `CLOSED` | 人工提前关闭的复核期限到期，或后续窗口再次命中 | 旧事故保持 `CLOSED`。仍异常时新建事故并关联旧事故 |
+| `CLOSED` | 原唯一异常依据被有效更正推翻 | 经复核追加 `RETRACTED`，保留关闭记录 |
 | 任一已有事故 | 原唯一异常依据被有效更正推翻 | 经复核追加 `RETRACTED`，关联旧状态、新证据、受影响事件和已执行操作 |
+
+<a id="transitions"></a>
+
+### 每条迁移的入口
+
+状态只有 `OPEN`、`ACKNOWLEDGED`、`RESOLVED`、`CLOSED`、`RETRACTED` 五个。静默、升级、提醒和更正是事故的属性或事件，不是状态。下表列出全部迁移，表外的迁移不存在。入口只能是公开工具、管理接口、事件或计时器之一，本域没有能推进事故的公开工具。
+
+| 起点 | 终点 | 入口 | 条件与发布的事件 |
+| --- | --- | --- | --- |
+| 无事故 | `OPEN` | 事件：正式观测提交 | 达到开启所需的连续数且无同类在途事故。`monitoring.incident.opened` |
+| `OPEN` | `ACKNOWLEDGED` | 管理接口 `AcknowledgeIncident`，或 `platform.resolve_task` 转入同一接口 | 处理人获授权，确认轮次与预期修订一致。`monitoring.incident.acknowledged` |
+| `ACKNOWLEDGED` | `OPEN` | 管理接口 `ReassignIncident` | 负责人变更且策略要求重新确认。这就是“重新待确认”，确认轮次加一，旧计时器作废。`monitoring.incident.acknowledged`，`change=REOPENED_FOR_ACK` |
+| `OPEN`、`ACKNOWLEDGED` | 不变 | 事件：正式观测提交 | 等级上升。`monitoring.incident.escalated` |
+| `OPEN` | 不变 | 计时器：确认期限 | 本轮仍无人确认，每轮至多一次。`monitoring.incident.escalated`，`escalation=ACK_TIMEOUT` |
+| `OPEN`、`ACKNOWLEDGED` | 不变 | 计时器：提醒冷却 | 仍需跟进且未被静默。`monitoring.incident.reminded` |
+| `OPEN`、`ACKNOWLEDGED` | 不变 | 管理接口 `SilenceIncident`、`LiftSilence`，计时器：静默到期 | 只改静默属性。到期或解除后重判，至多一项汇总提醒 |
+| `OPEN`、`ACKNOWLEDGED` | `RESOLVED` | 事件：正式观测提交 | 满足已登记的恢复条件。`monitoring.incident.recovered` |
+| `RESOLVED` | `CLOSED` | 管理接口 `CloseIncident` | 复核归档，关闭类型 `REVIEWED`。`monitoring.incident.closed` |
+| `OPEN`、`ACKNOWLEDGED` | `CLOSED` | 管理接口 `CloseIncident` | 误报或人工提前关闭，须写关闭类型和复核期限，不伪造正常窗口。`monitoring.incident.closed` |
+| `OPEN`、`ACKNOWLEDGED`、`RESOLVED` | 不变 | 公开工具 `monitoring.disable_monitor` | 停用不关闭事故。未结事故按 `handoff` 移交给接手人并保持原状态，之后仍只能按上两行关闭 |
+| `OPEN`、`ACKNOWLEDGED`、`RESOLVED`、`CLOSED` | 不变 | 事件：MON-06 提交更正 | 事实或等级变化但事故仍成立。`monitoring.incident.corrected` |
+| `OPEN`、`ACKNOWLEDGED`、`RESOLVED`、`CLOSED` | `RETRACTED` | 管理接口 `RetractIncident` | 复核确认唯一异常依据被推翻。`monitoring.incident.retracted` |
+| `CLOSED` | 不变 | 计时器：复核期限 | 人工提前关闭后到期重判。仍异常则按第一行新开事故并关联旧事故 |
+| `CLOSED`、`RETRACTED` | 无 | 无 | 终态。再次命中新开事故，不重开旧事故 |
 
 更正由 [MON-06](corrections.md#recovery) 提交差异。新证据可以改变异常等级或推翻原事故，不能覆盖真实接手时间、人工操作及交付回执。
 

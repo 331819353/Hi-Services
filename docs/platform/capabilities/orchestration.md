@@ -8,11 +8,14 @@
 
 | 交接项 | 约定 |
 | --- | --- |
-| 权威对象与主要入口 | 运行、步骤、尝试、租约、等待和取消。`StartRun`、`ResumeRun` |
+| 权威对象与主要入口 | 托管任务与挂起操作的运行、步骤、尝试、租约、等待和取消。内部 `StartRun`、`ResumeRun`，公开的四个[平台任务工具](../contracts/README.md#platform-tools) |
+| 不归本模块的内容 | 单项直调不经过本模块，由 [CP07](audit.md#calls) 记调用记录。方法前置条件的来源是 Skill 的 `manifest.yaml` |
 | 领域必须提供的内容 | 前置依赖、可重试性、有效输出和终止条件 |
 | 失效时怎样处理 | 仅从已提交的合格结果恢复 |
 | RDE 与平台需要提供的接口或机制 | 顺序、分支、并发、人工等待、失败恢复、跨 Agent 上下文 |
-| 首期可用的实现方式 | 先用固定步骤与显式状态，按场景增加并发和多 Agent 协作 |
+| 首期可用的实现方式 | PostgreSQL 任务表、事务型 Outbox 和独立 Worker。P0 的任务记录只覆盖单个操作，P1 起支持具名流程 |
+
+按 [v0.4 修订决议](../../architecture/revision-v0.4.md#control)的 C3、C4、C5 和 [M2–M4](../../architecture/revision-v0.4.md#modes) 修订。
 
 **协作模块**　[CP04 调度与事件](events.md) · [DATA-03 读取执行与快照](../../services/data/capabilities/query-executor.md) · [ACT-05 回执与对账](../../services/action/capabilities/reconciliation.md)
 
@@ -24,13 +27,18 @@
 
 ### 宿主计划与平台运行如何分工
 
-宿主负责对话、澄清和计划建议。平台接受委托后，CP03 对这次运行有唯一调度权。宿主的消息、模型工具调用记录、本地检查点与平台运行分别管理。[三种运行方式](../../agents/host-integration.md#runs)可共用同一套服务。
+宿主负责对话、澄清和计划建议。**单项直调不经过 CP03。** 只有托管任务和挂起操作才在 CP03 建立记录。平台接受托管委托后，CP03 对这次运行有唯一调度权。宿主的消息、模型工具调用记录、本地检查点与平台运行分别管理。[三种运行方式](../../agents/host-integration.md#runs)可共用同一套服务。
 
 | 请求类型 | 平台保存什么 | 谁决定下一步 |
 | --- | --- | --- |
-| 单项操作 | 受信入口登记一次调用所需的运行、步骤、尝试、授权与追踪引用，沿用领域操作原有提交约束 | 该操作返回后可结束，不自动展开完整 Skill |
-| 调用方自行组合 | 每次调用的真实输入输出和依赖证据，按获准范围关联请求 | 外部 Agent 选择下一项，平台不承诺恢复其本地计划。服务端仍可阻断不合格的输入和消费 |
-| 平台托管的具名流程 | 绑定版本、已确认输入、步骤图、预算、等待和可恢复检查点 | CP03 驱动后续步骤。宿主只能经鉴权的任务入口提交输入或控制请求，不能再并行启动另一条同意图流程 |
+| 单项直调，同步返回 | CP03 不保存任何记录。服务端生成 `call_id`，CP07 登记一条调用记录，沿用领域操作原有提交约束 | 该操作返回后即结束，不自动展开完整 Skill。领域输出里的 `run_id` 可选，此时不返回 |
+| 单项直调，返回挂起结果 | 工具声明 `async_capable` 且未能在期限内完成时，CP03 建一条只含单个操作的任务记录并签发 `task_ref` | 调用方用 `platform.get_task` 取终态，用 `platform.cancel_task` 请求取消。没有后续步骤 |
+| 调用方自行组合 | 同上两行，逐次处理。每次调用的真实输入输出和依赖证据由领域服务与 CP06 保存 | 外部 Agent 选择下一项，平台不承诺恢复其本地计划。服务端仍可阻断不合格的输入和消费 |
+| 平台托管的具名流程 | 经 `platform.submit_task` 提交。绑定版本、已确认输入、步骤图、预算、等待和可恢复检查点 | CP03 驱动后续步骤。宿主只能经四个平台任务工具查询、取消或解除等待，不能再并行启动另一条同意图流程 |
+
+**P0 与 P1 的范围**　P0 的任务记录只覆盖单个操作，不含多步流程。此时 `cp_run` 只有一个步骤，`kind` 为 `OPERATION`，公开的只有 `platform.get_task` 和 `platform.cancel_task`。P1 提供 `platform.submit_task` 与 `platform.resolve_task`，才有 `kind` 为 `WORKFLOW` 的任务。下文的步骤图、重规划和汇合都属于 P1。
+
+**写入与执行的前置对象在托管流程内产生。** `managed` 工具只能由流程中的受信步骤调用。交付意图由受信步骤调用 ACT-02 的内部接口 `RegisterIntent` 登记。批准由流程进入 `WAITING_APPROVAL` 后经企业审批系统取得，`platform.resolve_task` 不能提供批准。自主模式下只装 Skill 的宿主做到草稿为止。
 
 **接管示例**　A 提交支付比较后失联。B 先用合法委托查原请求。可见结果不代表有权恢复或取消。确需更换控制方时，平台核实接管权限与预期运行版本，原子更新控制方绑定和版本并记录交接。旧控制方提交的过期指令拒绝，已提交的外部操作继续查原账。若仅更换查看客户端，无需转移执行权或重新提交作业。
 
@@ -83,13 +91,28 @@
 
 **计划检验**　入口先解析模板和契约版本，检查依赖闭环、资源类型、字段投影、时间及单位。对有外部效果的步骤静态查找所有可达路径，验证均具有授权、内容核对和批准检查。运行时仍逐步核实实际证据。只要有一条路径能绕开必需检查，就拒绝发布模板。并行分支显式声明汇合方式，必要分项全部通过后才能交付。仅可选背景检索失败时，可保留数值并去掉相关解释。
 
+<a id="method-source"></a>
+
+### 方法只有一个来源
+
+Skill 的 `manifest.yaml` 是方法前置条件与核验要求的唯一来源。流程片段和专家模板不另写一份。
+
+| 材料 | 写什么 | 与来源的关系 |
+| --- | --- | --- |
+| Skill 的 `manifest.yaml` | 方法的前置条件、必需的核验要求、停止条件 | 来源。由 CP01 登记为 `platform.skill` 类别的定义版本 |
+| 流程片段的 `requires` | 每个节点必须核对的前序质量结果 | 由所列 Skill 的清单生成。发布前校验生成结果与片段一致，手工改动不一致即失败 |
+| `workflow.yaml` | 具名流程的节点、字段映射和 `skill_refs` | 必须列出所依据的 `skill_refs` 及精确版本。没有列出的 Skill 不能为节点提供 `requires` |
+| 专家模板 | 组合哪些 Skill、失败时怎样处理 | 失败处理只能收紧，不能放宽 Skill 的核验要求 |
+
+`requires` 表达的是方法要求，用来在发布前发现绕开检查的路径。运行时是否放行，仍只看消费入口的 [`CheckUse`](authorization.md#gates)。
+
 ### 最少需要的持久化记录
 
 以下逻辑表沿用[通用键与版本规则](registry.md#registry)。每个键、唯一约束、索引和关联都以租户为边界。`row_version` 为单调递增的并发版本，时间比较以可信数据库时钟为准。凡涉及步骤的主键、外键与请求唯一性约束均携带 `tenant_id + run_id + step_id`，包括作业、等待、预留、事件关联和前后置边。尝试编号不能替代这一归属核验。敏感正文与凭证不进入任务表。
 
 | 表 | 主键及关键字段 | 关键约束、查询方式 |
 | --- | --- | --- |
-| `cp_run` | `run_id`，父运行、稳定请求来源、发起宿主、主体、用途、目标清单、发布版本、当前控制方与控制代次、状态、截止、取消请求、行版本 | 按租户、稳定请求来源、主体和请求键唯一，另存参数摘要。换宿主不改变原请求身份。按负责人、状态和期限查积压 |
+| `cp_run` | `run_id`，对外句柄 `task_ref`，类别 `OPERATION` 或 `WORKFLOW`，父运行、稳定请求来源、发起宿主、主体、用途、目标清单、发布版本、当前控制方与控制代次、状态、截止、取消请求、行版本 | 按租户、稳定请求来源、主体和请求键唯一，另存参数摘要。换宿主不改变原请求身份。按负责人、状态和期限查积压 |
 | `cp_step` | 运行和步骤，依赖摘要、契约、输入清单、提交键、状态、可重试时间、代次、结果引用 | 步骤与提交键绑定，按就绪状态、队列和时间领取。旧步骤不覆写 |
 | `cp_step_edge` | 运行、前置、后置、输出角色、必要性及条件版本 | 正反向索引，用于确定重算范围、检查前置和逐项验收 |
 | `cp_attempt` | 尝试 ID，运行、步骤、序号、执行者、`fence`、租期、开始结束、故障码和用量 | 同一步骤代次唯一。按有效租约到期和执行节点查失联工作 |
@@ -121,6 +144,7 @@
 
 ```yaml
 segment_ref: two_day_rate_check@1
+skill_refs: [metric-query@1, metric-analysis@1]
 external_delivery: deny
 nodes:
   - id: plan
@@ -188,7 +212,7 @@ deliverable:
   requires: [ready, keys, recheck]
 ```
 
-`requires` 指定必须核对的前序质量结果。平台取这些步骤的 `quality_ref` 回到权威服务验证，结合当前用途和强制检查集执行 `CheckUse`。本段只接受适用且仍有效的 `PASS`，签出的许可还要覆盖本次消费。本次取数刚完成时，允许受限质量身份核实暂未获准的结果。`recheck` 可读取待核的计算对象，不能要求该对象预先具备自身复核结论。未验证的输出不可流入正式报告。
+`skill_refs` 列出本段所依据的 Skill 及版本，这里是 [S01 与 S03](../../skills/README.md#skills)，版本号为示例。`requires` 由这些 Skill 的 `manifest.yaml` 生成，指定必须核对的前序质量结果。运行到消费节点时，由该节点所调工具的服务端结合当前用途执行 `CheckUse`，CP03 不代替它放行。本段只接受适用且仍有效的 `PASS`，签出的许可还要覆盖本次消费。本次取数刚完成时，允许受限质量身份核实暂未获准的结果。`recheck` 可读取待核的计算对象，不能要求该对象预先具备自身复核结论。未验证的输出不可流入正式报告。
 
 #### 第二层　只替换业务绑定和运行输入
 
@@ -236,7 +260,7 @@ payment:
 
 **编译和执行的验收方法**
 
-1. **发布前校验**　展开模板和宿主可用集。校验节点唯一性、字段存在性、必填性、可空性、上下游类型与单位、版本兼容、费用及操作类别。每个受限消费者的所有到达路径必须包含相应检查。无法静态确定的实际范围、批次和身份等条件列为运行时强制项。登记的硬性检查不可通过删除 `requires` 取消。
+1. **发布前校验**　展开模板和宿主可用集。校验节点唯一性、字段存在性、必填性、可空性、上下游类型与单位、版本兼容、费用及操作类别。每个受限消费者的所有到达路径必须包含相应检查。无法静态确定的实际范围、批次和身份等条件列为运行时强制项。`requires` 与 `skill_refs` 所列清单生成的结果不一致时发布失败，硬性检查不可通过删除 `requires` 取消。
 2. **逐次代入**　读取本节两组输入，用每个场景上一步的模拟 `result` 生成下一个 `arguments`，与对应步骤逐字段比对。每步都检查输入和输出 Schema。`plan.grain` 和 `fetch.grain` 必须都等于独立的 `binding.input_grain`，`fetch.actual_batch` 必须与要求批次相符。不可把实际粒度同时当作预期粒度。
 3. **交付核对**　库存得到 `calc_stock_08`，对应 `qr_stock_source_08`、`qr_stock_keys_08`、`qr_stock_calc_08`。支付得到 `calc_42`，对应 `qr_paid_source_42`、`qr_paid_keys_42`、`qr_paid_calc_42`。原场景中的库存 S10 另获准读取目录，支付 P11 单独恢复来源事故。两者均保留各自权限和前后置关系，不是本段的默认权限。
 4. **反例**　把支付的 `dataset_ref` 填到库存比较中，即使 Schema 合法且两者当期均为 8%，也因来源、对象、范围与检查证据不相符而停止。删除 `keys` 或绕开该节点的检查，发布失败。把 P09 换为旧批次 P02 的 `BLOCK`，禁止比较。复算通过后撤销消费许可，不得向报告、监控或其他专家交付。
@@ -248,11 +272,43 @@ payment:
 
 ## CP03　控制端口、状态转换与提交顺序
 
+<a id="engine"></a>
+
+### 首期基线与端口分组
+
+首期基线为 PostgreSQL 任务表、事务型 Outbox 和独立 Worker。企业现有调度只承担日历触发，不承担步骤编排。CP03 的端口分为两组，换引擎时只替换第二组。
+
+| 分组 | 端口 | 负责什么 | 换引擎时 |
+| --- | --- | --- | --- |
+| 业务语义端口 | `StartRun`、`OpenOperation`、`GetRun`、`CommitStep`、`SuspendStep`、`ResumeRun`、`RequestCancel`、`TransferRunControl`、`ReconcileJob` | 受理、采纳检查点、等待、恢复、取消和接管 | 保持不变。平台任务工具、领域服务和审计只依赖这一组 |
+| 引擎适配端口 | `ClaimStep`、`RenewLease`，以及代次 `fence` 的签发与核验 | 领取、续租和代次防护 | 只属于自建适配器。换用持久工作流引擎后由引擎自身的机制取代 |
+
+出现下列任一情况时，重新评估持久工作流引擎。阈值为初始目标，待压测校准。
+
+| 触发条件 | 初始判断线 |
+| --- | --- |
+| 跨日人工等待超过约定规模 | 同时处于等待且已超过 24 小时的任务持续多于 500 条 |
+| 流程版本并存 | 同一具名流程需要三个以上版本的在途任务同时运行，或需要给在途任务打补丁 |
+| 计时器数量超出自建能力 | 待触发计时器持续多于 10 万个，或到期触发延迟的 P95 超过 60 秒 |
+
+评估结论记入[建买评估](../../architecture/revision-v0.4.md#product)。评估期间不改业务语义端口。
+
+公开工具与业务语义端口的对应关系如下。
+
+| 公开工具 | 内部端口 | 说明 |
+| --- | --- | --- |
+| `platform.submit_task` | `StartRun` | 以 `idempotency_key` 为入口请求键 |
+| 领域工具返回挂起结果 | `OpenOperation` | 由领域服务的入口调用，建只含单个操作的任务 |
+| `platform.get_task` | `GetRun` | 返回获准视图 |
+| `platform.cancel_task` | `RequestCancel` | 受理不等于已取消 |
+| `platform.resolve_task` | `ResumeRun` | 只接受 `WAITING_INPUT` 和登记为人工对账的 `WAITING_RECONCILIATION` |
+
 ### 受信内部端口
 
 | 端口 | 必要输入 | 返回与拒绝条件 |
 | --- | --- | --- |
 | `StartRun` | 入口请求键、模板版、目的、目标、参数引用、期限、预算上限 | 返回 `run_id`、状态和行版本。同键异参、版本不符、无权或无预算拒绝 |
+| `OpenOperation` | `call_id`、工具与版本、规范化入参摘要、期限、预留引用 | 建一条只含单个操作的任务并返回 `task_ref`。同主体同摘要的重复调用返回原 `task_ref`，不重复提交后端 |
 | `GetRun` | 运行、已看到的变更序号、允许的视图 | 返回授权内的状态、当前缺项、允许的后续操作和检查点摘要，隐藏敏感依赖 |
 | `TransferRunControl` | 原运行、预期行版本、原控制代次、目标接入绑定、接管依据和请求键 | 校验目标主体、委托及托管资格，原子更新控制绑定与代次并追加交接记录。重复同意图只查原结果，不重复派发已提交步骤 |
 | `ClaimStep` | 队列、执行能力、工作身份、期望的行版本 | 原子分配 `attempt_id`、`fence`、租期与受限输入。未就绪返回无任务 |
@@ -292,6 +348,33 @@ request_key: resume_paid_42_01
 | 有可独立使用的合格分项 | `PARTIAL`，列已完成、未完成、失败依据和缺项 | 只在目标允许拆分且关键效果均已查清时使用 |
 | 确认无法满足前提、失败或取消 | `BLOCKED / FAILED / CANCELLED`，保存原因和已发生的效果 | 分别用于业务前提不成立、执行故障耗尽恢复策略、终止请求已落实。必要时另启关联运行 |
 
+<a id="transitions"></a>
+
+**每条迁移的入口。** 入口只能是公开工具、管理接口、事件或计时器。这里的管理接口指受信内部端口和受限管理接口。下表未列出的迁移不存在。
+
+| 迁移 | 入口 | 触发方与条件 |
+| --- | --- | --- |
+| 无 → `PENDING` | 公开工具 `platform.submit_task`。管理接口 `OpenOperation`。事件或计时器经 `ClaimTrigger` | 宿主提交具名流程。领域入口登记挂起操作。订阅事件或计划触发 |
+| `PENDING` → `RUNNING` | 管理接口 `ClaimStep` | Worker 领到首个步骤，计划和预算已建立 |
+| `RUNNING` → `WAITING_INPUT` | 管理接口 `SuspendStep` | 步骤返回 `NEEDS_CLARIFICATION`，或关键口径、目标未确认 |
+| `RUNNING` → `WAITING_DATA` | 管理接口 `SuspendStep` | 消费入口返回 `QUALITY_BLOCKED` 且原因可恢复，或观察期未满 |
+| `RUNNING` → `WAITING_APPROVAL` | 管理接口 `SuspendStep` | 受信步骤已向企业审批系统送审 |
+| `RUNNING` → `WAITING_RECONCILIATION` | 管理接口 `SuspendStep` | 步骤结果中的操作状态为 `UNKNOWN`，或后端提交结果不明 |
+| `WAITING_INPUT` → `RUNNING` | 公开工具 `platform.resolve_task` | 有权的主体提交 `CLARIFICATION` 或 `SELECTION` |
+| `WAITING_DATA` → `RUNNING` | 事件。已登记的就绪事件或质量结论事件经 `ConsumeEvent` 调 `ResumeRun` | 回源核实新清单后才接受。外部通知只是线索 |
+| `WAITING_APPROVAL` → `RUNNING` | 事件。审批系统适配器转入的批准结论 | `CheckApproval` 核验通过。`platform.resolve_task` 对这种等待返回 `WAIT_NOT_RESOLVABLE` |
+| `WAITING_APPROVAL` → `BLOCKED` | 事件。审批系统适配器转入的拒绝或撤销 | 变更内容后须另建任务重新送审 |
+| `WAITING_RECONCILIATION` → `RUNNING` 或终态 | 事件。ACT-05 的对账结论。登记为人工对账时为公开工具 `platform.resolve_task` 的 `DISPOSITION` | 按真实效果继续。`STILL_UNKNOWN` 不改变状态，只延后下次复查 |
+| 任一等待 → `BLOCKED` 或 `PARTIAL` | 计时器。等待期限到达 | 到点未满足即关闭本轮等待。目标允许拆分且已有合格分项时为 `PARTIAL`，否则为 `BLOCKED`。未决外部效果继续单独对账 |
+| `RUNNING` → `SUCCEEDED`、`PARTIAL` | 管理接口 `CommitStep` | 最后一个必需步骤的检查点被采纳，必需目标已有证据 |
+| `RUNNING` → `FAILED` | 管理接口 `CommitStep`。计时器，任务期限到达 | 执行故障耗尽恢复策略，或超过期限 |
+| `RUNNING` → `BLOCKED` | 管理接口 `CommitStep` | 业务前提确认不成立 |
+| 非终态 → 取消已请求 | 公开工具 `platform.cancel_task`。管理接口 `RequestCancel` | 只记 `cancel_requested_at`，状态暂不变 |
+| 取消已请求 → `CANCELLED` | 管理接口 `CommitStep` 或 `ReconcileJob` | 在途步骤已停止，外部效果已查清。查不清时停在 `WAITING_RECONCILIATION` |
+| 步骤租约过期 | 计时器 | 只回收执行权并提高代次，不改变运行状态 |
+
+终态不可回写，没有从终态出发的迁移。每条迁移都追加 `cp_transition`，并在同一事务写入待投的 `platform.task.status_changed` 事件。
+
 **停止范围和等待期限分开控制。** [模板策略](../../agents/README.md#example) `on_quality_block=stop` 停止整个业务任务的计算与交付，`stop_affected_branch` 只允许无依赖、可独立验收的分支继续。另由已批准的运行计划决定是否保留等待，质量返回的 `next_step` 只能提供建议。没有可恢复条件或最晚唤醒时间，按阻断结束。已有终态不能被新批次改写。
 
 例如[支付样例](../../scenarios/payment.yaml) P02 发现缺 B 分区。08:20 是来源延迟的判定点，P05 的 08:25 是下次复查。假设本次运行允许等到 09:00，08:45 的合格批次可在原运行中建立新步骤，旧批次始终阻断。等待期间独立的监控身份可以记录来源事故，分析模板不输出渠道 A 的局部日报。若 09:00 仍缺失，原运行转 `BLOCKED`。此后即使有补齐信号也要另建有授权的关联运行。时间为本例设定，由负责人配置。
@@ -321,4 +404,6 @@ request_key: resume_paid_42_01
 
 把支付日报拆为渠道明细和全站汇总。补数后仅新明细完成，原汇总成功但快照已失效。汇合必须等待新汇总，不能用两条成功记录通过。两个唤醒和一次超时并发，至多一代新计划，截止时才收到的信号不得恢复旧等待。
 
-[P-05](../acceptance.md#P-05) · [P-07](../acceptance.md#P-07) · [RT02](../acceptance.md#RT02) · [RT03](../acceptance.md#RT03)。
+再验证直调边界。一次同步直调结束后，`cp_run` 没有新增记录，CP07 有一条带 `call_id` 的调用记录。对等待批准的任务调用 `platform.resolve_task`，应得到 `WAIT_NOT_RESOLVABLE`，任务状态不变。
+
+[P-05](../acceptance.md#P-05) · [P-07](../acceptance.md#P-07) · [P-16](../acceptance.md#P-16) · [P-17](../acceptance.md#P-17) · [P-18](../acceptance.md#P-18) · [RT02](../acceptance.md#RT02) · [RT03](../acceptance.md#RT03)。

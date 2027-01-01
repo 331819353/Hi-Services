@@ -1,6 +1,6 @@
 # Hi-Services 分析团队通用能力设计
 
-> **v0.3 方案评审稿**　面向从分析开发转向 RDE 的工程师、业务负责人、分析师与平台团队。本文档集只描述目标架构、业务规则、接口契约与验收方法。澄川零售及所有业务数据均为虚构样例。
+> **v0.4 方案评审稿**　面向从分析开发转向 [RDE](roadmap/README.md#rde) 的工程师、业务负责人、分析师与平台团队。本文档集只描述目标架构、业务规则、接口契约与验收方法。v0.4 按[修订决议](architecture/revision-v0.4.md)改正 v0.3 全量评审发现的问题，只改设计，不代表任何系统已实现或通过验收。澄川零售及所有业务数据均为虚构样例。
 
 **目标是让团队用同一套业务定义和可信结果，组合出不同职责的专家 Agent。** 一次支付转化率查询，经营人员只需要看数字，分析师要解释差异，值班人员需要判断是否告警，主管还要决定是否采取措施。四种工作可以复用同一份合格数据，却需要不同的方法、证据和权限。
 
@@ -10,16 +10,17 @@
 
 | 工作目标 | 从这里开始 |
 | --- | --- |
-| 了解团队分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) |
+| 了解团队分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) · [v0.4 修订决议](architecture/revision-v0.4.md) |
 | 规划产品仓库和独立发布 | [工程架构总体设计](engineering/README.md) · [Service](engineering/service.md) · [统一契约](engineering/contracts.md) · [MCP Server](engineering/mcp.md) |
 | 组织专家和长任务 | [Skills](engineering/skills.md) · [DeerFlow 与专家 Agent](engineering/deerflow.md) · [托管工作流](engineering/workflow.md) · [Control](engineering/control.md) |
 | 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
 | 核对各服务共同依赖的机制 | [8 个平台模块](platform/README.md#modules) · [公共对象与调用协议](platform/contracts/README.md) · [故障演练](platform/acceptance.md) |
+| 查 v0.4 新增的公共约定 | [引用四类与签发方标识](platform/contracts/README.md#ref-classes) · [登记类别总表](platform/capabilities/registry.md#kinds) · [通用错误码](platform/contracts/README.md#error-codes) · [5 个平台工具与挂起结果](platform/contracts/README.md#platform-tools) · [控制端口目录](platform/contracts/README.md#ports) · [事件目录与总表](platform/contracts/README.md#event-catalog) · [租户](platform/README.md#tenant) · [状态迁移入口](platform/README.md#transitions) · [人工处置入口](platform/README.md#manual) |
 | 把工作方法交给 Agent | [24 个任务型 Skill](skills/README.md#skills) · [15 种专家组合](agents/README.md#recipes) |
 | 接入自有 Agent 或评估内部基座 | [接入方式与权限](agents/host-integration.md#paths) · [DeerFlow 模块设计](agents/deerflow.md) · [停用和替换验收](platform/acceptance.md#hosts) |
 | 沿业务案例核对上下游 | [门店缺货、支付日报、投放复盘](scenarios/README.md) · [经营分析与交付案例](scenarios/analysis.md) |
-| 拆解建设计划并验证范围 | [分期和工作包](roadmap/README.md) · [76 个工具与 77 组契约](roadmap/traceability.md) · [业务验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
+| 拆解建设计划并验证范围 | [需求校准、分期和工作包](roadmap/README.md) · [规划假设与止损条件](roadmap/README.md#assumptions) · [76 个领域工具、77 组领域契约与 5 个平台工具](roadmap/traceability.md) · [80 个模块的归属](roadmap/traceability.md#module-map) · [候选工具](roadmap/traceability.md#candidates) · [按渠道放行](roadmap/acceptance.md#channels) · [业务验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
 
 **维护规则**　每个服务的首页说明职责与模块划分。跨模块流程写在架构页，具体步骤、异常恢复和验证方法写在各自的能力页。共享表与约束由数据模型页维护，工具字段和示例以所属服务的契约 YAML 为准。身份、调度、审批等公共约束由平台目录统一维护。[工程设计](engineering/README.md#topics)维护源码分层、投影生成、发布和部署边界，拟议路径以工程总览为准。改动接口时，同步检查任务分支、追踪表和联调样例。
 
@@ -39,7 +40,7 @@
 | 是否值得通知 | 按[预警政策](services/rule/capabilities/scoring.md#policies)和[监控窗口](services/monitoring/architecture.md#case)判断，给出处置建议 | “要不要通知”只授权建议。既有订阅另按既定范围执行 |
 | 要求把日报发到经营群 | 先核对[最终报告](services/visualization/architecture.md#case)和消息正文，再检查受众、授权、回执 | [发送超时](services/action/architecture.md#case)先查原操作。渠道受理和消息送达分别报告 |
 
-最小试点做到**经核验的两期比较和内部草稿**即可。后续增加归因、监控和发送时，保留原有口径和质量检查，按任务补充必要能力。
+最小试点做到**经核验的两期比较和内部草稿**即可，对应[里程碑 M0 的一条垂直切片](roadmap/README.md#sequence)。后续增加归因、监控和发送时，保留原有口径和质量检查，按任务补充必要能力。对外发送一律走平台托管流程，只装 Skill 或只直调工具的宿主做到草稿为止。
 
 <a id="routes"></a>
 
@@ -59,27 +60,29 @@
 
 ## 十二个服务各自负责什么
 
-阶段列为**首次纳入该阶段的 MCP 工具数**，横向相加是服务合计。每个服务目录都包含业务场景、上游依赖、输出、停止条件、Skills、工具和验收用例。工具的正式名称与归属以[工具版本追踪表](roadmap/traceability.md)为准。
+阶段列为**首次纳入该阶段的领域工具数**，横向相加是服务合计。每个服务目录都包含业务场景、上游依赖、输出、停止条件、Skills、工具和验收用例。工具的正式名称与归属以[工具版本追踪表](roadmap/traceability.md)为准。
 
 | 服务与详设 | 由该服务负责的业务结果 | P0 | P1 | P2 | 合计 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 01 [数据](services/data/README.md) | 授权查询、物理计划、快照、资产目录与数据集登记 | 5 | 2 | 0 | 7 |
+| 01 [数据](services/data/README.md) | 授权查询、物理计划与 `query_ref`、快照、资产目录、数据集版本登记 | 5 | 2 | 0 | 7 |
 | 02 [语义](services/semantic/README.md) | 对象、指标、维度、推理依据、映射与逻辑计划 | 4 | 2 | 0 | 6 |
-| 03 [规则](services/rule/README.md) | 一版政策对一组事实的判定与理由 | 0 | 4 | 1 | 5 |
-| 04 [数据加工](services/processing/README.md) | 新样本、粒度变换、关联控制量与血缘 | 2 | 3 | 1 | 6 |
+| 03 [规则](services/rule/README.md) | 一版政策对一组事实的判定、理由与约束集 | 0 | 4 | 1 | 5 |
+| 04 [数据加工](services/processing/README.md) | 新样本的变换计划、运行记录、粒度变换与控制量 | 2 | 3 | 1 | 6 |
 | 05 [分析](services/analytics/README.md) | 比较、归因、实验、研究、预测和证据边界 | 1 | 6 | 4 | 11 |
 | 06 [展示](services/visualization/README.md) | 可核验的图、表、报告、看板与办公文件版本 | 3 | 2 | 0 | 5 |
 | 07 [知识](services/knowledge/README.md) | 可定位的资料与业务事件、冲突、获准共享的案例 | 0 | 4 | 1 | 5 |
 | 08 [质量](services/quality/README.md) | 绑定实际对象和使用目的的就绪、数据、计算与证据检查 | 4 | 1 | 0 | 5 |
 | 09 [监控](services/monitoring/README.md) | 连续观测、异常识别、事故状态、补数与恢复 | 0 | 6 | 1 | 7 |
-| 10 [决策](services/decision/README.md) | 情景、约束、候选方案、风险与不可行原因 | 0 | 0 | 5 | 5 |
-| 11 [交付与执行](services/action/README.md) | 对外操作、真实生效范围、回执与补救依据 | 0 | 6 | 1 | 7 |
+| 10 [决策](services/decision/README.md) | 情景、候选方案、风险、建议与不可行原因 | 0 | 0 | 5 | 5 |
+| 11 [交付与执行](services/action/README.md) | 交付意图、对外操作、真实生效范围、回执与补救依据 | 0 | 6 | 1 | 7 |
 | 12 [记忆与反馈](services/memory/README.md) | 获准复用的摘要、修正、效果记录与待审案例 | 0 | 0 | 7 | 7 |
 | **合计** | **12 个逻辑服务** | **19** | **36** | **21** | **76** |
 
+**平台工具另计 5 个**，不计入上表的 76 个领域工具。P0 有 3 个，`platform.list_refs` 列出获准选择的定义版本，`platform.get_task` 查询任务或挂起操作，`platform.cancel_task` 请求取消。P1 有 2 个，`platform.submit_task` 提交已登记的具名流程，`platform.resolve_task` 为等待中的任务补充澄清、选择或人工处置结论。契约在[平台目录](platform/contracts/platform.yaml)，说明见[平台契约页](platform/contracts/README.md#platform-tools)。目录规模统一表述为 **76 个领域工具、77 组领域契约，另有 5 个平台工具**。各对象由谁唯一负责见[对象主责的裁决](architecture/revision-v0.4.md#owners)。
+
 最初提出的数据、规则、数据加工、语义、分析与展示覆盖按需分析的主要工作。另六项来自不同的交付责任。**质量**判断证据够不够，**知识**核实外部背景，**监控**识别持续异常，**决策**在约束下比较方案，**交付与执行**确认外部影响，**记忆与反馈**管理可复用的经验。
 
-[平台层](platform/README.md)统一处理身份、运行状态、工具注册、编排、审批、成本、审计与恢复。计算框架先由数据服务承载。十二项是逻辑责任，部署数量按隔离和负载决定。初期可采用模块化部署并沿用现有数仓、审批和调度系统。
+[平台层](platform/README.md)统一处理身份、运行状态、工具注册、编排、审批占用、成本、审计与恢复。计算框架先由数据服务承载。十二项是逻辑责任，部署数量按隔离和负载决定。初期可采用模块化部署并沿用现有数仓、审批和调度系统。语义层、质量、规则引擎、工作流、血缘、检索、求解器和报表先做[建买评估](roadmap/README.md#build-buy)，企业已有或成熟产品可用时只做适配。本方案按每家企业单租户部署设计。
 
 <a id="vocabulary"></a>
 
@@ -89,13 +92,14 @@
 | --- | --- | --- |
 | Agent 宿主 | 由什么应用承载对话、模型和交互 | 同一指标分析专家可在多个获准宿主运行，宿主不决定数据权限 |
 | 专家 Agent | 为谁达成什么目标，可用到哪些步骤 | 经营分析专家能解释渠道变化，默认不能发群消息 |
-| Skill | 哪个任务需要可复用的专业判断与退出条件 | 归因调查要选可加维度、验残差、限制因果表述 |
+| Skill | 哪个任务需要可复用的专业判断与退出条件 | 贡献分解（S07）要选可加维度、验残差、限制因果表述 |
 | MCP 工具 | 哪一步有清晰的输入、输出、权限和失败语义 | [`analytics.attribution`](services/analytics/contracts/README.md#attribution) 返回贡献和残差，[`action.send_message`](services/action/contracts/README.md#send_message) 提交外部消息 |
 | 领域服务 | 谁维护业务对象、版本和决策依据 | 语义服务维护口径，规则服务维护政策，质量服务记录可用性 |
-| 引用 | 哪一版对象、哪一份证据可以传给下一步 | `query_ref` 锁定计划，`dataset_ref` 锁定数据，`analysis_ref` 锁定计算，`artifact_ref` 锁定产物 |
-| 平台控制 | 谁强制实施边界并追踪一次任务 | 宿主、网关、服务端和审批系统共同约束。引用或模型输出不能自行授权 |
+| 引用 | 哪一版对象、哪一份证据可以传给下一步 | `query_ref` 锁定计划，`dataset_ref` 锁定数据，`analysis_ref` 锁定计算，`artifact_ref` 锁定产物。每个引用都有公开的来源，见[引用闭合规则](architecture/revision-v0.4.md#closure) |
+| 执行模式 | 这一步能否由宿主直接调用 | 读、算和只写本人范围的操作为自主模式。影响共享对象的写入和全部对外动作为托管模式，只由托管任务中的受信步骤调用，见[两种执行模式](architecture/revision-v0.4.md#modes) |
+| 平台控制 | 谁强制实施边界并追踪一次任务 | 服务端在消费入口强制权限与质量使用许可，企业审批系统提供批准。宿主、Skill 和模板不承担强制责任。引用或模型输出不能自行授权 |
 
-[59 个候选 Skill 的去向](skills/README.md#skill-review)和[83 个候选工具的合并依据](skills/README.md#tool-review)收录在任务目录。当前建议 **24 个任务型 Skill、76 个 MCP 工具**。一项任务可以组合多个工具，目标与参数明确的简单请求可以直接调用。每个专家只开放完成其获准分支所需的工具。
+[59 个候选 Skill 的去向](skills/README.md#skill-review)和[83 个候选工具的合并依据](skills/README.md#tool-review)收录在任务目录。当前建议 **24 个任务型 Skill、76 个领域工具**，另有 5 个平台工具。一项任务可以组合多个工具，目标与参数明确的简单请求可以直接调用。每个专家只开放完成其获准分支所需的工具。
 
 <a id="phases"></a>
 
@@ -103,8 +107,10 @@
 
 | 阶段 | 本阶段新增 Skill / 工具 | 首要成果 | 进入下一阶段前应拿到的证据 |
 | --- | ---: | --- | --- |
-| P0 可信分析 | 5 / 19 | 一个只读源、一个核心指标，智能取数、指标分析、自动报告共用 | 数字对得上，能解释来源和去重，缺数与越权可阻断 |
-| P1 业务专家 | 11 / 36 | 政策验证、经营监控、归因调查、对账、实验与受控交付 | 数据迟到与经营异常分离，回执可追踪，第二种宿主不扩大权限 |
+| P0 可信分析 | 5 / 19 | 一个只读源、一个核心指标，智能取数、指标分析、自动报告共用。先交付 M0 垂直切片 | 数字对得上，能解释来源和去重，缺数与越权可阻断 |
+| P1 业务专家 | 11 / 36 | 政策验证、经营监控、贡献分解、对账、实验与受控交付 | 数据迟到与经营异常分离，回执可追踪，第二种宿主不扩大权限 |
 | P2 决策复盘 | 8 / 21 | 预测、约束求解、受控执行、效果复盘和知识复用 | 无解会停止，实绩有依据，未识别增量不冒充收益，经验可撤回 |
+
+工具列只计领域工具。平台工具 P0 另有 3 个，P1 另有 2 个。进入 P0 建设前先完成[需求校准与差距分析 W00](roadmap/README.md#W00)。W00 通过前，P1 与 P2 的详设是候选，不投入建设。各阶段的[初始目标值和项目级止损条件](roadmap/README.md#targets)待真实基线校准。
 
 **评审边界**　仓库里的图、契约示例、可复算 SQL 与验收样本服务于方案评审。当前没有注册工具、启动服务或连接企业系统。设计内已经核验的事项和仍须真实业务、治理及工程验证的事项分别列在[审查记录](architecture/review.md#verification)和[验收计划](roadmap/acceptance.md)。

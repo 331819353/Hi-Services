@@ -12,8 +12,8 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 谁调用，内部端口 | 求解和比较流程调用 `recordDecision` |
-| 输入 → 输出 | 搜索证据、候选、排除项、独立核验、限制 → `decision_ref` |
+| 谁调用，内部端口 | 比较流程调用 `recordDecision`。[管理接口](../contracts/README.md#admin) `RegisterChoice` 调用 `recordChoice` |
+| 输入 → 输出 | 搜索记录 `search_ref`、候选、排除项、评价、独立核验、限制 → 建议 `decision_ref`。建议与获权人员的选择 → `choice_ref` |
 | 退出条件 | 结果版本、权限和前提均有效时方可提出建议。对外生效须另行审批 |
 | 核对记录 | [`decision_record`](../data-model.md#table-decision-record) · [`decision_dependency`](../data-model.md#table-decision-dependency) · [`decision_assessment`](../data-model.md#table-decision-assessment) · [`decision_choice`](../data-model.md#table-decision-choice) |
 | 协作模块 | [ACT-02 意图与授权核验](../../action/capabilities/command-validation.md) · [MEM-05 措施复盘](../../memory/capabilities/outcome.md) |
@@ -25,7 +25,7 @@
 
 ### 方案记录示例
 
-以下展示正式选择和执行前的一版建议。`problem_ref` 是决策服务内部的版本化问题定义，绑定本次使用的口径、环境、参考方案、可选范围及成本边界。展示金额按元阅读，`amount_fen` 等字段以分为单位。
+以下展示正式选择和执行前的一版建议。`problem_ref` 是决策服务内部的版本化问题定义，绑定本次使用的口径、环境、参考方案、可选范围及成本边界。展示金额按元阅读，`_minor` 结尾的字段是最小货币单位的整数，币种见 `currency`。
 
 ```yaml
 decision_ref: dec_budget_aug@1
@@ -43,13 +43,14 @@ question:
   scope: enterprise
 policy:
   rule_ref: acq_budget@1
+  constraint_set_ref: cs_acq_budget_aug@1
   evaluation_ref: eval_budget_aug_01
   mode: SIMULATE
   planning_facts_ref: facts_budget_aug_plan@1
   facts_ref: facts_budget_aug_candidates@1
   currency: CNY
-  total_cap_fen: 8000000
-  channel_step_fen: 1000000
+  total_cap_minor: 8000000
+  channel_step_minor: 1000000
   channel_min_steps: 2
   channel_max_steps: 6
   stress_min_people: 900
@@ -58,10 +59,11 @@ inputs:
   response_analysis_ref: an_response_aug@1
   search_multipliers: {stress: 0.6, base: 1, upside: 1.1}
   margin_period_hours: 720
-  margin_per_incremental_person_fen: 10000
+  margin_per_incremental_person_minor: 10000
   cost_assumption: full_spend
 solver:
-  method_ref: bounded_enumeration@1
+  search_ref: search_budget_aug@1
+  solver_ref: bounded_enumeration@1
   status: OPTIMAL
   candidate_count: 25
   over_cap_count: 10
@@ -71,10 +73,11 @@ solver:
 selection:
   comparator_scenario_ref: sc_budget_aug_s4_f4@1
   recommended_scenario_ref: sc_budget_aug_s5_f3@1
-  amount_fen: {S: 5000000, F: 3000000}
+  allocated_minor: {S: 5000000, F: 3000000}
   incremental_people: {stress: 930, base: 1250, upside: 1330}
-  stress_margin_people: 30
-  estimated_base_net_contribution_fen: 4500000
+  risk_assessment_ref: assess_risk_s5f3@1
+  roi_assessment_ref: assess_roi_s5f3@1
+  estimated_base_net_contribution_minor: 4500000
   estimated_base_roi: 0.5625
 limitations:
   - ADDITIVE_CHANNEL_RESPONSE_ASSUMED
@@ -84,7 +87,7 @@ evidence_refs:
   - facts_budget_aug_plan@1
   - facts_budget_aug_candidates@1
   - ds_budget_aug_candidates@1
-  - dec_budget_aug_search@1
+  - search_budget_aug@1
   - proof_budget_aug@1
   - an_demand_aug@1
   - an_response_aug@1
@@ -94,7 +97,7 @@ evidence_refs:
   - sc_budget_aug_s5_f3@1
 ```
 
-上面只列主字段。完整底稿还要保留候选明细、排除条件、模型评审、参数来源、方案有效期、计算环境、独立校验和可披露范围。`eval_budget_aug_01` 是对候选事实的试算判定，不能作为外部执行许可。实际决策记录可引用此判断，判断输入不能回指尚未生成的决策记录。
+上面只列主字段。承压余量 30 人不在建议里重算，取自 `assess_risk_s5f3@1`。完整底稿还要保留候选明细、排除条件、模型评审、参数来源、方案有效期、计算环境、独立校验和可披露范围。`eval_budget_aug_01` 是对候选事实的试算判定，不能作为外部执行许可。实际决策记录可引用此判断，判断输入不能回指尚未生成的决策记录。
 
 ### 复核顺序
 
@@ -108,9 +111,9 @@ evidence_refs:
 
 ### 选择备选时如何避免沿用推荐项的审批
 
-`dec_budget_aug_search@1` 是搜索证据，`dec_budget_aug@1` 是比较后的建议。冻结建议时保存可选范围、推荐项以及允许人工另选的条件。业务选择由获权人员通过受信流程单独登记，保存选择记录、原建议、选中的精确 `scenario_ref`、理由、目标账户、有效期和前一选择代次。选择既不修改历史推荐，也不直接向渠道下发。
+三个引用各有所指。`search_budget_aug@1` 是 `decision.optimize` 返回的搜索记录 `search_ref`，只是证据。`dec_budget_aug@1` 是 `decision.compare_strategies` 返回的建议 `decision_ref`。业务选择登记为 `choice_ref`，本例为 `choice_budget_aug@1`，执行入口只接受它。冻结建议时保存可选范围、推荐项以及允许人工另选的条件。业务选择由获权人员单独登记。托管流程等待选择时，负责人用 `platform.resolve_task` 提交，受信步骤调用[管理接口](../contracts/README.md#admin) `RegisterChoice`。没有托管任务时在管理界面直接调用同一接口。选择记录保存原建议、选中的精确 `scenario_ref`、理由、目标账户、有效期和前一选择代次，登记后发布 `decision.choice.recorded`。选择既不修改历史推荐，也不直接向渠道下发。
 
-若政策授权在可行集合内优先保留风险余量，负责人可选择 4 / 4，记录放弃基准 30 人以增加 26 人承压余量。须对 `sc_budget_aug_s4_f4@1` 另取单项判定，不能引用 5 / 3 的 `eval_budget_aug_01`。若硬性要求执行最优推荐，就必须按新目标重新求解。
+若政策授权在可行集合内优先保留风险余量，负责人可选择 4 / 4，记录放弃基准 30 人以增加 26 人承压余量，余量取自两个方案各自的风险评价。须对 `sc_budget_aug_s4_f4@1` 另取单项判定，不能引用 5 / 3 的 `eval_budget_aug_01`。若硬性要求执行最优推荐，就必须按新目标重新求解。
 
 对同一账户、业务期和变更单，并发选择 5 / 3 与 4 / 4 时用预期代次条件写入，只接受一个有效选择。后一项需重读并明确替代。已经送审的意图暂停，原 5 / 3 的批准不能绑定 4 / 4。若旧操作已提交但效果未明，先完成[交付对账](../../action/capabilities/reconciliation.md#reconciliation)，不得启动冲突的新操作。
 
@@ -119,7 +122,7 @@ evidence_refs:
 | 场景 | 处理设计 |
 | --- | --- |
 | 同一候选在两个并行批次出现 | 规范化变量键、档位、问题、响应、环境和抽样设计。唯一约束消除重复提交，按本次请求键分别返回。同一键指不同输入时拒绝 |
-| 批内失败或搜索分片迟到 | 保留每项结果和来源。缺失项影响排序时停止完整推荐。没有当前提交资格的执行代次不能覆盖已提交结果，分片需核对覆盖、边界与重复 |
+| 批内失败或搜索分片迟到 | 保留每项结果和来源。缺失项影响排序时停止完整推荐。执行代次由平台任务的引擎适配端口防护，没有当前提交资格的代次不能覆盖已提交结果，分片需核对覆盖、边界与重复 |
 | 政策刚修订或台账被占用 | 以新事实重新核实影响。停止沿用旧建议和授权，按变更重绑或求解。决策计算不锁客户预算，提交时仍需权威系统校验占用 |
 | 执行超时但下游可能已生效 | 由[交付服务](../../action/capabilities/reconciliation.md#reconciliation)按原操作对账。这时不能把重算当作修正动作 |
 | 跨主体复用 | 问题、模型、事实、成本、候选和比较结果逐项核实账户、用途、保留期和可见范围。外部 Agent 获准看摘要也不能由重复试算反推合同条款或小群体 |

@@ -39,10 +39,9 @@ grain: [payment_id]
 unique_keys: [[payment_id]]
 event_time: paid_at
 time_zone: Asia/Shanghai
-unit: {amount_fen: CNY_fen}
+unit: {amount_minor: {unit: minor_unit, currency: CNY}}
 guarantees: [successful_event, unified_payer_id, ship_region_at_payment]
 required_filters: [exclude_test, positive_amount]
-semantic_refs: [payment_succeeded@1, valid_payment@1]
 refresh: daily
 classification: customer_level
 access_policy_ref: policy_trade_read@2
@@ -75,7 +74,7 @@ access_policy_ref: policy_trade_read@2
 
 ## 登记一项新的日末库存资产
 
-数仓负责人提供真实来源、键、刷新与闭合依据，数据治理人员确认分级、保留和用途。连接器维护人通过类型往返、时间精度、快照、取消和实际成本测试后，按[平台注册和版本流程](../../../platform/capabilities/registry.md#registry)送审、激活。接入配置只允许引用受信连接和限额，不接受模型自填连接信息。语义负责人另行登记[可用映射](../../semantic/architecture.md#flow)。
+数仓负责人提供真实来源、键、刷新与闭合依据，数据治理人员确认分级、保留和用途。连接器维护人通过类型往返、时间精度、快照、取消和实际成本测试后，按[平台注册和版本流程](../../../platform/capabilities/registry.md#registry)送审、激活。接入配置只允许引用受信连接和限额，不接受模型自填连接信息。语义负责人另行登记[可用映射](../../semantic/architecture.md#flow)，映射单向引用这里的 `asset_ref`。资产登记不保存 `mapping_ref` 或语义对象引用，两边不互嵌版本。要从资产查有哪些映射受影响，读 [CP06 索引](../../../platform/capabilities/lineage.md#lineage)。
 
 ```yaml
 source_ref: wh_retail@3
@@ -91,7 +90,6 @@ asset:
   partition_keys: [business_date]
   measure_units: {stockout_pairs: pair, eligible_pairs: pair}
   closure_proof_ref: store_stock_day_close@1
-  mapping_ref: stock_daily_mapping@1
 limits:
   max_scan_bytes: 1048576
   timeout_seconds: 60

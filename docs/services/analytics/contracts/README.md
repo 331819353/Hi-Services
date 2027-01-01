@@ -10,7 +10,7 @@
 
 [trend](#trend) · [attribution](#attribution) · [funnel](#funnel) · [retention](#retention) · [correlation](#correlation) · [regression](#regression) · [hypothesis_test](#hypothesis_test) · [causal_inference](#causal_inference) · [forecast](#forecast) · [segment](#segment) · [text_topics](#text_topics)
 
-以下工具均为计算操作，按[分析工具目录](../../../roadmap/traceability.md#analytics)逐项授权。共同要求是输入引用可访问且已固定，输出附 `analysis_ref`、方法版本、样本范围、可复核数值、诊断、限制与证据。具体公开字段随契约版本变化，完整运行记录留在受控系统中。
+以下工具均为计算操作，`mode` 都是 `autonomous`，按[分析工具目录](../../../roadmap/traceability.md#analytics)逐项授权。契约按[目录 v0.2](../../../architecture/revision-v0.4.md#catalog)登记 `refs`、`execution`、领域错误码和事件。输出里的 `run_id` 一律可选，只有托管任务才带，直调由平台调用记录的 `call_id` 追踪。共同要求是输入引用可访问且已固定，输出附 `analysis_ref`、方法版本、样本范围、可复核数值、诊断、限制与证据。具体公开字段随契约版本变化，完整运行记录留在受控系统中。
 
 [分析工具契约](analytics.yaml)覆盖 11 个名称、12 个版本条目。共同经过 [ANA-01](../capabilities/method-registry.md)、02 和 06，各工具只列计算分支。已知目标与输入时可按权限直调相应入口。涉及选择比较基准、研究方法或解释证据强度时使用下列 Skill。直调也要满足全部检查。
 
@@ -88,7 +88,7 @@ P1 v1 · 算 · [ANA-04 估计与推断](../capabilities/inference.md) · [工�
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 主要 Skill | [`relationship-analysis`](../../../skills/README.md#S10) |
-| 关键输入 → 核心输出 | 结果、特征、模型族、相关结构 → 估计、区间及诊断 |
+| 关键输入 → 核心输出 | 结果、特征、模型族、研究设计（`study_ref` 或内联 `study`，二选一）→ 估计、区间及诊断，并返回 `study_ref` |
 | 失败或降级条件 | 完全共线、分离、不可识别或特征泄漏时拒绝无效估计 |
 | 执行关键输入 → 可复核结果 | 结果、特征、设计与模型族 → 参数、样本数及诊断 |
 
@@ -101,7 +101,7 @@ P1 v1 · 算 · [ANA-04 估计与推断](../capabilities/inference.md) · [工�
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 主要 Skill | [`experiment-evaluation`](../../../skills/README.md#S11) |
-| 关键输入 → 核心输出 | 分配证据、检验设计、分析样本 → 效应、区间、p 值、护栏 |
+| 关键输入 → 核心输出 | 分配证据、检验设计（`study_ref` 或内联 `study`，二选一）、分析样本 → 效应、区间、p 值、护栏，并返回 `study_ref` |
 | 失败或降级条件 | 分组混乱、观察未满或检验计划不匹配时不做正式实验判断。v1 的[单侧检验与区间](../capabilities/inference.md#experiment)各有约定，不接受事后改方向 |
 | 执行关键输入 → 可复核结果 | 实验分配和检验设计 → 估计、区间、检验及限制 |
 
@@ -114,7 +114,7 @@ P2 v1 · 算 · [ANA-04 估计与推断](../capabilities/inference.md) · [工�
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 主要 Skill | [`causal-evaluation`](../../../skills/README.md#S17) |
-| 关键输入 → 核心输出 | 干预、对照、目标效应、识别假设 → 估计、敏感性及限制 |
+| 关键输入 → 核心输出 | 干预、对照、目标效应、识别假设（`study_ref` 或内联 `study`，二选一）→ 估计、敏感性及限制。已识别且设计含剂量档位时附 [`response_curve`](#response-curve) |
 | 失败或降级条件 | 无有效对照或假设不可信时只保留描述 |
 | 执行关键输入 → 可复核结果 | 干预、对照与识别设计 → 效应、敏感性或识别缺口 |
 
@@ -127,7 +127,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 主要 Skill | [`demand-forecasting`](../../../skills/README.md#S18) |
-| 关键输入 → 核心输出 | 时距、历史版本、基线、回测切点 → 预测区间和回测误差 |
+| 关键输入 → 核心输出 | 时距、历史版本、已登记的模型版本 `model_ref`、回测方案 → 预测区间和回测误差 |
 | 失败或降级条件 | 未来信息泄漏、校准不合格或超出支持范围时停止决策使用 |
 | 执行关键输入 → 可复核结果 | 序列与模型配置 → 分时距预测、区间和回测 |
 
@@ -165,7 +165,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 
 ### 引用和失败语义
 
-- `method_ref` 指定经评审的方法。研究、路径、模型和分类配置引用分别解析为批准的 `StudyDesign`、步骤与观察窗定义、`ModelSpec` 和主题分类表。引用与显式参数须一致。参数只可在登记允许的范围内选择。声明“按客户”，却绑定到一行一笔支付的数据时，必须先回到样本准备。
+- `method_ref` 指定经评审的方法。研究、路径、模型和分类配置引用分别解析为 `StudyDesign`、步骤与观察窗定义、`ModelSpec` 和主题分类表。各引用的类别和来源见[引用从哪里来](#refs)。引用与显式参数须一致。参数只可在登记允许的范围内选择。声明“按客户”，却绑定到一行一笔支付的数据时，必须先回到样本准备。
 - 区分运算成功、前提通过和获准交付。失败按[平台约定](../../../platform/README.md)返回可披露原因和追踪标识。无权限、失效引用、缺失水位、样本不符、无效方法、资源耗尽需分别处理。仅前置依赖暂时不可用或可核实的瞬时故障允许按原条件重试。
 - 相关变量无方差时系数为空并注明原因。观察未成熟与未识别反事实分别记录。输出确有证据支持的描述，不能把空系数、未知增量和未发生事件统一替换为零。
 - 消费方按版本读取结构化字段。v1 日比率保留原有上海日历和字段。v2 支持日、月窗口和按指标分支互斥的变化类型。有专用明细字段的工具可返回受控数据集引用，结构和单位按[ANA-06 结果与证据](../capabilities/evidence.md)登记，通过授权和质量检查后方可消费。内嵌数组超限时按契约拒绝，不用未声明的引用替代数组。
@@ -179,7 +179,97 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 | `NON_ADDITIVE_GROUPS`、`RESIDUAL_MISMATCH`、`AMBIGUOUS_ORDER` | 退回核对分区、路径和控制量。不能隐藏差异、制造顺序或分摊未知残差 |
 | `DESIGN_MISMATCH`、`ASSIGNMENT_CONFLICT`、`MODEL_NOT_CONVERGED` | 暂停推断。更换设计或方法另起版本，保留原失败原因。因果工具的 `UNIDENTIFIED` 是已查明识别缺口的正常结果 |
 | `FEATURE_LEAKAGE`、`OUT_OF_SUPPORT`、`DISCLOSURE_RISK` | 不交付受影响的估计或明细。按可知时点重建样本、限制范围或改用核准的汇总结果后重新评估 |
-| `RESULT_LIMIT_EXCEEDED`、`RESOURCE_LIMIT_EXCEEDED` | 分别处理报文上限与运行配额。前者须调整已批准的问题范围或升级契约，单纯增加算力无法解决 |
+| `RESULT_LIMIT_EXCEEDED`、`BUDGET_EXCEEDED` | 分别处理报文上限与运行配额。前者是本域码，须调整已批准的问题范围或升级契约，单纯增加算力无法解决。后者是平台通用码，原 `RESOURCE_LIMIT_EXCEEDED` 已并入 |
+
+<a id="refs"></a>
+
+### 引用从哪里来
+
+每个引用类输入字段都在 YAML 的 `refs` 中声明类别和来源，规则见[引用闭合](../../../architecture/revision-v0.4.md#closure)。
+
+| 字段 | 类别 | 来源与登记 |
+| --- | --- | --- |
+| `dataset_ref`、`cohort_dataset_ref`、`event_dataset_ref`、`control_ref` | `result` | 数据或加工服务的取数、变换工具产生的数据集版本。`control_ref` 是对照单元清单的数据集版本 |
+| `comparison_ref` | `result` | `analytics.trend` 返回的 `analysis_ref`，字段名表示它在分解中的角色 |
+| `path_ref`（分解） | `result` | `semantic.get_metric_relationship` 返回的核准分解路径 |
+| `study_ref` | `result` | 内联 `study` 由 [ANA-01](../capabilities/method-registry.md#study) 校验后登记到 [`analysis_study`](../data-model.md#table-analysis-study)，输出返回引用。已有引用时直接传引用，两种写法互斥 |
+| `metric_ref` | `definition` | 语义服务登记的口径版本，类别 `semantic.metric` |
+| `method_ref` | `definition` | [方法目录](../capabilities/method-registry.md)，类别 `analytics.method` |
+| `model_ref` | `definition` | 已登记的模型版本，类别 `analytics.model`。训练与发布走治理流程，不属于工具范围 |
+| `path_ref`（漏斗）、`cohort_ref`、`backtest_ref`、`taxonomy_ref`、`sampling_ref` | `definition` | [`analysis_definition`](../data-model.md#table-analysis-definition) 中的步骤路径、同期群、回测方案、分类体系和抽样方案，类别依次为 `analytics.path`、`analytics.cohort`、`analytics.backtest_plan`、`analytics.taxonomy`、`analytics.sampling_plan` |
+
+`definition` 类引用由调用方用 `platform.list_refs` 按类别发现获准版本。服务端仍逐次核对版本、用途和生效状态，生效状态读自 CP01。
+
+### 同步与挂起
+
+`analytics.trend`、`analytics.attribution`、`analytics.correlation` 和 `analytics.hypothesis_test` 为 `sync`，必须在期限内返回结果或错误。`analytics.funnel`、`analytics.retention`、`analytics.regression`、`analytics.causal_inference`、`analytics.forecast`、`analytics.segment` 和 `analytics.text_topics` 为 `async_capable`，预估超出同步期限时返回公共挂起结果，由平台任务承接续跑，[ANA-06](../capabilities/evidence.md#boundary) 的提交清单规则不变。落库的计算按规范化输入摘要去重，相同输入返回原 `analysis_ref`，不声明 `IDEMPOTENCY_CONFLICT`。
+
+<a id="response-curve"></a>
+
+### 响应曲线如何交给决策服务
+
+[决策服务](../../decision/capabilities/simulation.md)需要按档位的投放响应表。产出路径是 `analytics.causal_inference` 的可选输出 `response_curve`，不新增工具。研究设计的 `dose` 写明剂量角色、单位、对照点和档位。识别成立时按组成项和档位返回估计。
+
+```json
+{
+  "analysis_ref": "an_response_aug@1",
+  "study_ref": "design_budget_response@1",
+  "identification": "ESTIMATED",
+  "response_curve": {
+    "dose_role": "channel_budget",
+    "dose_unit": "minor",
+    "currency": "CNY",
+    "outcome_unit": "person",
+    "effect": "incremental_vs_reference",
+    "reference_level": 0,
+    "interaction": "additive_assumed",
+    "interpolation": "none",
+    "points": [
+      {"component_key": "S", "level": 2000000, "estimate": 350},
+      {"component_key": "S", "level": 5000000, "estimate": 800},
+      {"component_key": "F", "level": 3000000, "estimate": 450}
+    ]
+  }
+}
+```
+
+上面只摘出三行，完整的十个档位见[可手算的响应表](../../decision/capabilities/simulation.md)。约定如下。
+
+| 项目 | 约定 |
+| --- | --- |
+| 适用范围 | 只在 `identification=ESTIMATED` 时返回。`UNIDENTIFIED` 不带曲线，决策侧只能做明确标注的假设试算 |
+| 支持域 | 只有 `points` 列出的档位有估计。`interpolation=none` 时不得在档位之间或对照点与最低档之间插值。`linear_within_support` 只允许在最小与最大档之间线性取值 |
+| 外推 | 任何超出最大档、低于最小档或更换人群、期间的请求返回 `OUT_OF_SUPPORT`，不延长曲线 |
+| 组成项 | `interaction=additive_assumed` 表示各组成项相加是研究登记的假设，须写入 `limitations`。`joint_estimated` 表示已按组合估计，点的 `component_key` 为组合键 |
+| 金额档位 | `dose_unit=minor` 时 `level` 是最小货币单位的整数，并带 `currency` |
+| 大表 | 超过 512 个点时改由 `curve_dataset_ref` 交付，经数据集管理器登记 |
+
+决策问题在 `response.analysis_ref` 中绑定这份记录。决策服务读取曲线后不再改动数值，环境系数由问题定义另行给出。
+
+<a id="admin"></a>
+
+## 管理接口
+
+以下入口由 `hi-api` 的受限管理接口提供，不进入 MCP 目录，依据见[人工处置入口](../../../architecture/revision-v0.4.md#product)。内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED` 归本域，生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 归 CP01。
+
+| 接口 | 调用方 | 作用 |
+| --- | --- | --- |
+| `SubmitMethod` | 分析负责人、RDE | 提交方法版本及正反例，进入评审。批准后经 CP01 发布流程生效，发布 `analytics.method.changed` |
+| `RegisterModel` | 模型负责人 | 登记离线训练得到的模型版本、训练批次、评估记录和适用范围。训练在受控环境完成，不经工具触发。发布同样走 CP01 |
+| `RegisterDefinition` | 分析负责人 | 登记步骤路径、同期群、回测方案、分类体系和抽样方案的版本 |
+| `RetireDefinition` | 分析负责人、治理角色 | 请求停用或撤销方法、模型或定义。CP01 改变生效状态后发布事件，[ANA-06](../capabilities/evidence.md) 按依赖索引发布 `analytics.record.invalidated` |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 ANA-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的分析记录、研究设计、模型输入引用和诊断件。受影响记录发布 `analytics.record.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+
+<a id="events"></a>
+
+## 发布的事件
+
+| 事件 | 发布模块 | 排序键 | 已知订阅方 |
+| --- | --- | --- | --- |
+| `analytics.method.changed` | ANA-01 | `definition_id` | 监控、决策、质量、知识 |
+| `analytics.record.invalidated` | ANA-06 | `analysis_ref` | 规则、监控、决策、展示、知识、记忆 |
+
+载荷结构见 [YAML 的 `events`](analytics.yaml)。投递为至少一次，消费方按事件标识去重。
 
 ## 业务调用与返回示例
 
@@ -192,7 +282,7 @@ v2 将调用分为带判别字段的互斥分支。选择月窗口时还须核�
 | 类型 | 度量约束 | 输出约束 |
 | --- | --- | --- |
 | `rate` | 限于以百分数展示的无量纲比率，接口传小数，保留分子分母并校验适用范围 | 使用 `delta_pp` 表示百分点，`relative_change` 为小数 |
-| `amount` | 核实币种、存储分值与出参单位，内部用整数分或定点数 | `delta_absolute` 与两期值共用金额单位，不输出 `delta_pp` |
+| `amount` | 核实币种与最小货币单位，全程用整数 | 返回 `baseline_minor`、`current_minor`、`delta_minor` 和 ISO 4217 的 `currency`，不输出 `baseline`、`current`、`unit`、`delta_absolute`、`delta_pp` |
 | `count` | 同一口径下的去重人数、单数等，指定计数单位 | `delta_absolute` 为可正可负的整数，注明单位 |
 
 人均金额属于元/人。华东复盘按已登记公式从月整体金额和人数重算，交由分解方法核对。若要单独返回元/人、单/人等复合单位的趋势，需先扩充可识别单位的契约。不得把任意除法结果都当作百分数。
@@ -234,10 +324,10 @@ v2 将调用分为带判别字段的互斥分支。选择月窗口时还须核�
       "method_ref": "amount_difference@1",
       "metric_ref": "new_paid_amount@1",
       "measure_kind": "amount",
-      "baseline": 400,
-      "current": 330,
-      "unit": "CNY",
-      "delta_absolute": -70,
+      "baseline_minor": 40000,
+      "current_minor": 33000,
+      "delta_minor": -7000,
+      "currency": "CNY",
       "relative_change": -0.175,
       "limitations": ["CALENDAR_MONTH_TOTALS_31_VS_30_DAYS"],
       "evidence_refs": ["ds_east_total@1", "snap_east_07"]
@@ -246,7 +336,7 @@ v2 将调用分为带判别字段的互斥分支。选择月窗口时还须核�
 }
 ```
 
-v2 的 `baseline`、`current`、`relative_change` 和各分支变化字段允许在无定义时返回 `null` 并附对应原因。若数据缺失导致任务必须阻断，不能把所有字段设为空后当作一次合格比较。结果消费端检查类型、单位、限制、方法与证据，绝不从自然语言反解析数值。
+金额按[统一约定](../../../architecture/revision-v0.4.md#protocol)用最小货币单位的整数。上例 40000 分即 400 元，差额 −7000 分即 −70 元，换算成元只在展示层做一次。v2 的两期值、`relative_change` 和各分支变化字段允许在无定义时返回 `null` 并附对应原因。若数据缺失导致任务必须阻断，不能把所有字段设为空后当作一次合格比较。结果消费端检查类型、单位、限制、方法与证据，绝不从自然语言反解析数值。
 
 ### 失败处理与结论边界
 
@@ -261,6 +351,7 @@ v2 的 `baseline`、`current`、`relative_change` 和各分支变化字段允许
 | 已完成检验且区间包含零 | 交付点估计和区间，陈述证据不足。禁止通过更换主指标或改变截止日寻求显著结果 |
 | 对照不可用，仍有合法的同期统计 | 独立登记描述性记录，明确原问题中的因果关系仍待验证。不可把新记录当成干预效果交给决策服务 |
 | 预测迭代未收敛、任务超时或结果残缺 | 保留失败说明，禁止发布未完成的模型或结果。明确终态后才能重试，回到基线时另记版本 |
+| 声明 `async_capable` 的工具返回 `status: PENDING` 与 `task_ref` | 这不是失败。按 `poll_after` 用 `platform.get_task` 取终态，终态结果仍按该工具的输出结构校验。放弃时用 `platform.cancel_task` |
 
 <a id="skills"></a>
 

@@ -12,16 +12,16 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方和内部接口 | 模板维护者登记，展示入口调用 `resolveTemplate` |
+| 调用方和内部接口 | 模板维护者经管理接口 `SubmitTemplate`、`ReviewTemplate` 登记，展示入口调用 `resolveTemplate` |
 | 输入 → 产出 | 模板、格式、受众类别、用途、宿主能力 → `TemplateSpec` |
-| 必须守住的边界 | 只解析已发布且兼容的版本，固定渲染器、字体、语言、页幅、时区策略与无障碍要求 |
+| 必须守住的边界 | 只解析已发布且兼容的版本，固定渲染器、字体、语言、页幅、时区策略与无障碍要求。调用方缺省 `template_ref` 时按产物类型、格式和受众类别选默认模板，并在输出返回实际采用的版本 |
 | 核对记录 | [`visualization_template`](../data-model.md#table-visualization-template) · [`visualization_job`](../data-model.md#table-visualization-job) |
 | 协作模块 | [CP01 能力目录与发布](../../../platform/capabilities/registry.md) · [VIS-02 内容绑定](evidence-binding.md) |
-| 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+| 调用范围 | `template_ref` 与 `filter_contract_ref` 是 `definition` 类引用，登记类别为 `visualization.template` 与 `visualization.filter_contract`，调用方经 `platform.list_refs` 发现获准版本。内容状态归本服务，生效状态读自 CP01。[查看对外入口与依赖](../contracts/README.md#refs) |
 
 ## 示例配置　缺货排查工单
 
-以下是受控正文模板和一次绑定的节选。模板由业务负责人审定，绑定由受信流程根据具体事件和授权生成。审批、受众成员和目标系统凭据均不进入模板。
+以下是受控正文模板和一次绑定的节选。模板由业务负责人审定。绑定由调用方在 `render_report` 的 `ticket_body` 模式下用内联 `claims` 提交，每条论断的 `slot` 对应模板槽位，服务端展开为下面的形态。审批、受众成员和目标系统凭据均不进入模板。
 
 ```yaml
 template:

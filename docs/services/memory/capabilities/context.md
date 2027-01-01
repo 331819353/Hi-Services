@@ -12,8 +12,8 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 内部入口与输入 | `StoreContext(kind, allowed_payload, permit, expected_ref)` |
-| 返回 | 一个不可覆盖的记录版本和当前指针 |
+| 内部入口与输入 | `StoreContext(kind, allowed_payload, expected_ref)`。许可不由调用方传入，由 `ResolveRetention` 判定 |
+| 返回 | 一个不可覆盖的记录版本、当前指针和采用的 `permit_ref` |
 | 关键约束 | 只接受白名单偏好或结构化任务摘要。用条件更新防止并发覆盖 |
 | 核对记录 | [`mem_record`](../data-model.md#table-mem-record) · [`mem_current`](../data-model.md#table-mem-current) · [`mem_grant_binding`](../data-model.md#table-mem-grant-binding) |
 | 协作模块 | [MEM-01 留存与复用许可](retention.md) · [MEM-03 召回与历史索引](recall.md) |
@@ -55,7 +55,7 @@ max_context_chars: 1600
 delete_handler_ref: project_owner_requests@1
 ```
 
-1. `ResolveRetention` 取组织、项目、主体、来源、宿主、用途与许可的交集。截止取申请、组织上限、项目关闭、许可到期、必要来源允许留存中的最早时间。示例从 6 月 9 日 10:00 请求留到 9 月 7 日 10:00，项目只开放到 7 月 9 日 10:00，实际最多 30 天。区间到达右端即不可用，读取不续期。
+1. `save_context` 为 `autonomous`，调用方不提供 `permit_ref`。`ResolveRetention` 取组织、项目、主体、来源、宿主、用途与留存策略的交集，通过后签发许可并在输出返回，示例为 `grant_pref_08`。截止取申请、组织上限、项目关闭、许可到期、必要来源允许留存中的最早时间。示例从 6 月 9 日 10:00 请求留到 9 月 7 日 10:00，项目只开放到 7 月 9 日 10:00，实际最多 30 天。区间到达右端即不可用，读取不续期。
 2. `task` 必须提供 `task_kind`、`question`、`limitations`。本策略只额外接受 `metric_ref` 和 `analysis_ref`，来源证明由外层必填的 `source_refs` 绑定。只允许摘要，不存完整聊天、明细、客户标识、凭据或无权附件。`preference` 限制为显式选择的枚举键及该键对应的枚举值，禁止将“永远跳过审批”或“不要显示风险”作为偏好。金额显示只影响展示换算，不修改账本单位。
 3. 事务提交时再比许可和撤销代次、内容类型、前版与上限。许可系统与存储分离时，先核对[允许落盘的范围](retention.md#boundary)。没有合法保存依据时不写正文。索引状态 `PENDING` 只表示已获准登记、尚未完成索引。异步索引仅可引用当前允许版本。撤回期间禁止以旧授权重建可见指针。
 4. 本次明确要求在许可内优先于已存偏好。若未给要求，先查当前项目和用途的显式值，再使用组织允许的安全默认值。用户本次指定元，原偏好万元保持不变。任何设置不得抹掉质量限制或改变业务事实。

@@ -2,38 +2,86 @@
 scenario: stockout@1
 title: 门店日末缺货预警、调查建单和独立明细复核
 environment: fixture_only
+skill_refs:
+  - metric-query@1
+  - dataset-preparation@1
+  - metric-analysis@1
+  - metric-reconciliation@1
+  - monitor-setup@1
+  - alert-triage@1
 profiles:
   setup:
     run_id: run_stock_setup
     template_ref: inventory-admin@1
     purpose: monitor_registration
     limit: 演练注册、激活和订阅，不能发起补货
+    mode: managed
+    workflow_ref: stock-monitor-setup@1
+    task_ref: task_stock_setup_01
+    trigger: submit_task
   review:
     run_id: run_stock_08
     template_ref: inventory-review@1
     purpose: operations_review
     limit: 只读与计算，禁止外发
+    mode: autonomous
   monitor:
     run_id: run_stock_mon_08
     template_ref: stock-monitor@1
     purpose: operations_review
     limit: 登记观测和事故，仅产生候选
+    mode: managed
+    workflow_ref: stock-daily-evaluation@1
+    task_ref: task_stock_mon_08
+    trigger: schedule
   ticket:
     run_id: run_stock_ticket_01
     template_ref: stock-investigation@1
     purpose: operations_review
     limit: 只向批准的队列建一张调查工单
+    mode: managed
+    workflow_ref: stock-investigation-ticket@1
+    task_ref: task_stock_ticket_01
+    trigger: submit_task
   audit:
     run_id: run_stock_audit_01
     template_ref: inventory-reconciliation@1
     purpose: operations_review
     limit: 隔离验证，不覆盖主结果，不产生通知
+    mode: autonomous
 steps:
+
+  - id: S00
+    at: '2026-05-28T08:55:00+08:00'
+    profile: setup
+    needs: []
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: stock-monitor-setup@1
+      inputs:
+        definition_ref: def_stock_day@1
+        first_business_date: '2026-06-01'
+        route_ref: route_stock_ticket@1
+        audience_ref: aud_stock_ops@1
+        template_ref: stock_ticket@1
+      idempotency_key: idem_stock_setup_01
+    result:
+      task_ref: task_stock_setup_01
+      workflow_ref: stock-monitor-setup@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-05-28T08:55:00+08:00'
+      poll_after: '2026-05-28T08:55:10+08:00'
+    expect: 提交具名流程只算受理。登记和订阅由流程内的受信步骤调用，批准在流程等待后经企业审批系统取得，提交者不能携带批准。
 
   - id: S01
     at: '2026-05-28T09:00:00+08:00'
     profile: setup
-    needs: []
+    needs:
+      - S00
+    skill_refs:
+      - monitor-setup@1
     tool: monitoring.create_monitor
     version: 1
     arguments:
@@ -44,9 +92,9 @@ steps:
       idempotency_key: idem_stock_monitor_register_01
     result:
       monitor_ref: mon_stock_day@1
-      state: IN_REVIEW
+      content_state: IN_REVIEW
       first_business_date: '2026-06-01'
-    expect: 登记后待审，不得启动窗口。
+    expect: 受信步骤在托管流程内登记。登记后内容待审，没有生效状态，不得启动窗口。
 
   - id: S02
     at: '2026-05-29T09:00:00+08:00'
@@ -54,21 +102,25 @@ steps:
     needs:
       - S01
     internal: ActivateRelease
+    module: CP01
     inputs:
       monitor_ref: mon_stock_day@1
       definition_ref: def_stock_day@1
       review_ref: review_mon_stock_01
     outputs:
       release_ref: release_stock_monitor@1
-      state: ACTIVE
+      content_state: APPROVED
+      release_state: ACTIVE
       valid_from: '2026-06-01T00:00:00+08:00'
-    expect: 仅对生效窗口启用，旧窗口不触发补发。
+    expect: 内容批准归监控服务，生效状态由 CP01 的受限管理接口登记。仅对生效窗口启用，旧窗口不触发补发。
 
   - id: S03
     at: '2026-06-01T00:00:00+08:00'
     profile: setup
     needs:
       - S02
+    skill_refs:
+      - monitor-setup@1
     tool: monitoring.subscribe_event
     version: 1
     arguments:
@@ -88,7 +140,8 @@ steps:
       monitor_ref: mon_stock_day@1
       event_types:
         - OPENED
-      state: ACTIVE
+      content_state: APPROVED
+      release_state: ACTIVE
       valid_from: '2026-06-01T00:00:00+08:00'
       valid_until: '2026-07-01T00:00:00+08:00'
     expect: 只建立候选匹配，订阅不批准具体正文或操作。
@@ -97,6 +150,8 @@ steps:
     at: '2026-06-09T08:48:00+08:00'
     profile: review
     needs: []
+    skill_refs:
+      - metric-query@1
     tool: semantic.search_metrics
     version: 1
     arguments:
@@ -117,6 +172,8 @@ steps:
     profile: review
     needs:
       - S04
+    skill_refs:
+      - metric-query@1
     tool: semantic.get_metric_definition
     version: 1
     arguments:
@@ -150,6 +207,8 @@ steps:
     profile: review
     needs:
       - S05
+    skill_refs:
+      - metric-query@1
     tool: semantic.generate_query
     version: 1
     arguments:
@@ -165,6 +224,7 @@ steps:
       as_of: '2026-06-09T08:50:00+08:00'
     result:
       query_ref: q_stock_groups_08
+      logical_plan_ref: lp_stock_groups_08
       release: inventory@2026.06.1
       mapping_ref: stock_daily_mapping@1
       grain:
@@ -182,13 +242,15 @@ steps:
         - NO_SUM_ACROSS_DATES
       estimated_scan_bytes: 16384
       expires_at: '2026-06-09T09:05:00+08:00'
-    expect: 在已绑定的试点范围内使用认证日组视图，返回可加分子和分母。
+    expect: 在已绑定的试点范围内使用认证日组视图，返回可加分子和分母。query_ref 由数据服务签发，语义服务只保存逻辑计划。
 
   - id: S07
-    at: '2026-06-09T08:54:45+08:00'
+    at: '2026-06-09T08:50:05+08:00'
     profile: review
     needs:
       - S06
+    skill_refs:
+      - metric-query@1
     tool: data.query
     version: 1
     arguments:
@@ -197,33 +259,65 @@ steps:
         max_scan_bytes: 1048576
         timeout_seconds: 60
     result:
-      run_id: run_stock_08
-      query_ref: q_stock_groups_08
-      execution_id: exec_stock_08
-      dataset_ref: ds_stock_by_group@1
-      snapshot_ref: snap_stock_08
-      actual_batch: stock_close_20260609
-      grain:
-        - business_date
-        - store_group
-      columns:
-        - business_date
-        - store_group
-        - stockout_pairs
-        - eligible_pairs
-      row_count: 4
-      complete: true
-      state: READY
-      quality_refs: []
-      scanned_bytes: 16384
-      expires_at: '2026-06-10T08:50:00+08:00'
-    expect: 同一批次的 4 行完整接收。尚无质量许可。
+      schema_version: 1
+      status: PENDING
+      task_ref: task_query_stock_08
+      poll_after: '2026-06-09T08:50:15+08:00'
+      tool: data.query@1
+    expect: 期限内未取得结果，返回公共挂起结果。相同入参重复调用得到同一 task_ref，不重复提交数仓。
+
+  - id: S07a
+    at: '2026-06-09T08:50:41+08:00'
+    profile: review
+    needs:
+      - S07
+    skill_refs:
+      - metric-query@1
+    tool: platform.get_task
+    version: 1
+    arguments:
+      task_ref: task_query_stock_08
+    result:
+      task_ref: task_query_stock_08
+      kind: OPERATION
+      tool: data.query@1
+      status: SUCCEEDED
+      revision: 3
+      created_at: '2026-06-09T08:50:05+08:00'
+      updated_at: '2026-06-09T08:50:41+08:00'
+      result_refs:
+        - ds_stock_by_group@1
+      result:
+        tool: data.query@1
+        content:
+          query_ref: q_stock_groups_08
+          execution_id: exec_stock_08
+          dataset_ref: ds_stock_by_group@1
+          snapshot_ref: snap_stock_08
+          actual_batch: stock_close_20260609
+          grain:
+            - business_date
+            - store_group
+          columns:
+            - business_date
+            - store_group
+            - stockout_pairs
+            - eligible_pairs
+          row_count: 4
+          complete: true
+          state: READY
+          quality_refs: []
+          scanned_bytes: 16384
+          expires_at: '2026-06-10T08:50:00+08:00'
+    expect: 终态结果按 data.query v1 的输出结构校验。同一批次的 4 行完整接收，尚无质量许可。
 
   - id: S08
     at: '2026-06-09T08:55:00+08:00'
     profile: review
     needs:
-      - S07
+      - S07a
+    skill_refs:
+      - metric-query@1
     tool: quality.check_readiness
     version: 1
     arguments:
@@ -245,9 +339,11 @@ steps:
           - '2026-06-01'
           - '2026-06-08'
         time_zone: Asia/Shanghai
-        store_groups:
-          - urban
-          - county
+        dimensions:
+          - name: store_group
+            members:
+              - urban
+              - county
         population_ref: pilot_stores@1
       status: PASS
       checks:
@@ -278,6 +374,8 @@ steps:
     profile: review
     needs:
       - S08
+    skill_refs:
+      - metric-query@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -286,7 +384,7 @@ steps:
       expected_grain:
         - business_date
         - store_group
-      control_refs:
+      controls_refs:
         - ctrl_store_sku_08
     result:
       quality_ref: qr_stock_keys_08
@@ -334,6 +432,8 @@ steps:
     profile: review
     needs:
       - S09
+    skill_refs:
+      - metric-query@1
     tool: data.get_dataset
     version: 1
     arguments:
@@ -364,6 +464,8 @@ steps:
     profile: review
     needs:
       - S10
+    skill_refs:
+      - metric-analysis@1
     tool: analytics.trend
     version: 1
     arguments:
@@ -389,14 +491,15 @@ steps:
     profile: review
     needs:
       - S11
+    skill_refs:
+      - metric-analysis@1
     tool: quality.validate_calculation
     version: 1
     arguments:
       analysis_ref: calc_stock_08
       requirement_ref: stock_calc@1
       method_ref: rate_difference@1
-      basis_refs:
-        - ds_stock_by_group@1
+      controls_refs:
         - ctrl_store_sku_08
     result:
       quality_ref: qr_stock_calc_08
@@ -472,6 +575,7 @@ steps:
       - S02
       - S12
     internal: CheckUse
+    module: CP02
     inputs:
       target_ref: calc_stock_08
       scope_ref: pilot_stores@1
@@ -480,6 +584,12 @@ steps:
         - qr_stock_source_08
         - qr_stock_keys_08
     outputs:
+      schema_version: 1
+      decision_id: use_stock_calc_08_01
+      issuer: cp02.use
+      principal_ref: svc_stock_monitor
+      audience_ref: aud_stock_ops@1
+      policy_rev: policy_rev_17
       target_ref: calc_stock_08
       use: monitoring_evaluation
       required_checks:
@@ -491,7 +601,7 @@ steps:
       reason_code: REQUIRED_CHECKS_PASS
       checked_at: '2026-06-09T08:59:00+08:00'
       valid_until: '2026-06-09T09:15:00+08:00'
-    expect: 许可只覆盖此次分级所需的质量核对，不能用于建立工单。
+    expect: 消费入口由服务端调用 CheckUse，这里记录它的决定。许可只覆盖此次分级所需的质量核对，不能用于建立工单。
 
   - id: S14
     at: '2026-06-09T09:00:00+08:00'
@@ -506,7 +616,8 @@ steps:
       business_at: '2026-06-09T09:00:00+08:00'
     result:
       rule_ref: stockout_high@1
-      state: ACTIVE
+      content_state: APPROVED
+      release_state: ACTIVE
       owner_ref: inventory_operations
       input_contract_ref: stockout_period_pair@1
       effective_from: '2026-06-01T00:00:00+08:00'
@@ -525,6 +636,7 @@ steps:
       - S13
       - S14
     internal: BindFacts
+    module: RUL-03
     inputs:
       contract_ref: stockout_period_pair@1
       analysis_ref: calc_stock_08
@@ -539,7 +651,7 @@ steps:
       current_count: 100
       current: 0.08
       delta_pp: 4
-    expect: 计数分别来自两期合格分母。严禁把 100% 的相对变化代入百分点字段。
+    expect: 事实包由规则服务 RUL-03 登记。计数分别来自两期合格分母。严禁把 100% 的相对变化代入百分点字段。
 
   - id: S16
     at: '2026-06-09T09:00:00+08:00'
@@ -582,6 +694,7 @@ steps:
     needs:
       - S16
     internal: AdvanceIncident
+    module: MON-04
     inputs:
       monitor_ref: mon_stock_day@1
       evaluation_ref: eval_stock_0608_01
@@ -591,16 +704,20 @@ steps:
       alert_ref: alert_stock_0608@1
       domain_event: OPENED
       event:
+        schema_version: 1
+        tenant_id: tenant_chengchuan
         producer: monitoring
         event_id: evt_stock_0608_open_01
-        event_type: alert.opened
+        event_type: monitoring.incident.opened
         event_version: 1
         aggregate_id: alert_stock_0608
         revision: 1
         occurred_at: '2026-06-09T09:00:00+08:00'
         recorded_at: '2026-06-09T09:00:01+08:00'
         payload_ref: alert_stock_0608@1
+        payload_digest: sha256:5b1f0c7e5b1f0c7e5b1f0c7e5b1f0c7e5b1f0c7e5b1f0c7e5b1f0c7e5b1f0c7e
         cause_ref: obs_stock_0608@1
+        chain_depth: 0
         trace_id: trace_stock_08
     expect: 观测、事故和待投事件同事务。重投使用原事件身份。
 
@@ -611,6 +728,7 @@ steps:
       - S03
       - S17
     internal: MatchSubscription
+    module: MON-05
     inputs:
       event_id: evt_stock_0608_open_01
       subscription_ref: sub_stock_ops@1
@@ -619,25 +737,93 @@ steps:
       target_ref: queue_stock_review
       audience_ref: aud_stock_ops@1
       template_ref: stock_ticket@1
-    expect: 当前订阅有效且未静默，移交获准的独立建单流程。
+    expect: 当前订阅有效且未静默，只产生候选。事件不是提交命令，建单要另行提交具名流程。
+
+  - id: S18a
+    at: '2026-06-09T09:00:20+08:00'
+    profile: ticket
+    needs:
+      - S18
+    tool: platform.submit_task
+    version: 1
+    arguments:
+      workflow_ref: stock-investigation-ticket@1
+      inputs:
+        event_id: evt_stock_0608_open_01
+        subscription_ref: sub_stock_ops@1
+        alert_ref: alert_stock_0608@1
+        analysis_ref: calc_stock_08
+      idempotency_key: idem_stock_ticket_flow_0608
+      deadline_at: '2026-06-09T10:00:00+08:00'
+    result:
+      task_ref: task_stock_ticket_01
+      workflow_ref: stock-investigation-ticket@1
+      status: PENDING
+      revision: 1
+      created_at: '2026-06-09T09:00:20+08:00'
+      poll_after: '2026-06-09T09:00:30+08:00'
+      deadline_at: '2026-06-09T10:00:00+08:00'
+    expect: 值班分支按候选提交建单流程。同一事件与订阅重复提交返回原任务，不产生第二条流程。
 
   - id: S19
     at: '2026-06-09T09:00:40+08:00'
     profile: ticket
     needs:
-      - S18
+      - S18a
       - S12
-    internal: renderBody
-    inputs:
+    tool: visualization.render_report
+    version: 1
+    arguments:
       template_ref: stock_ticket@1
-      alert_ref: alert_stock_0608@1
-      analysis_ref: calc_stock_08
       audience_ref: aud_stock_ops@1
-    outputs:
+      format: plain_text
+      mode: ticket_body
+      claims:
+        - claim_id: stock_change
+          kind: comparison
+          text: 6 月 8 日营业在售的门店与 SKU 组合中有 8/100 对缺货，缺货率为 8.0%。6 月 1 日为 4/100 对，缺货率为 4.0%。增加 4.0 个百分点，相对增加 100.0%。
+          evidence_refs:
+            - calc_stock_08
+          evidence_locator: delta_pp
+          value_binding:
+            field: delta_pp
+            value: 4
+            unit: pp
+            decimals: 1
+          slot: summary
+          limitations: []
+        - claim_id: warning_raised
+          kind: observation
+          text: 已触发缺货预警。
+          evidence_refs:
+            - eval_stock_0608_01
+            - alert_stock_0608@1
+          evidence_locator: outcome
+          slot: conclusion
+          limitations: []
+        - claim_id: investigation_request
+          kind: recommendation
+          text: 请核对在售清单、库存同步与可售数量，确认缺货原因。本工单仅请求排查，未发起补货。
+          evidence_refs:
+            - alert_stock_0608@1
+          evidence_locator: alert
+          slot: request
+          limitations:
+            - 只请求排查，不含补货或采购
+    result:
       artifact_ref: ticket_stock_0608@1
+      body_ref: ticket_stock_0608@1
+      manifest_ref: mf_stock_ticket_08
+      template_ref: stock_ticket@1
+      viewer_ref: viewer_stock_ticket_08
+      content_check: PASS
+      evidence_check: PENDING
+      download_allowed: false
+      format: plain_text
+      mode: ticket_body
+      claims_ref: claims_stock_ticket_src@1
       claim_manifest_ref: claims_stock_ticket@1
-      content: 试点门店日末缺货排查。6 月 8 日营业在售的门店与 SKU 组合中有 8/100 对缺货，缺货率为 8.0%。6 月 1 日为 4/100 对，缺货率为 4.0%。增加 4.0 个百分点，相对增加 100.0%。已触发缺货预警。请核对在售清单、库存同步与可售数量，确认缺货原因。本工单仅请求排查，未发起补货。
-    expect: 正文明确为调查，禁止自动下采购单。
+    expect: 工单正文由展示服务按模板 stock_ticket@1 的槽位生成，开头为模板固定的“试点门店日末缺货排查。”，其后依次是三条论断。论断随调用内联提交并登记。正文明确为调查，禁止自动下采购单。
 
   - id: S20
     at: '2026-06-09T09:01:00+08:00'
@@ -690,24 +876,91 @@ steps:
         - alert_stock_0608@1
     expect: 冻结正文与目标队列可见范围后再送审。
 
+  - id: S20a
+    at: '2026-06-09T09:01:30+08:00'
+    profile: ticket
+    needs:
+      - S20
+    internal: RegisterIntent
+    module: ACT-02
+    inputs:
+      event_id: evt_stock_0608_open_01
+      subscription_ref: sub_stock_ops@1
+      purpose: operations_review
+      action: action.create_ticket
+      project_ref: stock_operations
+      target_ref: queue_stock_review
+      audience_ref: aud_stock_ops@1
+      assignee_ref: duty_stock_ops
+      priority: HIGH
+      due_at: '2026-06-09T12:00:00+08:00'
+      manifest:
+        artifact_ref: ticket_stock_0608@1
+        title: 试点门店日末缺货排查
+        evidence_link_target: calc_stock_08
+        quality_ref: qr_stock_ticket_08
+      success_condition: TICKET_CREATED
+      idempotency_key: idem_stock_ticket_0608
+    outputs:
+      intent_ref: int_stock_ticket@1
+      evidence_link_ref: link_stock_calc_08@1
+      digest_ref: digest_stock_ticket_01
+      wait_id: wait_stock_ticket_apr_01
+      state: WAITING_APPROVAL
+    expect: 交付意图由交付服务 ACT-02 登记和保存，编排器只是提交方。标题与受控证据链接随清单冻结。流程随即送审并进入等待。
+
+  - id: S20b
+    at: '2026-06-09T09:01:40+08:00'
+    profile: ticket
+    needs:
+      - S20a
+    tool: platform.get_task
+    version: 1
+    arguments:
+      task_ref: task_stock_ticket_01
+    result:
+      task_ref: task_stock_ticket_01
+      kind: WORKFLOW
+      workflow_ref: stock-investigation-ticket@1
+      status: WAITING_APPROVAL
+      revision: 4
+      created_at: '2026-06-09T09:00:20+08:00'
+      updated_at: '2026-06-09T09:01:30+08:00'
+      deadline_at: '2026-06-09T10:00:00+08:00'
+      poll_after: '2026-06-09T09:02:00+08:00'
+      waits:
+        - wait_id: wait_stock_ticket_apr_01
+          state: WAITING_APPROVAL
+          reason_code: APPROVAL_REQUIRED
+          summary: 等待库存运营负责人批准向调查队列建一张工单
+          resolvable_by: APPROVAL_SYSTEM
+          expires_at: '2026-06-09T10:00:00+08:00'
+    expect: 等待只能由企业审批系统的结论解除。platform.resolve_task 不能提供批准。
+
   - id: S21
     at: '2026-06-09T09:02:00+08:00'
     profile: ticket
     needs:
-      - S20
+      - S20b
     internal: CheckApproval
+    module: CP02
     inputs:
       approval_ref: apr_stock_ticket_01
-      artifact_ref: ticket_stock_0608@1
+      intent_ref: int_stock_ticket@1
+      approved_item: ticket_stock_0608@1
+      digest_ref: digest_stock_ticket_01
       quality_ref: qr_stock_ticket_08
       target_ref: queue_stock_review
       audience_ref: aud_stock_ops@1
-      intent_ref: int_stock_ticket@1
+      claim: true
+      claim_key: idem_stock_ticket_0608
     outputs:
+      status: CLAIMED
       claim_ref: claim_apr_stock_ticket_01
+      issuer: enterprise_approval
       action: action.create_ticket
       max_effects: 1
-    expect: 审批还绑定责任人、项目、优先级、期限和精确请求。提交前实时核验。
+    expect: 审批结论来自企业审批系统，绑定责任人、项目、优先级、期限和精确请求。一次性批准经 ApprovalClaimPort 由 CP02 的审批占用账原子占用。
 
   - id: S22
     at: '2026-06-09T09:05:00+08:00'
@@ -721,6 +974,8 @@ steps:
       approval_ref: apr_stock_ticket_01
       idempotency_key: idem_stock_ticket_0608
       artifact_ref: ticket_stock_0608@1
+      title: 试点门店日末缺货排查
+      evidence_link_ref: link_stock_calc_08@1
       event_id: evt_stock_0608_open_01
       project_ref: stock_operations
       target_ref: queue_stock_review
@@ -739,7 +994,7 @@ steps:
       receipt_ref: rcpt_stock_ticket_created_01
       confirmed_at: '2026-06-09T09:05:00+08:00'
       pending_targets: []
-    expect: 09:02 核准后登记，09:03 仅受理，09:05 才证实目标工单存在。不能承诺补货或解决。
+    expect: 受信步骤调用。09:02 核准后登记，09:03 仅受理，09:05 才证实目标工单存在。不能承诺补货或解决。
 
   - id: S23
     at: '2026-06-09T09:05:10+08:00'
@@ -768,6 +1023,8 @@ steps:
     profile: monitor
     needs:
       - S17
+    skill_refs:
+      - alert-triage@1
     tool: monitoring.get_alerts
     version: 1
     arguments:
@@ -775,7 +1032,7 @@ steps:
       object_key: pilot_stores@1
       from_at: '2026-06-09T08:55:00+08:00'
       to_exclusive: '2026-06-09T09:01:00+08:00'
-      page_size: 20
+      limit: 20
     result:
       items:
         - monitor_ref: mon_stock_day@1
@@ -798,6 +1055,7 @@ steps:
     needs:
       - S12
     internal: CheckUse
+    module: CP02
     inputs:
       snapshot_ref: snap_stock_08
       scope_ref: pilot_stores@1
@@ -817,11 +1075,22 @@ steps:
     profile: audit
     needs:
       - S25
+    skill_refs:
+      - dataset-preparation@1
     tool: processing.join
     version: 1
     arguments:
-      left_ref: ds_store_sku_scope@1
-      right_ref: ds_stock_close@1
+      dataset_refs:
+        - ds_store_sku_scope@1
+        - ds_stock_close@1
+      left_grain:
+        - business_date
+        - store_id
+        - sku_id
+      right_grain:
+        - business_date
+        - store_id
+        - sku_id
       kind: left
       keys:
         - left: business_date
@@ -862,6 +1131,15 @@ steps:
       unmatched_left_rows: 0
       unreferenced_right_rows: 0
       controls_ref: ctrl_stock_match@1
+      controls:
+        - name: distinct_keys
+          unit: key
+          value: 200
+          scope: left
+        - name: distinct_keys
+          unit: key
+          value: 200
+          scope: output
       state: READY
       quality_refs: []
     expect: 以资格清单为左侧，必须一对一全匹配。
@@ -871,6 +1149,8 @@ steps:
     profile: audit
     needs:
       - S26
+    skill_refs:
+      - dataset-preparation@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -880,7 +1160,7 @@ steps:
         - business_date
         - store_id
         - sku_id
-      control_refs:
+      controls_refs:
         - ctrl_stock_match@1
         - ctrl_store_sku_08
     result:
@@ -930,6 +1210,8 @@ steps:
     profile: audit
     needs:
       - S27
+    skill_refs:
+      - dataset-preparation@1
     tool: processing.transform
     version: 1
     arguments:
@@ -975,6 +1257,8 @@ steps:
     profile: audit
     needs:
       - S28
+    skill_refs:
+      - dataset-preparation@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -984,7 +1268,7 @@ steps:
         - business_date
         - store_id
         - sku_id
-      control_refs:
+      controls_refs:
         - ctrl_stock_flags@1
         - ctrl_store_sku_08
     result:
@@ -1034,16 +1318,25 @@ steps:
     profile: audit
     needs:
       - S29
+    skill_refs:
+      - dataset-preparation@1
     tool: processing.aggregate
     version: 1
     arguments:
       dataset_ref: ds_stock_flags@1
+      input_grain:
+        - business_date
+        - store_id
+        - sku_id
       group_by:
         - business_date
         - store_group
+      additivity_basis: METRIC_DEFINITION
+      metric_ref: stockout_rate@1
       empty_group: verified_zero
       population_ref: calendar_store_group@1
-      proof_ref: ctrl_store_sku_08
+      controls_refs:
+        - ctrl_store_sku_08
       measures:
         - fn: sum
           field: is_stockout
@@ -1071,6 +1364,15 @@ steps:
       input_rows: 200
       row_count: 4
       controls_ref: ctrl_stock_groups@1
+      controls:
+        - name: stockout_pairs.sum
+          unit: pair
+          value: 12
+          scope: output
+        - name: eligible_pairs.sum
+          unit: pair
+          value: 200
+          scope: output
     expect: 四个输出分组。已证空组才允许构造零计数。
 
   - id: S31
@@ -1078,6 +1380,8 @@ steps:
     profile: audit
     needs:
       - S30
+    skill_refs:
+      - dataset-preparation@1
     tool: quality.validate_dataset
     version: 1
     arguments:
@@ -1086,7 +1390,7 @@ steps:
       expected_grain:
         - business_date
         - store_group
-      control_refs:
+      controls_refs:
         - ctrl_stock_groups@1
         - ctrl_store_sku_08
     result:
@@ -1137,11 +1441,13 @@ steps:
     needs:
       - S10
       - S31
+    skill_refs:
+      - metric-reconciliation@1
     tool: quality.reconcile_metrics
     version: 1
     arguments:
-      baseline_ref: ds_stock_by_group@1
-      comparison_refs:
+      dataset_refs:
+        - ds_stock_by_group@1
         - ds_stock_rebuilt@1
       metric_ref: stockout_rate@1
       requirement_ref: stock_exact_by_group@1
@@ -1240,4 +1546,4 @@ steps:
         - qr_s30_stock_08
         - ctrl_store_sku_08
         - stock_scope_align_08
-    expect: 验收方按键逐项核对。两条生产路径保留独立版本，原事故和工单不重开。
+    expect: dataset_refs 的首项是基准。验收方按键逐项核对。两条生产路径保留独立版本，原事故和工单不重开。

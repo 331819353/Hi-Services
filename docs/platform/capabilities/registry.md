@@ -4,15 +4,18 @@
 
 ## 如何在同一业务日选中唯一的定义和依赖？
 
-按业务时点选有效发布，再锁定整组依赖。对支付日报重跑时，保留原计划版本和当时的口径。若月度金额在目标宿主上只匹配日比率 v1，停止比较，仅返回已通过相应用途检查的获准月度汇总。[CP08](evaluation.md)提交针对候选清单的评测结论。审批完成后，目录服务复核条件并切换生效绑定。
+按业务时点选有效发布，再锁定整组依赖。对支付日报重跑时，保留原计划版本和当时的口径。若月度金额在目标宿主上只匹配日比率 v1，停止比较，仅返回已通过相应用途检查的获准月度汇总。领域完成内容评审并批准后，把精确版本登记到本模块。[CP08](evaluation.md)提交针对候选清单的发布评测结论。发布批准完成后，目录服务复核条件并切换生效绑定。
 
 | 交接项 | 约定 |
 | --- | --- |
-| 权威对象与主要入口 | 定义版本、工具契约、依赖清单、审批与生效选择。`ResolveRelease` |
-| 领域必须提供的内容 | 校验配置、服务兼容范围、业务生效时间和迁移办法 |
+| 权威对象与主要入口 | 登记类别、领域已批准版本的登记、工具契约、依赖清单、生效状态与生效选择。内部 `ResolveRelease`，公开工具 [`platform.list_refs`](../contracts/README.md#platform-tools) |
+| 不归本模块的内容 | 定义的内容及其 `DRAFT`、`IN_REVIEW`、`APPROVED` 归各领域。本模块不提供草稿和内容评审命令 |
+| 领域必须提供的内容 | 已批准的精确版本及内容摘要、校验配置、服务兼容范围、业务生效时间和迁移办法 |
 | 失效时怎样处理 | 无唯一有效版本就不绑定 |
 | RDE 与平台需要提供的接口或机制 | 工具和 Skill 版本、归属、输入输出、依赖、权限、退役状态 |
 | 首期可用的实现方式 | 代码库清单与自动校验，后续增加搜索及自助接入 |
+
+按 [v0.4 修订决议](../../architecture/revision-v0.4.md#owners)的 O9、[R3–R4](../../architecture/revision-v0.4.md#closure)、[C5](../../architecture/revision-v0.4.md#control) 和 [P9](../../architecture/revision-v0.4.md#protocol) 修订。
 
 **协作模块**　[CP08 评测与变更](evaluation.md) · [CP03 任务编排](orchestration.md)
 
@@ -22,6 +25,63 @@
 
 版本清单在本模块登记。变更前选取哪些回放样本、何时阻断放行以及回滚后处置哪些运行，见[CP08 评测与变更](evaluation.md)。
 
+<a id="states"></a>
+
+### 内容状态与生效状态各有一个主人
+
+| 状态 | 主人 | 取值 | 谁能改 |
+| --- | --- | --- | --- |
+| 内容状态 | 定义所属的**领域** | `DRAFT`、`IN_REVIEW`、`APPROVED` | 领域的受限管理接口。作者、评审人和批准人都在领域内登记 |
+| 生效状态 | **CP01** | `ACTIVE`、`RETIRED`、`REVOKED` | CP01 的受限管理接口 `ActivateRelease`、`RetireOrRevoke`、`RollbackBinding` |
+
+领域只把 `APPROVED` 的精确版本登记到 CP01。已登记而尚未生效的版本在 CP01 只是“已登记”，不是一个生效状态，也不对调用方可见。领域工具需要返回生效状态时读自 CP01，不在本域另存一份。CP01 不保存可编辑的定义内容，只保存内容引用与摘要。
+
+<a id="kinds"></a>
+
+### 登记类别
+
+每个 `definition` 类引用都要有登记类别。类别在 `cp_kind` 登记主人服务和对应的领域表。类别一律写作 `主人服务.类别`，小写加下划线，与各服务目录 `refs` 中的 `source` 逐字相同。
+
+下表是完整清单，共 51 个类别。前 49 个出现在十三份目录的 `refs` 中，后 2 个只由平台内部和令牌声明使用。主人服务保存内容和内容状态，CP01 只保存登记与生效状态。
+
+| 类别 | 主人 | 对应的领域表或对象 | 常见引用字段 | `platform.list_refs` 可发现 |
+| --- | --- | --- | --- | --- |
+| `semantic.metric`、`semantic.dimension`、`semantic.entity`、`semantic.domain`、`semantic.topic`、`semantic.population`、`semantic.relation`、`semantic.time_window` | semantic | [`semantic_object`](../../services/semantic/data-model.md#table-semantic-object)，按类型区分 | `metric_ref`、`dimension_refs`、`object_ref`、`domain_ref`、`topic_ref`、`population_ref`、`time_condition_ref`、`expansion_ref`、`window_ref` | 是 |
+| `data.source`、`data.asset` | data | [`data_source`、`data_asset`](../../services/data/data-model.md#table-data-source) | `source_ref`、`asset_ref` | 是 |
+| `data.object`、`data.file` | data | [`data_object_version`](../../services/data/data-model.md#table-data-object-version)。登记文件版本是其中一种 | `object_ref`、`file_ref` | 是 |
+| `data.query_template`、`data.parse_profile` | data | [`data_query_template`、`data_parse_profile`](../../services/data/data-model.md#table-data-query-template)。取数模板归 DATA-02 | `query_template_ref`、`parse_profile_ref` | 是 |
+| `data.dataset_space` | data | [`data_dataset`](../../services/data/data-model.md#table-data-dataset) 登记的保存目标空间 | `target_space_ref` | 是 |
+| `processing.spec` | processing | [`processing_spec`](../../services/processing/data-model.md#table-processing-spec) | `spec_ref` | 是 |
+| `processing.exclusion_rule`、`processing.output_contract`、`processing.parameter_set`、`processing.environment` | processing | [`processing_definition`](../../services/processing/data-model.md#table-processing-definition)，按种类区分 | `exclusion_ref`、`output_contract_ref`、`parameter_set_ref`、`environment_ref` | 是 |
+| `processing.package` | processing | [`processing_package`](../../services/processing/data-model.md#table-processing-package) | `package_ref` | 是 |
+| `quality.requirement` | quality | [`quality_requirement`](../../services/quality/data-model.md#table-quality-requirement) | `requirement_ref` | 是 |
+| `quality.alignment`、`quality.tolerance` | quality | [`quality_alignment`、`quality_tolerance`](../../services/quality/data-model.md#table-quality-alignment) | `alignment_ref`、`tolerance_ref` | 是 |
+| `analytics.method` | analytics | [`analysis_method`](../../services/analytics/data-model.md#table-analysis-method)。监控、质量和记忆引用同一类别 | `method_ref` | 是 |
+| `analytics.model` | analytics | [`analysis_model_release`](../../services/analytics/data-model.md#table-analysis-model-release)。训练与发布走治理流程 | `model_ref` | 是 |
+| `analytics.path`、`analytics.cohort`、`analytics.backtest_plan`、`analytics.taxonomy`、`analytics.sampling_plan` | analytics | [`analysis_definition`](../../services/analytics/data-model.md#table-analysis-definition)，按类别区分。`analytics.path` 只指漏斗的步骤路径 | `path_ref`（仅 `analytics.funnel`）、`cohort_ref`、`backtest_ref`、`taxonomy_ref`、`sampling_ref` | 是 |
+| `rule.policy`、`rule.scorecard` | rule | [`rule_version`](../../services/rule/data-model.md) | `rule_ref`、`rule_id`、`candidate_rule_ref`、`baseline_rule_ref`、`scorecard_ref` | 是 |
+| `visualization.template` | visualization | [`visualization_template`](../../services/visualization/data-model.md#table-visualization-template)。缺省时由服务端按产物类型选默认模板 | 展示工具入参的 `template_ref` | 是 |
+| `visualization.filter_contract` | visualization | 展示数据模型的 `FilterContract` 版本对象 | `filter_contract_ref` | 是 |
+| `knowledge.source` | knowledge | [`know_source`](../../services/knowledge/data-model.md#table-know-source) | `source_refs` | 是 |
+| `monitoring.definition` | monitoring | [`monitor_definition`](../../services/monitoring/data-model.md#table-monitor-definition) 的候选内容版本 | `definition_ref` | 是。消费它的工具是 `managed`，由流程配置人和受信步骤选取 |
+| `monitoring.detector` | monitoring | [`monitor_detector`](../../services/monitoring/data-model.md#table-monitor-detector) | `detector_ref` | 是 |
+| `monitoring.route` | monitoring | [`monitor_route_definition`](../../services/monitoring/data-model.md#table-monitor-route-definition) | `route_ref` | 是。同上 |
+| `decision.solver` | decision | [`decision_solver`](../../services/decision/data-model.md#table-decision-solver) | `solver_ref` | 是 |
+| `decision.cost_basis`、`decision.risk_profile` | decision | [`decision_cost_basis`](../../services/decision/data-model.md#table-decision-cost-basis)、[`decision_risk_profile`](../../services/decision/data-model.md#table-decision-risk-profile) | `cost_basis_ref`、`risk_profile_ref` | 是 |
+| `decision.choice` | decision | [`decision_choice`](../../services/decision/data-model.md#table-decision-choice)。由 DEC-06 经管理接口 `RegisterChoice` 或 `platform.resolve_task` 登记 | `choice_ref` | 是，只列调用者有权查看的选择。执行入口只接受它 |
+| `action.target`、`action.target_workflow` | action | [`action_target_version`](../../services/action/data-model.md#table-action-target-version) | `target_ref`、`project_ref`、`target_workflow_ref` | 是。执行工具都是 `managed`，由流程配置人和受信步骤选取 |
+| `action.template` | action | `action_target_version` 下的交付模板版本。由监控订阅引用 | 订阅入参的 `template_ref` | 是。同上 |
+| `platform.audience`、`platform.access_policy` | platform，CP02 | 授权判定组策略权威中的受众与访问策略版本，随 `cp_authz_policy` 的策略代次生效 | `audience_ref`、`proposed_audience_ref`、`access_policy_ref` | 是，只列调用者获准使用的受众与策略 |
+| `platform.workflow` | platform，CP01 | `cp_definition` 与 `cp_revision`。具名流程必须列出 `skill_refs` 及版本 | `workflow_ref` | 是 |
+| `platform.skill` | platform，CP01 | `cp_definition` 与 `cp_revision`。内容是 Skill 的 `manifest.yaml` | 流程与模板里的 `skill_refs` | 否。不是工具入参 |
+| `platform.expert_template` | platform，CP01 | `cp_definition` 与 `cp_revision`。内容见[专家模板登记](../../agents/README.md#templates) | 委托令牌声明和场景里的 `template_ref` | 否。由授权端写入令牌，不是工具入参 |
+
+**三种模板互不通用。** 委托令牌声明里的 `template_ref` 指专家模板，类别 `platform.expert_template`。展示工具入参的 `template_ref` 指报告或图表模板，类别 `visualization.template`。监控订阅入参的 `template_ref` 指交付模板，类别 `action.template`。令牌的 `purpose` 与 `template_ref` 声明由 [CP02 入口流水线](authorization.md#entry-claims)取交集，工具入参不能改写它们。
+
+`path_ref` 有两种来历。`analytics.attribution` 的 `path_ref` 是 `result` 类，由 `semantic.get_metric_relationship` 的输出提供，不登记类别。`analytics.funnel` 的 `path_ref` 是已发布的漏斗步骤路径，类别 `analytics.path`。
+
+权威来源仍是各服务目录 `refs` 中的 `source`，本表与它逐字一致。目录检查要求每个 `source` 都能在 `cp_kind` 找到。调用方用 `platform.list_refs` 按类别发现获准版本，只返回 `ACTIVE` 且对调用者当前用途获准的版本。标为“否”的两个类别不是工具入参，不经 `platform.list_refs` 列出。
+
 ### 定义、发布、运行和结果分开存
 
 一项指标可以有多个定义版本。它的一次发布绑定兼容的映射、方法、工具和检查集。每次运行引用确定的发布清单，并补录当时读到的真实快照。发布清单不提前假定未来数据都已到齐。
@@ -30,29 +90,43 @@
 
 | 逻辑表 | 主键与常用字段 | 唯一性、索引及写入约束 |
 | --- | --- | --- |
-| `cp_definition` | `definition_id`，领域、种类、稳定名称、所属域、所有者、敏感级别 | 域内种类和稳定名称唯一，另建别名表处理重名与歧义 |
-| `cp_revision` | `revision_ref`，定义 ID、序号、Schema 版本、内容引用及摘要、作者、状态、有效区间、记录时间、`row_version` | 同一定义和序号唯一。发布后内容只读。状态变化附加审计 |
+| `cp_kind` | 登记类别 `主人服务.类别`、主人服务、对应的领域表、是否可经 `platform.list_refs` 发现 | 类别名唯一。新增类别是管理操作，不由领域运行时创建 |
+| `cp_definition` | `definition_id`，登记类别、稳定名称、所属域、所有者、敏感级别 | 域内类别和稳定名称唯一，另建别名表处理重名与歧义 |
+| `cp_revision` | `revision_ref`，定义 ID、序号、Schema 版本、内容引用及摘要、领域批准记录的引用、生效状态、有效区间、记录时间、`row_version` | 同一定义和序号唯一。只接受领域已批准的版本，登记后内容摘要只读。不保存内容状态。生效状态变化附加审计 |
 | `cp_dependency` | 使用方版本、依赖角色、被依赖版本、是否必需、兼容约束 | 同一来源、角色和目标唯一，按目标反查。发布前验证无非法环 |
-| `cp_review` | `review_ref`，对象版本与摘要、审核角色、审核人、结论、理由、时间、到期 | 按对象、冻结摘要、审核轮次、角色和审核人去重。按策略核实不同自然人的签署人数。重要变更的作者与审核人分离 |
-| `cp_release` | `release_ref`，环境、兼容矩阵、清单摘要、变更单、评测结论与回滚点 | 同一清单与作用范围重复登记返回既有引用。已发布清单不可改写 |
+| `cp_release_approval` | `approval_ref`，发布清单与摘要、批准角色、批准人、结论、理由、时间、到期 | 只记录“是否让这份清单生效”的发布批准，不记录定义内容的评审。按清单、冻结摘要、角色和批准人去重。作者与发布批准人分离 |
+| `cp_release` | `release_ref`，环境、兼容矩阵、清单摘要、变更单、发布评测结论 `release_eval_ref` 与回滚点 | 同一清单与作用范围重复登记返回既有引用。已发布清单不可改写 |
 | `cp_binding` | 作用域、对象、契约主版本、流量组、业务有效区间、记录有效区间、发布引用、代次 | 同一记录时点内，按完整选择键锁定并排除业务区间重叠。保存旧代次供历史核对 |
 
-领域表保存领域定义的真实内容。平台索引保存版本、审批和依赖的引用。若领域已有发布系统，接入时复用其版本和权威状态，平台只绑定通过验收的精确版本，避免双写两个可编辑事实来源。
+领域表保存领域定义的真实内容和内容状态。平台索引保存版本、发布批准、依赖的引用和生效状态。若领域已有发布系统，接入时复用其版本和内容状态，平台只登记已批准的精确版本，避免双写两个可编辑事实来源。
 
 ### 一次定义变更的内部操作
 
 | 操作 | 输入与约束 | 成功结果或失败处理 |
 | --- | --- | --- |
-| `CreateDraft` | 定义种类、基准版、候选内容、Schema 版本、适用范围、责任人、请求键 | 返回新 `revision_ref` 和 `row_version`。未知字段、未登记算法或任意可执行内容拒绝 |
-| `ValidateDefinition` | 候选版本、依赖图、权限模板和标准样例 | 验证类型、单位、时效、依赖、输入输出及反例。返回逐项错误路径，不激活 |
-| `SubmitReview` | 候选版本、预期行版本、内容摘要、评测记录 | 原子冻结候选，进入 `IN_REVIEW`。内容已变则 `VERSION_CONFLICT` |
-| `RecordReview` | 独立的审核身份、对象摘要、结论与期限 | 角色齐备后进入 `APPROVED`。驳回保留原审核快照，修改须派生新草稿 |
-| `ActivateRelease` | 精确清单、环境、范围、有效区间、预期绑定代次 | 锁定同一绑定，复核依赖与审核，事务内更新绑定代次并登记失效事件。冲突不覆盖 |
-| `ResolveRelease` | 主体与用途、对象、环境、业务时点、可知截止、客户端契约集合 | 返回唯一适用且获准的版本清单和限制。业务角色有歧义时澄清。绑定冲突或无兼容版本时停止，由发布负责人修正 |
-| `RetireOrRevoke` | 版本、原因、受影响范围、预期代次及补救要求 | 退役阻止新绑定，撤销立即阻止相关消费和执行。登记待复核依赖清单 |
+| `RegisterApproved` | 登记类别、稳定名称、精确版本、内容引用与摘要、Schema 版本、领域批准记录的引用、适用范围、请求键 | 向领域回查该版本确为 `APPROVED` 且摘要一致后登记，返回 `revision_ref` 和 `row_version`。内容状态不是 `APPROVED`、类别未登记或同版本异摘要时拒绝。重复同摘要返回原登记 |
+| `ValidateRegistration` | 已登记版本、依赖图、权限模板和标准样例 | 验证类型、单位、时效、依赖、输入输出及反例。返回逐项错误路径，不激活 |
+| `RecordReleaseApproval` | 独立的发布批准身份、清单摘要、结论与期限 | 只决定清单能否生效。驳回保留原记录，清单变化须重新批准 |
+| `ActivateRelease` | 精确清单、环境、范围、有效区间、预期绑定代次 | 锁定同一绑定，复核依赖、领域批准、发布批准与 `release_eval_ref`，事务内更新绑定代次，把清单中的版本置为 `ACTIVE` 并登记 `platform.definition.activated` 事件。冲突不覆盖 |
+| `ListRefs` | 登记类别、可选过滤、`limit` 与 `cursor` | 公开为 `platform.list_refs`。只列调用者获准选择的 `ACTIVE` 版本。类别未登记返回 `REF_KIND_UNKNOWN` |
+| `ResolveRelease` | 主体与用途、登记类别与稳定名称、环境、业务时点、可知截止、客户端契约集合 | 请求与响应见[控制端口目录](../contracts/README.md#ports)。返回唯一适用且获准的版本清单和限制。业务角色有歧义时澄清。绑定冲突或无兼容版本时停止，由发布负责人修正 |
+| `RetireOrRevoke` | 版本、原因、受影响范围、预期代次及补救要求 | 退役阻止新绑定，撤销立即阻止相关消费和执行。登记待复核依赖清单，发布 `platform.definition.retired` 或 `platform.definition.revoked` |
 | `RollbackBinding` | 前一稳定版本、兼容性结果、撤权清单和当前代次 | 重新验证旧版适用且未被撤销后建立新绑定记录。历史运行与已生效操作不倒退 |
 
-配置提交流程为 `DRAFT → IN_REVIEW → APPROVED → ACTIVE → RETIRED`。驳回在工作项上回到草稿，已送审版本保留冻结状态与驳回记录。撤销适用于已发布和已退役版本，进入 `REVOKED` 后禁止复用，仍在审核的候选也可中止。曾经退役的版本若需再启用，应对不可变内容重新审核并形成新发布或新的获准绑定。被撤销的内容不能仅因切换绑定恢复使用。此流程只约束平台发布资格。领域内规则的业务生效、Dataset 的 `READY` 和操作的 `SUCCEEDED` 分别判断。
+<a id="transitions"></a>
+
+一个版本先在领域内走完 `DRAFT → IN_REVIEW → APPROVED`，再在 CP01 走 `ACTIVE → RETIRED`，任一生效状态都可进入 `REVOKED`。前半段的每条迁移由领域在自己的数据模型页写明入口。后半段的入口如下，没有列出的迁移不存在。
+
+| 迁移 | 入口 | 条件 |
+| --- | --- | --- |
+| 领域 `APPROVED` → CP01 已登记 | 管理接口 `RegisterApproved` | 领域发布负责人调用。CP01 回查内容状态与摘要 |
+| 已登记 → `ACTIVE` | 管理接口 `ActivateRelease`。追溯生效时同一接口 | 依赖、领域批准、发布批准和 `release_eval_ref` 均有效，绑定代次匹配 |
+| `ACTIVE` → `RETIRED` | 管理接口 `RetireOrRevoke`。计时器，有效区间到期或弃用并存窗口结束 | 不再给新任务绑定，在途运行按兼容范围核实 |
+| `ACTIVE`、`RETIRED` → `REVOKED` | 管理接口 `RetireOrRevoke`。事件，领域发布的内容撤回或 CP08 的关键回归冻结请求 | 立即阻止相关消费和执行，提高失效代次 |
+| 绑定回到前一稳定版本 | 管理接口 `RollbackBinding` | 建立新绑定记录，不改写历史。被撤销的版本不能借此恢复 |
+| 已登记 → 注销 | 管理接口 `RetireOrRevoke` | 尚未生效的登记被领域撤回批准时注销，不产生生效事件 |
+
+曾经退役的版本若需再启用，应由领域对不可变内容重新批准并形成新的登记与发布。`REVOKED` 是终态。领域内容被改回草稿不会改变已登记版本，因为登记的是不可变的精确版本。此流程只约束平台生效资格。领域内规则的业务生效、Dataset 的 `READY` 和操作的 `SUCCEEDED` 分别判断。
 
 <a id="boundary"></a>
 
@@ -66,7 +140,7 @@
 
 ### 方法发布和宿主绑定独立变更
 
-[方法包](../../skills/README.md#portable)登记标准操作依赖。平台单独登记宿主及环境、受信客户端、业务模板或指定操作、允许的版本集合、输出范围、接入适配修订、审核和有效期。每个部署使用独立绑定。适配器按绑定解析宿主本地名称，标准契约的身份始终由领域操作名和版本决定。
+[方法包](../../skills/README.md#portable)登记标准操作依赖。Skill 的 `manifest.yaml` 是方法前置条件与核验要求的唯一来源，按 `platform.skill` 类别登记版本。具名流程按 `platform.workflow` 类别登记，它的 `workflow.yaml` 必须列出 `skill_refs` 及精确版本，发布前校验流程片段的 `requires` 与这些清单[生成的结果一致](orchestration.md#method-source)。平台单独登记宿主及环境、受信客户端、业务模板或指定操作、允许的版本集合、输出范围、接入适配修订、审核和有效期。每个部署使用独立绑定。适配器按绑定解析宿主本地名称，标准契约的身份始终由领域操作名和版本决定。
 
 禁用某宿主时停用相应绑定，撤销该宿主的访问并核对在途操作。其他绑定与方法发布版本不随之失效。若撤销的是公共方法本身，则按实际依赖反查受影响的所有宿主。启用新宿主前以[跨宿主验收](../acceptance.md#hosts)核对相同契约及拒绝路径。
 
@@ -98,16 +172,34 @@ external_delivery: deny
 | 变更 | 发布策略与验证 |
 | --- | --- |
 | 修正展示文案 | 使用新模板版本，复用仍相容的计算，对新内容做证据与受众核验 |
-| 增加可选返回字段 | 若旧宿主拒绝额外字段，继续提供原投影或通过新契约协商。不得强推新字段 |
+| 增加可选返回字段 | 兼容变更，记入工具的 `revision`。消费方应忽略未知输出字段。旧宿主确实拒绝额外字段时，在其绑定上继续提供原投影 |
 | 缺货定义从库存等于零改成低于安全线 | 新指标或定义版本，重新确定时间、门店选择、样本、对账和预警范围。旧版报告仍可解释 |
-| 从按日比例扩展到月度金额 | 宿主选择 [`analytics.trend`](../../services/analytics/contracts/README.md#trend) 的版本 2，旧版比较保留。金额用原始单位的差额 |
+| 从按日比例扩展到月度金额 | 宿主选择 [`analytics.trend`](../../services/analytics/contracts/README.md#trend) 的版本 2，旧版比较保留。金额差用最小货币单位的 `delta_minor` |
 | 新增供应商接口 | 连接器完成类型、快照、超时、成本和权限对照测试后登记。语义映射重新证明可比性 |
 | 需要写入补货系统 | 新动作单独评审目标能力、审批、幂等和确认标准。登记工单的许可不覆盖采购 |
 
 发布时保存环境、版本、宿主与契约兼容矩阵、样例基准、例外及批准时间。先隔离回放，再启用只读范围，之后才考虑有外部效果的分支。回滚先冻结新增影响，再逐笔核对未决操作。
 
+<a id="compat"></a>
+
+### 版本、修订与弃用
+
+| 规则 | 内容 |
+| --- | --- |
+| 输入严格 | 服务端拒绝未知字段、未登记的枚举值和类型不符的入参，返回 `INVALID_ARGUMENT`。不猜测、不静默丢弃 |
+| 输出宽容 | 消费方忽略不认识的输出字段。遇到不认识的枚举值按不可用处理 |
+| 兼容变更 | 新增可选输出字段、放宽输出的可选性说明、补充描述。主版本不变，工具的 `revision` 加一，缺省为 1 |
+| 破坏性变更 | 删除或改名字段、收紧输入、新增必填输入、改变语义、单位、空值含义、错误处理或副作用。需要新的主版本 `version` |
+| 弃用通知 | 先在 CP01 把旧版本标为弃用并写明替代版本与截止日，向已绑定的宿主和流程负责人发通知 |
+| 并存窗口 | 新旧主版本并存不少于一个发布周期且不少于 90 天，取较长者 |
+| 退役 | 旧版本调用量归零或并存窗口到期后进入 `RETIRED`。安全原因的撤销不受窗口限制，直接 `REVOKED` |
+
+**首个生产激活之前**　在 CP01 出现首个生产环境的激活记录之前，各工具的 v1 可以就地修订，不为未上线的 v1 保留兼容，也不累加 `revision`。`analytics.trend` 的 v1 与 v2 并存关系保留。首个生产激活之后，一律按上表执行。`evaluation` 等非生产环境的激活不算首个生产激活。
+
 ## 验收与故障注入
 
 7 月 3 日登记追溯到 6 月 1 日的新定义 B。以 6 月 8 日为业务时点，按 6 月 9 日已知信息仍选 A，按 7 月 4 日回算选 B。随后撤销 A，重放只能查获准的历史依据。并发启用同一旧代次的两个候选，至多一个成功。
 
-[P-09](../acceptance.md#P-09) · [RT01](../acceptance.md#RT01)。
+再验证状态主责。领域把一个仍在 `IN_REVIEW` 的版本交给 `RegisterApproved`，应被拒绝。领域把已生效版本的工作稿改回草稿，CP01 的 `ACTIVE` 版本不受影响。
+
+[P-09](../acceptance.md#P-09) · [P-13](../acceptance.md#P-13) · [P-16](../acceptance.md#P-16) · [RT01](../acceptance.md#RT01)。

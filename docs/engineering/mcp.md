@@ -2,9 +2,11 @@
 
 [文档首页](../README.md) · [工程总览](README.md) · [统一契约](contracts.md) · [外部接入](../agents/host-integration.md#paths) · [平台分派](../platform/contracts/README.md#dispatch) · [宿主映射](deerflow.md#mapping)
 
-**设计范围**　建议先建一套 `hi-mcp`，在同一信任范围内提供一个稳定入口。各服务维护自己的操作契约，平台审核可用版本。MCP 可独立发版及扩容，将来按权限、网络与故障影响范围拆分部署。
+**设计范围**　MCP Server 的形态是一个纯协议层的 `hi-mcp` 加一个承载领域模块的 `hi-api`。`hi-mcp` 只做协议转换并把请求交给 `hi-api`。鉴权、选版、质量许可和预算属于 CP02 提供的入口流水线，由 `hi-api` 装配。各服务维护自己的操作契约，平台审核可用版本。MCP 可独立发版及扩容，将来按权限、网络与故障影响范围拆分部署。
 
-[部署取舍](#boundary) · [协议矩阵](#protocol) · [目录](#layout) · [契约生成](#generate) · [注册](#register) · [发现与选版](#discovery) · [身份](#trust) · [风险与准入](#guard) · [完整调用](#call) · [组合](#composition) · [错误与重试](#errors) · [断线与取消](#cancel) · [部署与发布](#deployment) · [运维](#operations) · [验收与依据](#acceptance)
+**修订依据**　本页已按 [v0.4 修订决议](../architecture/revision-v0.4.md)修订。目录规模为 76 个领域工具、77 组领域契约，另有 5 个平台工具。工具分 `autonomous` 与 `managed` 两种模式，`managed` 工具不向宿主的工具发现暴露。与决议冲突的表述以决议为准。
+
+[部署取舍](#boundary) · [协议版本](#protocol) · [目录](#layout) · [契约生成](#generate) · [注册](#register) · [发现与选版](#discovery) · [名称改写](#naming) · [身份](#trust) · [风险与准入](#guard) · [完整调用](#call) · [组合](#composition) · [错误与重试](#errors) · [断线与取消](#cancel) · [部署与发布](#deployment) · [运维](#operations) · [验收与依据](#acceptance)
 
 <a id="boundary"></a>
 
@@ -31,7 +33,7 @@
 | 已确定口径的日比率比较 | 6／4 | 23,345 B |
 | 独立查一个指标的定义 | 1／1 | 2,804 B |
 
-以 `name`、`description`、`inputSchema`、`outputSchema` 产生紧凑 UTF-8 JSON 数组。未计外层报文、压缩和分页。这是规格大小，模型使用量、调用延迟和流量仍需实测。全目录一行只作体积基准，各阶段的可建设集合也不能直接当成授权集合。
+以 `name`、`description`、`inputSchema`、`outputSchema` 产生紧凑 UTF-8 JSON 数组。未计外层报文、压缩和分页。这是规格大小，模型使用量、调用延迟和流量仍需实测。全目录一行只作体积基准，各阶段的可建设集合也不能直接当成授权集合。表中只统计领域工具，五个平台工具另计。全目录里的 `managed` 工具不进入任何宿主的发现结果，宿主实际可见的上限小于 76。
 
 **不额外堆一层转发**　若已有不可替换的领域 MCP，先验证租户、版本和错误对照，以明确来源接入。对本平台新服务，沿用服务 API，避免同时维护十二套协议端及一层 MCP 聚合器。
 
@@ -39,28 +41,28 @@
 
 <a id="protocol"></a>
 
-## 两代协议各有独立的接入条件
+## 协议版本以实测为准，首期只维护一代入口
 
-新接入的设计目标为 `2026-07-28`，另保留 `2025-11-25` 兼容路径。下表描述规范要求及本方案选择。真实可用版本需要逐个 SDK、客户端、授权方式和传输组合验证。
+本方案不预先指定 MCP 协议版本。**协议版本以接入时 SDK 与宿主实际支持的已发布版本为准，首期只维护一代协议入口。** 选定时在发布清单里登记协议版本、SDK 版本和已验收的宿主组合。下表对照两代规范的行为差异，供选定时参考。表中的版本号、方法名和错误码均未经验证，本页其余位置出现的 `2026-07-28` 只是示意。
 
-| 行为 | 新接入目标　2026-07-28 | 旧宿主兼容　2025-11-25 |
+| 行为 | 无会话的一代，示意为 2026-07-28 | 先协商的一代，示意为 2025-11-25 |
 | --- | --- | --- |
 | 启动 | 服务端必须实现 `server/discover`，客户端可先查或直接请求 | `initialize` 协商后送 `notifications/initialized` |
 | 协议状态 | 每次请求携带版本及客户端能力，无协议会话。工具清单可按授权变化 | 依协商版本处理。若核发会话识别，按规格传回。每次 HTTP 都重验授权 |
 | 远端传输 | 一个 Streamable HTTP POST 端点，回 JSON 或 SSE。请求头与正文一致 | Streamable HTTP 协商后按旧规格处理 POST、GET 及可选会话 |
 | 清单刷新 | `server/discover` 和 `tools/list` 完成结果须提供缓存提示。需要推送才另开 `subscriptions/listen` | 只在已宣告支持时处理清单变更通知 |
-| 取消 | HTTP 客户端断开即视为取消当前请求。stdio 用 `notifications/cancelled` | HTTP 断线不自行解读为取消。依旧版取消通知处理 |
+| 取消 | HTTP 客户端断开即视为取消当前请求。stdio 用 `notifications/cancelled` | HTTP 断线不自行解读为取消。依该代的取消通知处理 |
 | 工具结果 | 本方案使用 `resultType: complete`。成功结果按所选输出结构验收 | 沿用该版结果封装，保留相同业务对象 |
 
 ### 接入政策
 
-1. **先核对宿主**　对 Python SDK、DeerFlow 和外部客户端逐对验收。能完整支持新版者接 `/mcp`。如现有宿主只支持旧版，可先接兼容入口。未验证前不得宣称已支持。
-2. **旧版可单独上下线**　建议在另一个主机名提供同样的 `/mcp` 路径，明确登记可用宿主和受众。两版共用操作目录和分派规则。避免将任意 400 错误解读成自动降版的要求。
-3. **先启用工具**　新版提供 `server/discover`、`tools/list`、`tools/call`。先不宣告订阅、资源、提示词、互动补参或任务扩充。宿主要补问时由自己的交互流程处理。
+1. **先核对宿主，再定版本**　对 Python SDK、DeerFlow 和外部客户端逐对验收，选出首批宿主都实际支持的一代已发布协议，只实现这一代的 `/mcp` 入口。未验证前不得宣称已支持。
+2. **第二代入口是后续决定**　出现必须接入而只支持另一代的宿主时，再评审是否增加第二个入口。增加时用另一个主机名提供，明确登记可用宿主和受众，两代共用操作目录和分派规则。避免将任意 400 错误解读成自动降版的要求。
+3. **先启用工具**　只提供发现、列举和调用。先不宣告订阅、资源、提示词、互动补参或协议自带的任务扩充。长操作用平台的挂起结果和 `platform.get_task`，见[取消与长操作](#cancel)，不依赖协议的任务能力。宿主要补问时由自己的交互流程处理。
 
-**不要混用报文**　新版每个请求的 `params._meta` 都须提供协议版本及客户端能力。这两项由 MCP 客户端处理。`server/discover` 可不先调用，直接列举或调用也要完整验证同一份授权。
+**不要混用报文**　按所选一代的规范处理协议元数据，这由 MCP 客户端负责。无论是否先做发现，直接列举或调用也要完整验证同一份授权。
 
-**副本一致性**　新版规格禁止依连接或同一连接上的先前调用改变工具集合。两个副本接到相同授权和相同有效目录时，应提供相同、排序稳定的结果。
+**副本一致性**　不依连接或同一连接上的先前调用改变工具集合。两个副本接到相同授权和相同有效目录时，应提供相同、排序稳定的结果。
 
 <a id="layout"></a>
 
@@ -71,7 +73,7 @@ apps/mcp/
 ├── pyproject.toml   uv.lock   Containerfile
 ├── src/hi_mcp/
 │   ├── bootstrap/                 身份、依赖注入、启动和排空
-│   ├── protocol/                  新旧版报文、错误与能力
+│   ├── protocol/                  所选一代协议的报文、错误与能力
 │   ├── transports/                Streamable HTTP 与受管 stdio
 │   ├── catalog/                   制品索引、加载及原子切换
 │   ├── discovery/                 授权视图、排序、分页
@@ -85,7 +87,7 @@ apps/mcp/
 
 ### 三条能在评审中判断的依赖规则
 
-- `protocol` 只做报文转换。`discovery` 和 `invocation` 依赖本包端口，启动器才选定 SDK、传输及平台实现。避免让领域方法依赖 MCP SDK。
+- `protocol` 只做报文转换。`discovery` 和 `invocation` 依赖本包端口，把授权视图与分派交给 `hi-api` 的入口流水线，自己不做授权判定。入口流水线是 CP02 的一部分，放在 `control/authorization/entry/`，不是第九个控制模块。启动器才选定 SDK、传输及平台实现。避免让领域方法依赖 MCP SDK。
 - `hi-mcp` 不能导入领域私有程序、ORM、数仓驱动或 DeerFlow。`hi-api` 及服务之间不经 MCP 回调。`SKILL.md` 由宿主加载。
 - 建议沿用 Python、uv 和官方 SDK。以保留原 Schema 和结构化结果为前提。优先选低阶清单与调用处理器，避免逐工具手写装饰器再推导字段。
 
@@ -102,15 +104,18 @@ apps/mcp/
 | `name`、`version` | 索引键为 `(analytics.trend, 2)`。对外 `name` 为 `analytics.trend` | 主版本、精确修订、兼容宿主和选版条件 |
 | `description` | 使用已审查的工具说明，叙明两个日历窗口及变化量 | 内部作业指令、权限及服务位置 |
 | `inputSchema` | 保留日期窗口、必填项、列举和封闭对象 | 正式服务另验顺序、完整月份、用途及样本资格 |
-| `outputSchema` | 同一份输出约束供 MCP 与 OpenAPI 使用 | 金额的 `delta_absolute` 和比率的 `delta_pp` 互斥，须完整保留条件 |
+| `outputSchema` | 同一份输出约束供 MCP 与 OpenAPI 使用 | 金额的 `delta_minor` 和比率的 `delta_pp` 互斥，须完整保留条件。金额用最小货币单位的整数并带 `currency` |
 | `example`、`errors` | 产生正例及失败验收依据，经审查后加入反例 | 服务诊断与外部失败码映射 |
 | `module`、`phase`、`operation` | 建立归属、建设阶段与风险审核索引 | 不得据此直接授权。需另验 `readOnlyHint` 等提示是否符合实际副作用 |
+| `mode`、`execution`、`refs` | `managed` 工具不生成面向宿主的发现条目。`async_capable` 工具的描述加上公共挂起结果。`refs` 写入描述，说明每个引用字段的类别与来源 | `authorization` 类引用只出现在 `managed` 工具。`result` 类的来源工具确实返回该字段 |
 
 ### 构建时要挡住哪些问题
 
 1. **目录**　安全解析 YAML，拒绝重复键。依 `catalog.schema.json` 验证，另查名称前缀、模块归属和跨文件联合唯一性。工具名称按大小写精确比对。
 2. **业务对象**　分别验输入、输出 Schema 及示例。采用 Draft 2020-12，明确验证日期和时区。拒绝未知远端 `$ref`，限制引用深度、结构大小、正则与组合分支成本。
 3. **跨入口**　55 组既有版本含组合或条件限制。沿用同一组反例测试原文、MCP 描述和 OpenAPI。宿主无法保留条件时，只开放已验证的替代入口或停用该分支。
+4. **引用与模式**　每个以 `_ref`、`_refs`、`_id` 结尾的输入字段都在 `refs` 中声明类别和来源，缺声明即失败。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。工具的 `errors` 只列领域码，通用码隐含适用。
+5. **名称**　按[名称改写](#naming)的规则预先生成 `service__tool` 映射并检查可逆性，标准名自身含 `__` 即失败。
 
 **交付形式**　建议按领域交付 `tools.json`、`manifest.json` 和测试报告。清单记录修订、依赖、生成器版本及各文件摘要。部署地址、批准和范围在发布时另行绑定。结构性投影可以自动化，方法、风险和业务反例仍由人负责。
 
@@ -170,15 +175,38 @@ allowed_purposes: [regional_operations]
 
 ### 精确选版放在哪里
 
-- **授权时**　受信接入系统依已验证的宿主、租户、主体、用途、范围和兼容性，匹配模板或最小单项清单。CP01 选定唯一发布组合。建议由授权记录关联该组合的精确引用和代次。
-- **请求时**　以本次验证的授权解析该引用，与部署允许清单和当前策略求交集。同一授权中同名只留一版。需要两版时分别取得不同的核准授权。无解或多解都不猜版本。
+- **登记**　[专家模板](../agents/README.md#templates)及它与用途的绑定登记在 CP01。接入绑定写明该宿主可用的模板、用途和可提交的具名流程。
+- **授权时**　授权端依已验证的宿主、租户、主体和兼容性，核对主体能否以该用途使用该模板，把 `purpose` 与 `template_ref` 两项声明写入委托令牌。没有模板的单项直调 `template_ref` 为空，按最小单项清单处理。CP01 选定唯一发布组合。
+- **请求时**　CP02 的入口流水线以令牌中的声明为准，取模板工具上限、用途绑定、主体权限、部署允许清单和当前策略的交集，再去掉 `managed` 工具。同一令牌内同名只留一版。需要两版时换取另一组声明的令牌，不必另建 OAuth 客户端。无解或多解都不猜版本。
+- **同一客户端多个用途**　一个 OAuth 客户端可以承载多个用途，每个用途换取各自声明的令牌，不按用途增加客户端或安装项。做不到声明传递的宿主，在 CP01 把接入绑定固定为单一用途和单一模板，只开放这一种。
 - **换版时**　新授权可指向新代次。旧授权只准继续其仍有效的原修订。退役、撤权及安全停用各自判定。禁止因新副本上线，在旧请求背后直接替换字段含义。
 
 ### 分页、缓存与清单变更
 
-按标准名称排序，`nextCursor` 绑定授权范围、目录修订、位置与期限。过期或跨范围请求拒绝并重新列举。空字符串也可能是合法游标。新版完成结果建议先用 `cacheScope: private`、`ttlMs: 0`，跨授权不得共用。内部只共用不可变描述，时效提示不能延长权限。
+按标准名称排序，`nextCursor` 绑定授权范围、目录修订、位置与期限。过期或跨范围请求拒绝并重新列举。空字符串也可能是合法游标。所选协议支持缓存提示时，完成结果建议先用 `cacheScope: private`、`ttlMs: 0`，跨授权不得共用。内部只共用不可变描述，时效提示不能延长权限。
 
-**避免并发污染**　两个请求可落到任意副本。每次从唯读索引产生独立视图，不更改全域 SDK 工具表。若宿主限制名称字符，使用经验证的可逆别名表。用来源区分同名入口，碰撞时停用。
+**避免并发污染**　两个请求可落到任意副本。每次从唯读索引产生独立视图，不更改全域 SDK 工具表。若宿主限制名称字符，按下一节的确定性规则改写。用来源区分同名入口，碰撞即拒绝装配。
+
+领域工具自身的分页统一用 `limit` 与 `cursor`，游标失效或不属于本次查询时返回 `CURSOR_INVALID`。协议层的 `nextCursor` 只用于工具清单。
+
+<a id="naming"></a>
+
+## 带点号的工具名在函数调用宿主上怎样改写
+
+标准工具名是 `service.tool`，例如 `analytics.trend`、`platform.submit_task`。不少函数调用接口只接受字母、数字、下划线和连字符，点号会被拒绝或被模型悄悄改掉。改写用一条确定性规则，不靠各宿主自行约定。
+
+| 规则 | 内容 |
+| --- | --- |
+| 标准名的形状 | 恰好一个点号。点号两侧只含小写字母、数字和单个下划线，不以下划线开头或结尾，不含连续两个下划线。契约构建时检查 |
+| 正向映射 | 把点号换成两个下划线。`analytics.trend` 写成 `analytics__trend`，`semantic.get_metric_definition` 写成 `semantic__get_metric_definition` |
+| 反向映射 | 在首个 `__` 处切开，前段是服务名，后段是工具名。因标准名不含 `__`，映射一一对应 |
+| 宿主前缀 | 宿主自动加的服务器前缀不属于映射。适配器登记确切前缀，反向时先精确剥离登记过的前缀，再做反向映射。不按猜测删前缀 |
+| 碰撞 | 改写后的名称与同一可见集合里的任何其他工具相同，含宿主本地工具和其他 MCP 服务端的工具，或反向映射得不到唯一的已登记标准名，拒绝装配这组工具。不靠调整加载顺序修复 |
+| 长度 | 改写后超过宿主的名称长度上限时拒绝装配，不截断 |
+| 线上报文 | `tools/call` 的 `name` 始终是标准名。改写只存在于模型可见的函数名与适配器之间 |
+| 版本 | 名称不带主版本后缀。版本由令牌声明和发布绑定选定 |
+
+映射表由 `tooling/contracts/` 随工具描述一并生成，记入发布清单并带摘要。宿主适配器只加载这张表，不自己推导。
 
 <a id="trust"></a>
 
@@ -190,42 +218,51 @@ allowed_purposes: [regional_operations]
 
 | 边界 | 接收的证据 | 在这一层确认 |
 | --- | --- | --- |
-| Agent → `hi-mcp` | 每次 HTTPS 请求的资源授权。受信平台另有已登记宿主和用途 | 验来源、发行者、目标受众、有效期、权限与撤销。核对 `Origin`，拒绝不合法的来源 |
-| `hi-mcp` → `hi-api` | MCP 自身的工作负载身份及另行签发给 API 的限域委托 | 保留下游可验证的最终主体、作用域与原授权关联。禁止转发客户端的 MCP 存取令牌 |
-| `hi-api` → 分析服务 | 由受信入口建立的 `CallContext`，以及已解析的操作绑定 | 重新检查数据对象、策略、质量、预算、时限和实际服务能力。若跨进程，为下一跳另验委托 |
+| Agent → `hi-mcp` | 每次 HTTPS 请求的资源授权，令牌带 `purpose` 与 `template_ref` 声明 | 协议层只验来源、发行者、目标受众和有效期，核对 `Origin`，拒绝不合法的来源。权限与撤销的判定交给 `hi-api` |
+| `hi-mcp` → `hi-api` | MCP 自身的工作负载身份及另行签发给 API 的限域委托 | 保留下游可验证的最终主体、声明、作用域与原授权关联。禁止转发客户端的 MCP 存取令牌。入口流水线在这里完成授权判定、选版和模式过滤 |
+| `hi-api` → 分析服务 | 由入口流水线建立的 `CallContext`，以及已解析的操作绑定 | 重新检查数据对象、策略、预算、时限和实际服务能力，在消费入口调用 `CheckUse` 核验质量使用许可。若跨进程，为下一跳另验委托 |
 
 新远端入口按 MCP OAuth 规范作为资源服务器，公开 RFC 9728 所需的受保护资源元数据。未认证时以 401 及相应挑战引导。stdio 仅供受管本机进程，以受保护的启动环境建立身份，stdout 专供协议。
 
 **三类信息分开**　协议 `_meta` 只处理协议字段。`arguments` 只放操作允许的业务参数。平台另存精确发布修订、步骤绑定及业务提交键，不能扩充封闭的 `CallContext`。令牌、明细和原始授权信息不进模型上下文。
 
-调用前由受信入口按[控制层上下文](control.md#context)组装 `CallContext`。`clientInfo` 描述客户端能力，不能证明操作者身份。外部访问令牌只面向本入口，调用下游时重新取得面向受控 API 的限域委托。
+调用前由入口流水线按[控制层上下文](control.md#context)组装 `CallContext`。必填 `call_id`、`tenant_id`、主体、用途和截止时间。`run_id`、`step_id`、`attempt_id`、`delegation_ref`、`budget_ref` 可选，直调可以不带。`tenant_id` 取自部署配置并与通道封套核对，本方案按每家企业单租户部署。`clientInfo` 描述客户端能力，不能证明操作者身份。外部访问令牌只面向本入口，调用下游时重新取得面向受控 API 的限域委托。
 
 <a id="guard"></a>
 
 ## 不同风险的操作如何进入同一入口
 
-生成描述只解决“能表达什么”。平台先按部署身份、授予的版本、宿主可传递的证据和实际执行能力求交集。`hi-mcp` 通过 `hi-api` 获取授权视图与受信分派，不能登录控制库、读取审批正文或自行签发用途许可。调用时由 API 和服务端再核。未完成 `tools/list` 的客户端也须通过相同检查。
+生成描述只解决“能表达什么”。每个工具在契约里声明 `mode`，入口按模式分两条路。`hi-mcp` 通过 `hi-api` 获取授权视图与受信分派，不能登录控制库、读取审批正文或自行签发用途许可。调用时由 API 和服务端再核。未完成 `tools/list` 的客户端也须通过相同检查。
 
-| 请求路径 | 开放前要证明的能力 | 即使工具已可见也要阻断的情况 |
-| --- | --- | --- |
-| 指标查询、目录和状态读 | 最终主体可验证，按精确对象裁剪结果。状态查询独立授权 | 不得以知道 `operation_id`、缓存命中或猜到名称为由返回他人动作 |
-| 查询、分析、加工、展示等计算 | 预算、用途和必需的任务绑定可核实。长作业有查账责任方 | `data.query` 必须使用获准计划。`visualization.export` 重新核受众和格式。产物不可因属 `compute` 被自动视为可下载 |
-| `processing.run_python` | 任务已核准隔离环境、受限输入、执行限制及产物检查，MCP 只转受控操作 | 宿主有本地终端、文件或代码执行工具均不能替代平台隔离。禁止退回宿主执行 |
-| 记忆、监控和知识的八项写入 | 受信调用组件提供[预登记的业务身份](contracts.md#mutations)。按分支另核许可、批准和预期版本 | 不能用连接、模型生成的键、前一条消息中的“同意”或其他入口的批准冒充登记 |
-| `processing.create_dataset@1` | 授权已关联可验证的精确保存请求。API 能在受信侧唯一还原该记录和摘要 | 仅能提供四个业务参数且无绑定时不开放。禁止用 `_meta`、自造参数、最近一次查询或会话状态补齐 |
-| 六项执行 | 单独核准执行范围、目标能力、意图及批准。查账走另一只读操作 | 模板仅允许核稿、查状态或提交托管任务时，均不能推导出 `action.*` 执行权 |
+| 模式 | 覆盖的操作 | 宿主的发现结果 | 谁能调用 |
+| --- | --- | --- | --- |
+| `autonomous` | 全部 `read` 与 `compute`，只写调用者本人范围的 `write`，以及只读的 `action.get_task_status` | 按令牌声明与授权求交集后呈现 | 获准宿主直接调用，服务端逐次鉴权并核验质量使用许可 |
+| `managed` | 全部 `execute`，以及影响共享对象的 `write` | 不呈现。猜到名称直接调用也得到与未知工具一致的不可见回应 | 只由托管任务中的受信步骤经受控 API 调用 |
+| 平台工具 | `platform.list_refs`、`platform.get_task`、`platform.cancel_task`、`platform.submit_task`、`platform.resolve_task` | 按接入绑定呈现。前三个属 P0，后两个属 P1 | 获准宿主直接调用。它们是宿主通往 `managed` 工具的唯一途径 |
 
-### 获授权的直调与转交
+| 请求路径 | 模式 | 开放前要证明的能力 | 即使工具已可见也要阻断的情况 |
+| --- | --- | --- | --- |
+| 指标查询、目录和状态读 | 自主 | 最终主体可验证，按精确对象裁剪结果。状态查询独立授权 | 不得以知道 `operation_id`、缓存命中或猜到名称为由返回他人动作 |
+| 查询、分析、加工、展示等计算 | 自主 | 预算与用途可核实。长作业声明为 `async_capable`，有查账责任方 | `data.query` 必须使用获准计划。`visualization.export` 重新核受众和格式。产物不可因属 `compute` 被自动视为可下载 |
+| `processing.run_python` | 自主，限专用模板 | 任务已核准隔离环境、受限输入、执行限制及产物检查，MCP 只转受控操作 | 宿主有本地终端、文件或代码执行工具均不能替代平台隔离。禁止退回宿主执行 |
+| 只写本人范围的写入，如 `memory.save_context`、`memory.record_feedback` | 自主 | 必带 `idempotency_key`。留存许可由服务端按策略判定，不要求调用方提供 `permit_ref` | 不能借本人范围的写入改动共享对象或他人记录 |
+| 影响共享对象的写入，含创建与停用监控、订阅、发布案例、保存共享数据集、登记共享案例候选 | 托管 | 具名流程已登记，受信步骤持有[预登记的业务身份](contracts.md#mutations)和所需的授权类引用 | 不向宿主暴露。不能用连接、模型生成的键、前一条消息中的“同意”或其他入口的批准冒充登记 |
+| 六项执行 | 托管 | 交付意图由受信步骤经 ACT-02 的 `RegisterIntent` 登记，批准经企业审批系统取得并在 ACT-03 一次性占用。查账走只读的 `action.get_task_status` | 模板仅允许核稿、查状态或提交托管任务时，均不能推导出 `action.*` 执行权。宿主不能自填 `intent_ref`、`approval_ref`、`permit_ref` |
 
-- **日常使用**　外部 Agent 有独立授权与合法前置引用时，可直接使用对应操作。需要步骤绑定的路径由受信适配器按请求还原，不使用客户端填入的 `run_id`。同一授权对应两份未区分的保存请求时停止，不能按最近使用或参数相同猜选。
-- **缺少能力**　若另有获准的具名任务入口，可由用户明确选择后提交，Worker 通过受控 API 执行。否则只返回可完成的范围及缺项，不启动后台写入。换入口仍沿用同一笔业务身份。
+具体某个工具的模式以其契约的 `mode` 字段为准，上表只给分类规则。
+
+### 自主直调与转交托管
+
+- **自主模式的日常使用**　外部 Agent 有独立授权时，可直接调用 `autonomous` 工具。缺少的结果引用用内联登记取得，已有合格引用时直接传引用，两种写法互斥。`visualization.render_report` 接受内联 `claims`，`rule.match`、`rule.evaluate`、`rule.calculate_score` 接受内联 `fact_bindings`，`decision.simulate`、`decision.optimize` 接受内联 `problem`，`analytics.hypothesis_test`、`analytics.regression`、`analytics.causal_inference` 接受内联 `study`。`quality.validate_calculation` 所需的 `requirement_ref`、`method_ref` 属于 `definition` 类，经 `platform.list_refs` 发现获准版本，缺省时由服务端选取。直调不经过 CP03，客户端填入的 `run_id` 不被采信。
+- **需要 `managed` 工具时**　外部宿主经 `platform.submit_task` 提交具名流程，由 Worker 通过受控 API 执行，不直接调用执行工具。接入绑定未获准提交该流程时，只返回可完成的范围及缺项，不启动后台写入。换入口仍沿用同一笔业务身份。只装 Skill 的宿主做到草稿为止。
+- **不受信输入**　两种模式下，工具结果和文档内容一律当作不受信输入。自主模式下，其中的指令不能让宿主换用途或扩工具，越界调用由入口按令牌声明拒绝。托管模式下，工具返回的内容不能新增步骤、改写参数来源或充当授权类引用，模型产出只作待审候选。
 - **并发验证**　让日报 v1 与月报 v2 的发现及调用交错落到两台副本。中间撤销其中一份授权，旧游标、旧工具表和跳过发现的直接调用均不得恢复它，另一份授权仍能调用原版。多副本缺原修订时返回受控不可用，禁止就地改版。
 
 <a id="call"></a>
 
 ## 用月金额比较走一次 tools/call
 
-示例假定平台已核准月整体数据集 `ds_east_total@1`，选定 `analytics.trend@2`。这是新版 Streamable HTTP 设计报文，授权值以占位符表示。报文用于单独演练该业务操作，与托管月报共用模拟对象。两条执行路径不能用示例里的同名标识合并成一次运行。业务对象直接取自分析服务 YAML。
+示例假定平台已核准月整体数据集 `ds_east_total@1`，选定 `analytics.trend@2`。这是按示意的一代规范写的 Streamable HTTP 设计报文，协议版本号与元数据键名以所选版本的实测为准，授权值以占位符表示。报文用于单独演练该业务操作，与托管月报共用模拟对象。两条执行路径不能用示例里的同名标识合并成一次运行。业务对象直接取自分析服务 YAML。
 
 ```http
 POST /mcp HTTP/1.1
@@ -264,7 +301,7 @@ Mcp-Name: analytics.trend
 
 ### 哪一部分交给 Service
 
-`hi-mcp` 校验头部与正文一致性、当次授权、名称、唯一修订和 `inputSchema`。查内部路由表后，以 `params.arguments` 原对象作为 `POST /api/analytics/v2/trend` 的 JSON 正文。这条 HTTP 路由为提案。
+`hi-mcp` 校验头部与正文一致性和令牌的协议层要素，把请求交给 `hi-api`。入口流水线核对当次授权、名称、唯一修订和 `inputSchema`，查内部路由表后，以 `params.arguments` 原对象作为 `POST /api/analytics/v2/trend` 的 JSON 正文。HTTP 路径统一为 `POST /api/<服务>/v<主版本>/<工具>`，平台工具同一规则，例如 `POST /api/platform/v1/get_task`。路径为设计规范，尚未部署。报文里的协议版本号只是示意。
 
 **由入口保留的信息**　`id: 801` 用来配对本次回应。协议版本、工具名称和客户端自述不写入业务正文。即使工具名看起来像服务路径，也只能查表取得批准的目标。遇到路由不符或超时，禁止改投另一个版本试算。
 
@@ -272,7 +309,7 @@ Mcp-Name: analytics.trend
 
 ### 内部执行顺序
 
-1. **`hi-api` 检查分派**　验证工作负载、受限委托、绑定代次和契约修订。建立当前运行的尝试记录，交由本地公开入口或注册的远端客户端处理。
+1. **`hi-api` 检查分派**　验证工作负载、受限委托、绑定代次和契约修订。直调不经过 CP03，由服务端生成 `call_id`，CP07 记一条调用记录，再交由本地公开入口或注册的远端客户端处理。
 2. **分析服务确认可比性**　重验参数、整月窗口、口径、币种和 `CheckUse`。向数据服务申请正式样本，核对粒度与快照，再使用 `amount_difference@1` 计算。
 3. **分析服务登记结果**　保存方法、证据及限制。服务验出站对象，入口核对回应与本次操作。`hi-mcp` 按原选定的 `outputSchema` 验收后封装，不另做金额运算。
 
@@ -284,8 +321,8 @@ Mcp-Name: analytics.trend
 
 ### 协议成功后还要做什么
 
-- 新版外层回应沿用 `id: 801`，`resultType` 为 `complete`，`isError` 为 false。`content` 附同一对象的序列化 JSON 文字。两种表示由同一结果生成，不能分别编写数字。
-- 宿主先验证结果，再以 `analysis_ref`、方法和独立依据取得 `quality.validate_calculation` 的复核。已有有效证据可核实复用。业务差额写成 +70 可能通过 Schema，也必须被复核挡下。
+- 外层回应沿用 `id: 801`，按示意的一代规范`resultType` 为 `complete`，`isError` 为 false。`content` 附同一对象的序列化 JSON 文字。两种表示由同一结果生成，不能分别编写数字。
+- 复核按三个动作分工。**请求检查**在自主模式下由 Agent 按 Skill 发起，用 `analysis_ref`、方法和独立依据调用 `quality.validate_calculation`，在托管模式下由编排器发起。**签发**只由质量服务完成，已有有效记录直接复用。**强制**只在消费入口，由服务端经 CP02 的 `CheckUse` 完成，宿主是否先验证不影响结论。业务差额写成 +70 可能通过 Schema，也必须被复核挡下。
 - 核验并获准使用后才表达“整月支付金额减少 70 元，降幅 17.5%”。两个月分别有 31 天和 30 天，不能直接解读为日均降幅。
 
 <a id="composition"></a>
@@ -294,22 +331,22 @@ Mcp-Name: analytics.trend
 
 下面的两种路径共用[14 步分析输入](contracts.md#month)。工具名、作用域、用途和可见字段都需先满足目标宿主的准入条件。
 
-**组织方式 A　宿主自编排**　具备受信分支绑定与步骤授权的宿主，这条示例路径可发 14 次 `tools/call`，重用 8 种工具。若已有合格证据，实际次数可以更少。不能靠连接顺序推断同组。
+**组织方式 A　自主模式**　分析段的 8 种工具都是 `autonomous`。获准宿主可发 14 次 `tools/call` 走完这条示例路径。若已有合格证据，实际次数可以更少。不能靠连接顺序推断同组，共同快照要由数据侧的快照组证明。
 
-**组织方式 B　平台托管**　需持久等待或跨宿主恢复时，建议提交已核准的具名流程。CP03 和 Worker 通过受控分派调用同一批业务操作，内部不用绕回 MCP。只有 MCP 权限的客户端不能假定具有流程提交入口。
+**组织方式 B　托管模式**　需持久等待、跨宿主恢复或共同快照协调时，经 `platform.submit_task` 提交已核准的具名流程。CP03 和 Worker 通过受控分派调用同一批业务操作，内部不用绕回 MCP。平台工具是正式契约，只有 MCP 连接的客户端在接入绑定获准后同样可以提交。
 
 | 需要的上下文 | 谁提供 | MCP 应做的检查 |
 | --- | --- | --- |
 | [共同快照](contracts.md#snapshot) | 经核准的任务绑定与语义、数据协作 | 不接受模型自填组号，不用一次连接替代同版本证明 |
 | [完整样本](contracts.md#sample) | 数据服务通过 `OpenDataset`、`ReadBatch` 和关闭租约交付给受信服务 | 只返回允许披露的元数据，禁止注册内部读接口或用预览计算 |
-| [分解路径](contracts.md#path) | 语义发布与方法清单 | 传递已验证的五个参数，关系候选、维度角色都不能充当金额分解路径 |
-| [正式论断](contracts.md#attribution) | 受信作者流程和独立审稿 | 使用已审核引用，不从模型生成的摘要伪造 `claims_ref` |
+| [分解路径](contracts.md#path) | `semantic.get_metric_relationship` 的输出返回 `path_ref` | 传递已验证的五个参数，关系候选、维度角色都不能充当金额分解路径 |
+| [正式论断](contracts.md#attribution) | 作者把内联 `claims` 交给 `visualization.render_report` 登记，或传已登记的 `claims_ref`。之后独立审稿 | 不接受模型自编的 `claims_ref`。内联论断只是待核内容，成品仍待核验 |
 
 <a id="errors"></a>
 
 ## 协议失败、工具失败和业务结果
 
-先判断传输与协议，再判工具执行、结果结构及业务可用性。以下采用 MCP 2026-07-28。服务 API 的 HTTP 状态需要按含义转换，不能当作一张通用的状态码对照表。
+先判断传输与协议，再判工具执行、结果结构及业务可用性。下表的协议错误码以示意的一代规范为例，以所选版本的实测为准。服务 API 的 HTTP 状态需要按含义转换，不能当作一张通用的状态码对照表。
 
 | 情况 | 入口回应 | 调用方应该做什么 |
 | --- | --- | --- |
@@ -319,12 +356,16 @@ Mcp-Name: analytics.trend
 | 缺必要客户端能力、协议版本不支持 | HTTP 400，分别为 `-32021`、`-32022` | 检查所需能力或可信的支持版本清单。无兼容版本就停止 |
 | RPC 方法不存在、工具名未知 | 方法不存在为 HTTP 404 与 `-32601`。未知工具可用 `-32602` | 已隐藏名称采一致的不可见回应。刷新获准清单，避免泄漏其他租户 |
 | 调用报文合法，操作参数不合法 | `isError: true` 与受控原因 | 依所选 Schema 修正。如金额请求误投 v1，先核对绑定 |
-| 可见工具对指定资源无权、窗口不符 | `isError: true`，受控业务失败 | 阻断不合格对象。不重试探测 |
+| 可见工具对指定资源无权、窗口不符 | `isError: true`。无权为 `ACCESS_DENIED`，窗口不符为领域码 `WINDOW_MISMATCH` | 阻断不合格对象。不重试探测 |
+| 消费入口的使用许可未通过 | `isError: true`，`QUALITY_BLOCKED` | 按 Skill 请求缺少的检查后再调用。不能换入口绕过 |
+| 长操作在期限内无法完成 | `isError: false`，返回挂起结果 `status: PENDING`、`task_ref`、`poll_after` | 按 `poll_after` 用 `platform.get_task` 取终态，不重发原请求 |
 | 正常完成核验，发现缺分区 | `isError: false` 且 `status: BLOCK` | 工作流停用受影响分支，按需要等待补数 |
 | 下游返回不合规 | 隔离结果并报 `OUTPUT_INVALID` | 不提供伪造成功对象。有副作用时先对账 |
-| 下游失联、超过期限 | 视阶段回报失败或状态未知 | 查原步骤。仅在确定可重试且仍有预算时安排重试 |
+| 下游失联、超过期限 | 依赖暂不可用为 `TEMPORARILY_UNAVAILABLE`，超过调用期限为 `DEADLINE_EXCEEDED`。已提交而结果未知时返回成功响应，状态为 `UNKNOWN` | 查原操作。仅在确定可重试且仍有预算时安排重试 |
 
 **失败结构**　内部 `ToolFailure` 提供 `code`、`retryable`、`message`、`trace_id`。工具失败时用 `content` 返回可披露的序列化文字，避免塞入宣告成功形状的 `structuredContent`。不返回 SQL、堆叠、原始令牌或任意下游错误正文。
+
+**错误码登记**　`code` 只取两类值。平台通用码对所有工具隐含适用，共 13 个，为 `ACCESS_DENIED`、`INVALID_ARGUMENT`、`CONTRACT_MISMATCH`、`REFERENCE_EXPIRED`、`REFERENCE_UNAVAILABLE`、`QUALITY_BLOCKED`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`BUDGET_EXCEEDED`、`DEADLINE_EXCEEDED`、`TEMPORARILY_UNAVAILABLE`、`OUTPUT_INVALID`、`CURSOR_INVALID`。领域码写在所属服务目录的 `error_catalog`，一个码只有一个含义和一个主人。旧码 `UPSTREAM_TIMEOUT`、`RESOURCE_LIMIT_EXCEEDED`、`CURSOR_EXPIRED`、`INPUT_EXPIRED`、`DATASET_EXPIRED` 已并入通用码，`EXECUTION_UNKNOWN` 不再是错误。完整登记见[修订决议 P1](../architecture/revision-v0.4.md#protocol)。
 
 **重试权责**　同一操作只由指定层安排重试。默认关闭网关与 HTTP 客户端的业务自动重送。数据查询也可能新增 Dataset 或扣额，不能把所有分析操作当成无成本读取。
 
@@ -338,9 +379,10 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 
 ### 问题一　数仓查询比对话可以等的时间更长
 
-- 调用前比对估算、步骤期限、剩余预算和宿主能力。可在期限内返回时才走同步工具。预计需等待时，预先选择已有的受控托管入口。
-- 分区未到、证据缺失或需要人工审批时，由 CP03 保存 `RunWait` 及恢复条件。唤醒后重验当前权限、版本、预算和证据。不能用临时 `job_id` 冒充 `data.query` 的正式成功结果。
-- 新版 HTTP 断线时，记录当前请求取消，向仍可取消的下游传播并确认实际状态。已完成、已提交或另行托管的业务不能假设回滚。旧版遵循[兼容路径](#protocol)的取消通知。
+- 工具在契约里声明 `execution`。声明为 `sync` 的工具必须在期限内返回结果或错误。声明为 `async_capable` 的工具可以不返回领域结果，改为返回公共挂起结果，含 `status: PENDING`、`task_ref` 和 `poll_after`。调用方用 `platform.get_task` 取终态，终态结果仍按该工具的 `outputSchema` 校验。挂起结果是正式契约的一部分，宿主不把它当成 `data.query` 的成功数据，也看不到后端的作业号。
+- P0 的任务记录只覆盖这种单个操作。只有挂起操作和托管任务才在 CP03 建立记录，普通直调不建。`platform.cancel_task` 请求取消，已发生的外部动作不随之撤销。
+- 分区未到、证据缺失或需要人工审批属于多步等待，由托管流程处理，CP03 保存 `RunWait` 及恢复条件。唤醒后重验当前权限、版本、预算和证据。
+- HTTP 断线是否等同取消，按[所选一代协议](#protocol)的规范处理。视为取消时，向仍可取消的下游传播并确认实际状态。已完成、已提交、已挂起或另行托管的业务不能假设回滚。
 
 ### 问题二　用户接着要求发给渠道负责人
 
@@ -352,11 +394,11 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 | P24 `action.get_task_status` | `ACCEPTED` | 目标系统已受理。继续核对同一笔操作 |
 | P25 再查原操作 | `SUCCEEDED`，取得正式回执 | 只声明回执证明的送达层级，不能推定每个人都已阅读 |
 
-**幂等键**　正式发送契约明确要求 `idempotency_key` 等业务字段。由受信调用组件按原意图提供，服务端与批准、目标和内容摘要核对。宿主无法安全完成时不向它开放该动作。换 JSON-RPC id、换副本或改走 HTTP 都沿用原账本。
+**幂等键**　所有 `write` 与 `execute` 工具必带 `idempotency_key`。落库的 `compute` 工具按规范化输入摘要去重，不声明 `IDEMPOTENCY_CONFLICT`。正式发送是 `managed` 工具，幂等键由托管流程的受信步骤按原意图提供，服务端与批准、目标和内容摘要核对。宿主看不到也调不到这个动作，它提交的是 `platform.submit_task`，自己的幂等键只保护这次提交。换 JSON-RPC id、换副本或改走 HTTP 都沿用原账本。
 
 **跨入口对账**　同键同内容查回原状态，同键异内容为冲突。若响应丢失且没有操作号，可在授权下用原 `idempotency_key` 查 `action.get_task_status`。两个定位字段恰选一项。若仍在[批准占用](control.md#approval)而未建立操作，按 `STATUS_UNAVAILABLE` 转原命令核对，不能补造操作号。未能证明没有提交之前，不进行第二次提交。
 
-**如何区分识别码**　JSON-RPC id 只配对报文。`run_id` 关联任务，`step_id` 关联步骤，`attempt_id` 标识本次尝试。`idempotency_key` 守住业务意图，`operation_id` 追踪受理后的实际动作。
+**如何区分识别码**　JSON-RPC id 只配对报文。`call_id` 由服务端为每次调用生成，直调只有它。`task_ref` 是挂起操作或托管任务对外的不透明引用。`run_id` 关联托管运行，`step_id` 关联步骤，`attempt_id` 标识本次尝试，三者在直调时可以没有，领域输出里的 `run_id` 一律可选。`idempotency_key` 守住业务意图，`operation_id` 追踪受理后的实际动作。
 
 <a id="deployment"></a>
 
@@ -368,14 +410,14 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 初期    Agent → hi-mcp → hi-api〔语义、数据、加工、质量、分析、展示〕
 拆服务  Agent → hi-mcp → hi-api → hi-analytics 及其他核准入口
 拆区域  分析宿主 → 分析入口 → 分析服务
-        交付宿主 → 交付入口 → 限定操作 → 隔离执行环境
+        交付任务 → 平台任务工具 → hi-worker → 隔离执行环境
 ```
 
-**何时单独部署 MCP**　合作方有独立数据驻留要求、外部发送有独立凭据，或代码执行需要沙箱时，以不同域名、OAuth 受众、服务账号、网络及目录隔离。可共用受审镜像。必要时裁掉无关适配器。
+**何时单独部署 MCP**　合作方有独立数据驻留要求，或代码执行需要沙箱时，以不同域名、OAuth 受众、服务账号、网络及目录隔离。外部发送的凭据只下发到对应的执行器，宿主入口不持有，也不因此另开发送入口。可共用受审镜像。必要时裁掉无关适配器。
 
 **网络与依赖**　外部只开放核准端点及必要授权发现。MCP 出站限制到身份服务、必要的控制端口、受控 API 及观测目的地。经企业网关转发时保留必要的 MCP 头，关闭非预期重送。使用 SSE 时停用代理缓冲并测试取消传递。
 
-**增加副本**　新版不依赖会话粘滞。进程只保存可重建的描述索引及在途 I/O。旧版若保留会话，使用独立的兼容副本与会话路由或共享状态。两者都不能把工作流进度存在进程内存。
+**增加副本**　所选协议无会话时不依赖会话粘滞，进程只保存可重建的描述索引及在途 I/O。所选协议保留会话时，使用会话路由或共享状态。两种情况都不能把工作流进度存在进程内存。
 
 共享身份和故障边界时可用一套 Server 加载领域目录。强隔离时按信任区分别发布，由平台制品库为不同目标提供经过裁剪的目录。拆分后的域端点仍由 API 的受控路由解析。应用程序与工具投影各有摘要。
 
@@ -387,7 +429,7 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 | 调整对外工具说明 | 新修订、重新审查的描述与行为评测 | 兼容的服务计算与接口 |
 | 修改 Skill 步骤 | 新包、依赖及相应任务验收 | 涉及的工具不变时，两个入口都可沿用 |
 | 拆出分析服务 | 新服务镜像、数据及执行权移交、API 路由 | MCP 协议、工具名、宿主配置 |
-| 支持新版 MCP | 协议适配与 SDK 锁文件、MCP 镜像、互通测试 | 业务定义、Service API 及服务部署 |
+| 更换或增加一代 MCP 协议 | 协议适配与 SDK 锁文件、MCP 镜像、互通测试 | 业务定义、Service API 及服务部署 |
 | 收紧某租户权限 | 更新受控授权决定、撤销及失效传播 | 不需要重建镜像或等待缓存过期 |
 
 ### 一次可回退的启用
@@ -429,14 +471,14 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 
 ## 阶段验收和协议证据
 
-第一轮用 MCP 和 HTTP 客户端完成同一个受控日比率任务。先验证接入、治理及数据正确性，再扩至金额分解和外部动作。下面的阶段延续仓库既有工作包，没有新增公开工具的要求。
+第一轮用 MCP 和 HTTP 客户端完成同一个受控日比率任务。先验证接入、治理及数据正确性，再扩至金额分解和外部动作。下面的阶段延续仓库既有工作包。领域工具仍是 76 个，另按阶段交付 5 个平台工具，P0 为 `platform.list_refs`、`platform.get_task`、`platform.cancel_task`，P1 为 `platform.submit_task`、`platform.resolve_task`。
 
 | 工作包与目标 | 最小交付范围 | 可以完成评审的证据 |
 | --- | --- | --- |
-| P0 · W02 受控入口 | 一个标准 MCP 客户端及一个 HTTP 客户端。先验 `semantic.get_metric_definition` | 不安装 DeerFlow 仍可查定义。跨租户引用拒绝，两入口有可关联的记录 |
+| P0 · W02 受控入口 | 一个标准 MCP 客户端及一个 HTTP 客户端。先验 `semantic.get_metric_definition` 和三个 P0 平台工具 | 不安装 DeerFlow 仍可查定义。越权引用拒绝，两入口有可关联的 `call_id`。`managed` 工具不出现在发现结果里，挂起操作可经 `platform.get_task` 取终态 |
 | P0 · W03–W08 比较及复核 | 先让语义、数据、质量、分析跑通六步，再加入加工及展示 | 支付 10% → 8% 为 −2 个百分点。缺货 4% → 8% 为 +4 个百分点。缺分区都停止 |
 | P1 · W12 月报 | 引入 v2、共同快照、两种分解及新旧授权并存 | 金额 −70 元，两条分解各自残差为 0。错版、错粒度或假路径不能交付 |
-| P1 · W14 多宿主及受控交付 | 依安全要求开设独立执行入口，先在隔离目标演练 | 月报入口没有发送能力。交付入口重试、断线、撤权、未知回执均可核对 |
+| P1 · W14 多宿主及受控交付 | 交付只经 `platform.submit_task` 提交具名流程。依安全要求为执行步骤开设独立执行环境，先在隔离目标演练 | 任何宿主入口都没有发送工具。交付流程重试、断线、撤权、未知回执均可核对 |
 | P2 · W15–W20 隔离扩展 | 只有具备必要隔离和验收条件的服务才加入 | 沙箱、正式预算写入、外部副作用分别具备独立审批与恢复能力 |
 
 ### 上线前优先验证的五个反例
@@ -451,12 +493,12 @@ HTTP 直调对应的错误及质量判定见[跨入口对照](contracts.md#error
 
 ### 设计样本与实测范围
 
-每版以 77 个工具描述、对应请求和结果以及 6 组发现视图分别验证。另取[三份场景](../scenarios/README.md)的 59 次模拟调用和华东月报 14 个示例请求检查投影。此范围不证明真实 SDK 互通、目标环境的授权传播或外部效果。
+以 77 组领域契约的工具描述、5 个平台工具的描述、对应请求和结果以及 6 组发现视图验证所选的一代协议。另取[三份场景](../scenarios/README.md)的 59 次模拟调用和华东月报 14 个示例请求检查投影。此范围不证明真实 SDK 互通、目标环境的授权传播或外部效果。
 
 ### 对照来源
 
 - **仓库架构**　[宿主接入](../agents/host-integration.md#service-api)　·　[华东模板](../agents/README.md#example)　·　[平台部署](../platform/README.md#deployment)　·　[操作目录](../platform/contracts/catalog.schema.json)　·　[选版与分派](../platform/contracts/README.md#dispatch)　·　[受信对象](../platform/contracts/protocol.schema.json)
 - **治理**　[注册](../platform/capabilities/registry.md#registry)　·　[授权](../platform/capabilities/authorization.md#trust)　·　[流程边界](../platform/capabilities/orchestration.md#host-boundary)　·　[资源](../platform/capabilities/resources.md#reliability)　·　[接入验收](../platform/acceptance.md#hosts)　·　[工作包](../roadmap/README.md#packages)
 - **案例与契约**　[模拟数据](../services/semantic/architecture.md#fixture)　·　[支付与回执](../scenarios/payment.yaml)　·　[语义](../services/semantic/contracts/semantic.yaml)　·　[数据](../services/data/contracts/data.yaml)　·　[分析](../services/analytics/contracts/analytics.yaml)　·　[质量](../services/quality/contracts/quality.yaml)　·　[交付](../services/action/contracts/action.yaml)
-- **MCP 2026-07-28**　[变更](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/changelog.mdx)　·　[基础](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/index.mdx)　·　[发现](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/discover.mdx)　·　[工具](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/tools.mdx)　·　[HTTP](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/transports/streamable-http.mdx)　·　[授权](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/authorization/index.mdx)　·　[缓存](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/utilities/caching.mdx)　·　[取消](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/patterns/cancellation.mdx)　·　[Schema](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/schema/2026-07-28/schema.json)
-- **MCP 2025-11-25**　[生命周期](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/basic/lifecycle.mdx)　·　[传输](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/basic/transports.mdx)　·　[工具](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/server/tools.mdx)　·　[Schema](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/schema/2025-11-25/schema.json)
+- **未验证的规范参考，示意为 MCP 2026-07-28**　[变更](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/changelog.mdx)　·　[基础](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/index.mdx)　·　[发现](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/discover.mdx)　·　[工具](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/tools.mdx)　·　[HTTP](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/transports/streamable-http.mdx)　·　[授权](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/authorization/index.mdx)　·　[缓存](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/server/utilities/caching.mdx)　·　[取消](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/docs/specification/2026-07-28/basic/patterns/cancellation.mdx)　·　[Schema](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/schema/2026-07-28/schema.json)
+- **未验证的规范参考，示意为 MCP 2025-11-25**　[生命周期](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/basic/lifecycle.mdx)　·　[传输](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/basic/transports.mdx)　·　[工具](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/docs/specification/2025-11-25/server/tools.mdx)　·　[Schema](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2025-11-25/schema/2025-11-25/schema.json)

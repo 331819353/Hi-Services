@@ -12,16 +12,18 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方与内部入口 | 受信交付步骤调用 `CheckCommand` |
-| 输入 → 输出 | 意图、目标能力、内容或方案、受众、批准 → `VerifiedCommand` 或可披露的缺口 |
+| 调用方与内部入口 | 编排器的受信步骤调用 `RegisterIntent` 登记意图。执行入口调用 `CheckCommand` 核验命令 |
+| 输入 → 输出 | 业务请求、动作、目标、受众、载荷清单、成功条件 → `intent_ref`。意图、目标能力、内容或方案、受众、批准 → `VerifiedCommand` 或可披露的缺口 |
 | 版本与约束 | 解析精确版本，核对用途、质量、权限、时限、金额、审批次数。不得由工具参数自报“已通过” |
-| 核对记录 | [`action_command`](../data-model.md#table-action-command) · [`action_target_version`](../data-model.md#table-action-target-version) |
+| 核对记录 | [`action_intent`](../data-model.md#table-action-intent) · [`action_command`](../data-model.md#table-action-command) · [`action_target_version`](../data-model.md#table-action-target-version) |
 | 协作模块 | [CP02 身份与授权](../../../platform/capabilities/authorization.md) · [QUALITY-05 成品证据与受众](../../quality/capabilities/evidence-review.md) |
-| 调用范围 | 由受信流程或服务内部调用。[查看对外入口与依赖](../contracts/README.md) |
+| 调用范围 | 由受信流程或服务内部调用。接口要点见[内部接口](../contracts/README.md#internal) |
 
 ## 日报交付清单节选
 
-以下字段来自受信编排器与审批系统。示例用内部引用替代受众名单、完整内容、真实摘要和签名。调用工具时不得由模型填写审批结论或账号凭据。
+**意图由谁写入。** 交付服务 ACT-02 是 `intent_ref` 的唯一登记和保存方，编排器是提交方。托管任务中的受信步骤把下列清单经 `RegisterIntent` 提交，ACT-02 校验后登记并返回 `intent_ref` 与清单摘要。流程随后进入等待，企业审批系统按该摘要给出 `approval_ref`。`intent_ref` 与 `approval_ref` 都是 `authorization` 类引用，模型和宿主不能填写，执行工具也因此全部是 `managed`。
+
+示例用内部引用替代受众名单、完整内容、真实摘要和签名。调用工具时不得由模型填写审批结论或账号凭据。
 
 ```yaml
 intent_ref: int_paid_report@1
@@ -47,6 +49,8 @@ idempotency_key: idem_paid_report_0608
 
 生成摘要前按已登记格式固定正文、附件字节、标题、链接实际指向的不可变版本、受众、目的、动作、成功条件和目标参数。摘要引用自身、审批编号和重试时间不参加内容摘要计算。审批把意图、该摘要和授权限制关联起来，执行时重算并比较。审批续期也保留原记录。
 
+清单中的 `body_ref` 来自 [`visualization.render_report`](../../visualization/contracts/README.md#render_report) 的消息正文渲染，工单的标题、`evidence_link_ref`、文档变更的 `change_ref` 与预期旧版本、预算的 `choice_ref` 与 `parameter_set_ref` 也在这里冻结。
+
 报告仍在草稿空间时，不得把无访问权的草稿链接发给群成员。审批前明确采用获准的受控链接或先发布到指定空间。访问链接时由平台再鉴权，不在消息中暴露长期访问凭据。程序发送成功也不能证明未来访问权限永久有效。
 
 ## 一次批准可以覆盖哪些执行
@@ -54,7 +58,7 @@ idempotency_key: idem_paid_report_0608
 - **单次审批**固定本次内容版本、目标与受众快照。换金额、换账号、编辑摘要或增加接收人，需要新版本和有效批准。
 - **周期执行审批**与订阅匹配授权分开，可事先限定业务周期、时间窗、数据级别、模板允许变化字段、目标群、成员规则、异常处理、最大频率及终止日。每个窗口仍生成独立意图和确切内容，把本次匹配快照与批准范围一同留证。
 - **高影响变更**独立确认决策人、额度责任人、目标账户、业务期间、权限分离及回退方式。一次试算、一条消息授权或一次报告发布均不能授权调整预算。
-- **补发与更正**明确是在补齐未完成目标、撤销链接、更正原结论还是另一次业务请求。每次绑定原操作关系和本次批准范围，不能让普通重试绕开审批次数限制。
+- **补发与更正**明确是在补齐未完成目标、撤销链接、更正原结论还是另一次业务请求。每次经 `RegisterIntent` 登记新意图，用 `relation` 绑定原操作关系和本次批准范围，不能让普通重试绕开审批次数限制。
 
 <a id="authorization"></a>
 
@@ -78,7 +82,7 @@ idempotency_key: idem_paid_report_0608
 
 ### 审批占用和实际提交分别核验
 
-`CheckCommand` 先按 [CP02](../../../platform/capabilities/authorization.md) 核实当前授权与 `CheckUse` 的范围，再查批准内容。占用一次性批准由[登记步骤](operation-ledger.md#idempotency)与唯一占用方协调。`VerifiedCommand` 记录核验时刻、授权和撤销修订、受众版本、各依赖的最早失效时刻及待占用分项。对于周期执行批准，还须按周期和分项原子核实剩余次数。同一日期的重试沿用同一占用，不能让两次并发触发分别消耗最后一个名额。待占用时只能保存候选，不能发出已获提交资格的命令。
+`CheckCommand` 先按 [CP02](../../../platform/capabilities/authorization.md) 核实当前授权与 `CheckUse` 的范围，再查批准内容。占用一次性批准由[登记步骤](operation-ledger.md#idempotency)经 `ApprovalClaimPort` 完成，ACT-03 是唯一的请求方。`VerifiedCommand` 记录核验时刻、授权和撤销修订、受众版本、各依赖的最早失效时刻及待占用分项。对于周期执行批准，还须按周期和分项原子核实剩余次数。同一日期的重试沿用同一占用，不能让两次并发触发分别消耗最后一个名额。待占用时只能保存候选，对外状态为 `PENDING_CLAIM`，不能发出已获提交资格的命令。
 
 实际送出前按当前身份重读受众、权限、证据、审批与目标条件。批准仍须绑定同一意图和分项，复核不会再扣一次。若组合披露受限，摘要、报告、附件和已发送告警按同一受众检查并预留披露范围。发送结果未知时不能释放该预留。无法确认目标在提交期间仍能限制受众时，按风险停止自动外发。
 

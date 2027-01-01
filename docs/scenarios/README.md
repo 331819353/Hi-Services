@@ -4,7 +4,9 @@
 
 > **工程规格 v0.1**　配套[工具契约](../platform/contracts/README.md)与[端到端验收](../roadmap/acceptance.md)。澄川零售、数据、日期、授权与外部回执均为模拟。下面给出可独立复算的输入、每一步的预期报文和应当停止的位置。
 
-[服务目录](../services/README.md) · [如何联调](#read) · [六步共用字段映射](../platform/capabilities/orchestration.md#binding) · [缺货与工单](#stockout) · [支付与日报](#payment) · [预算与复盘](#campaign) · [联合验收](#negative) · [如何迁移](#reuse)
+> **修订依据**　三份场景和[场景结构](scenario.schema.json) v0.2 已按 [v0.4 修订决议](../architecture/revision-v0.4.md)对齐目录 v0.2 的契约。工具目录为 76 个领域工具、77 组领域契约，另有 5 个平台工具。场景只是设计样例，核对方法与结果见[核验记录](../roadmap/verification.md#v04)。
+
+[服务目录](../services/README.md) · [如何联调](#read) · [执行模式](#modes) · [六步共用字段映射](../platform/capabilities/orchestration.md#binding) · [缺货与工单](#stockout) · [支付与日报](#payment) · [预算与复盘](#campaign) · [联合验收](#negative) · [如何迁移](#reuse)
 
 **电商支付转化率和门店缺货率当期都是 8%，需要采取的动作却完全不同。** 先确定 8% 的分母、时间、差额及证据，再按各自的风险与目标选择政策。通用查询、复算、审批和执行能力可以相同，指标、风险和业务授权必须逐一绑定。
 
@@ -20,17 +22,47 @@
 
 | 场景 | 步骤及模拟工具调用 | 可以用来验证什么 |
 | --- | --- | --- |
-| [门店缺货与工单](stockout.yaml) | S01–S32，24 次 | 受限汇总与独立明细复算能否对齐，预警是否只触发一次调查工单 |
-| [支付日报](payment.yaml) | P01–P27，18 次 | 缺数时停止，补齐后恢复并审稿，发送超时只查原操作，遇到背景冲突并列证据 |
-| [投放执行与复盘](campaign.yaml) | C01–C23，17 次 | 区分模拟、独立审批、正式复核和实际生效。验证效果与增量分别核对，受限复盘经许可进入共享资料 |
+| [门店缺货与工单](stockout.yaml) | S00–S32 共 37 步，29 次 | 受限汇总与独立明细复算能否对齐，预警是否只触发一次调查工单 |
+| [支付日报](payment.yaml) | P00–P27 共 31 步，22 次 | 缺数时停止，补齐后恢复并审稿，发送超时只查原操作，遇到背景冲突并列证据 |
+| [投放执行与复盘](campaign.yaml) | C01–C23 共 33 步，24 次 | 区分模拟、独立审批、正式复核和实际生效。验证效果与增量分别核对，受限复盘经许可进入共享资料 |
 
-文件共 82 步，其中 59 步包含完整工具参数和业务结果，23 步给出受信内部处理的输入输出摘要。**这里的 59 是三条流程中出现的调用次数**，同一工具可以出现多次。工具和 Skill 目录仍按[工具版本追踪表](../roadmap/traceability.md)计数。场景步骤的字母 S、P、C 只在各自文件内标识顺序。引用时写明场景名，与 S01–S24 的任务 Skill、P0–P2 建设阶段和验收用例编号区分。
+文件共 101 步，其中 75 步包含完整工具参数和业务结果，26 步给出受信内部处理的输入输出摘要。**这里的 75 是三条流程中出现的调用次数**，同一工具可以出现多次。其中 62 次调用领域工具，覆盖 36 组领域契约。13 次调用平台工具，用到 `platform.submit_task`、`platform.get_task` 和 `platform.resolve_task`。工具和 Skill 目录仍按[工具版本追踪表](../roadmap/traceability.md)计数。
 
-1. 用[场景结构](scenario.schema.json)校验外层。读取 `profiles` 中的模拟运行、模板、目的与范围。`environment=fixture_only` 只表示样例用途，不可用于执行真实操作。实际接入需要平台另行授权。
+**编号写法**　场景步骤的字母 S、P、C 只在各自文件内标识顺序。v0.4 新增的步骤用原步号加字母后缀，例如 S07a、P21b、C11c，原有步号不变。缺货样本的步号与 Skill 编号都以 S 开头，统一写作“步骤 S06”和“Skill S01”，不写编号时不能互相替代。引用步骤时写明场景名，与 P0–P2 建设阶段和验收用例编号区分。[验收计划](../roadmap/acceptance.md)的 C01–C06 是比较类用例，不是投放步骤。
+
+1. 用[场景结构](scenario.schema.json)校验外层。读取 `profiles` 中的模拟运行、模板、目的、范围和执行模式。`template_ref` 必须是[专家组合页登记的模板标识](../agents/README.md#templates)，Skill 名不能当模板名。`environment=fixture_only` 只表示样例用途，不可用于执行真实操作。实际接入需要平台另行授权。
 2. `id` 在文件中唯一，`needs` 只指向已完成的前置步骤，允许存在互不依赖的分支。`at` 表示该项预期结果或检查点的时刻。跨日示例使用上海业务时区。先校验时间单调，再核对上游引用、作用范围、有效期和主体权限。
-3. `tool + version` 选择相应服务 YAML 的条目，分别用 `inputSchema` 验证 `arguments`、`outputSchema` 验证 `result`。只向已绑定版本的工具传递业务参数。`internal` 记录后台处理的关键事实，接口只给受信流程，不能拿其输出模拟审批。
-4. `expect` 写明允许交付的结论。验收需要比较独立业务期望和账本事实，不能用同一个工具的输出给自己生成正确答案。跨运行依赖只移交版本化结果，接收方重验资格。
-5. 回放时先选定一条基准，再逐次改变[联合验收](#negative)的一个输入。比较哪些步骤可沿用、哪些要失效、哪些绝不能触发。模拟外部目标只在演练环境记录请求和回执。
+3. `tool + version` 选择相应服务 YAML 或[平台目录](../platform/contracts/platform.yaml)的条目，分别用 `inputSchema` 验证 `arguments`、`outputSchema` 验证 `result`。只向已绑定版本的工具传递业务参数。`internal` 记录后台处理的关键事实，`module` 写明提供该接口的模块。接口只给受信流程，不能拿其输出模拟审批。
+4. 声明 `execution: async_capable` 的工具可以返回公共[挂起结果](../platform/contracts/README.md#platform-tools)。这时 `result` 按 `PendingResult` 校验，紧随其后要有一步 `platform.get_task`，它的 `result.content` 再按原工具的 `outputSchema` 校验。三份场景各有一处，分别是缺货步骤 S07–S07a、支付步骤 P18–P18a 和投放步骤 C03–C03a。
+5. `expect` 写明允许交付的结论。验收需要比较独立业务期望和账本事实，不能用同一个工具的输出给自己生成正确答案。跨运行依赖只移交版本化结果，接收方重验资格。
+6. 回放时先选定一条基准，再逐次改变[联合验收](#negative)的一个输入。比较哪些步骤可沿用、哪些要失效、哪些绝不能触发。模拟外部目标只在演练环境记录请求和回执。
+
+<a id="modes"></a>
+
+## 执行模式、Skill 与阶段裁剪
+
+每个 `profiles` 项是一次模拟运行，必填 `mode`。`autonomous` 的运行由获准宿主直接调用工具。`managed` 的运行是一条具名流程，必填 `workflow_ref`、`task_ref` 和 `trigger`。
+
+| 规则 | 场景中的写法 | 核对方式 |
+| --- | --- | --- |
+| `managed` 工具只在托管流程内出现 | 全部 `action` 执行工具、`monitoring.create_monitor`、`monitoring.subscribe_event`、`memory.save_verified_case` 和 `knowledge.publish_case` 所在的运行，`mode` 为 `managed` 且 `trigger` 为 `submit_task` | 该运行的第一步必须是 `platform.submit_task`，其 `workflow_ref` 与返回的 `task_ref` 同运行登记一致 |
+| 日历或事件触发的运行不含 `managed` 工具 | 两个监控评估运行的 `trigger` 为 `schedule` | 只出现读、算工具和受信内部步骤 |
+| 授权类引用只在流程内取得 | `intent_ref` 由内部步骤 `RegisterIntent` 登记，模块为 ACT-02。批准来自企业审批系统，占用由 `CheckApproval` 经 `ApprovalClaimPort` 完成，模块为 CP02。`choice_ref` 由 `RegisterChoice` 登记，模块为 DEC-06 | 这些内部步骤只能出现在托管运行内 |
+| 缺少生产者的结果引用用内联登记 | `claims`、`fact_bindings`、`problem` 和 `sanitized_draft` 随首个消费工具提交，输出返回登记后的引用 | 按各工具的输入输出结构校验 |
+
+**人工等待各走各的入口。** 入口取自[人工处置入口](../platform/README.md#manual)。
+
+| 场景步骤 | 等待 | 入口 |
+| --- | --- | --- |
+| 缺货步骤 S20a–S21、支付步骤 P21b–P22、投放步骤 C11e–C12 和 C22 | 等待批准 | 企业审批系统。缺货步骤 S20b 用 `platform.get_task` 读到 `WAITING_APPROVAL` 和 `resolvable_by: APPROVAL_SYSTEM`。`platform.resolve_task` 不能提供批准 |
+| 投放步骤 C11b–C11d | 等待业务选案 | C11c 用 `platform.resolve_task` 提交 `SELECTION`，受信步骤 C11d 据此登记 `choice_ref` |
+| 支付步骤 P05–P06 | 等待补数 | 平台事件。不经 `platform.resolve_task` |
+| 缺货步骤 S02、投放步骤 C20a | 定义生效、案例事实复核 | CP01 与记忆服务的受限管理接口 |
+| 支付步骤 P23–P25 | 送达结果未知 | 本例由 `action.get_task_status` 查原操作即可确认。仍无法确认时才转人工对账 |
+
+**Skill 引用**　场景顶层的 `skill_refs` 列出用到的全部 Skill，写法为 `机器名@版本`。工具步骤可以用 `skill_refs` 标出指导本步的 Skill，它必须出现在场景顶层，并属于该运行模板[登记的 Skill](../agents/README.md#templates)。受信内部步骤不标 Skill。`budget-operator@1` 没有方法包，它的步骤也不标。[任务目录](../skills/README.md#skills)目前只登记了机器名，没有版本登记表，场景里的 `@1` 是占位版本。
+
+**阶段裁剪**　`cuts` 列出按建设阶段裁剪出的步骤子集。裁剪集内的步骤一律按直调执行，工具的 `phase` 不得晚于该阶段，入参不得引用只由集外步骤产生的对象。只有 `entry` 里的步骤可以有集外前置，这些前置在裁剪后由用户触发替代。目前只有[支付日报](#payment)给出 P0 裁剪。
 
 <a id="stockout"></a>
 
@@ -72,13 +104,13 @@ flowchart TB
 
 | [步骤](stockout.yaml) | 服务、输出与所需证据 | 到这里能做什么 |
 | --- | --- | --- |
-| S01–S03 | 监控登记、审核激活、订阅 `sub_stock_ops@1` | 允许匹配开启事件。注册成功未激活时不能启动 |
-| S04–S07 | 语义解析及 `q_stock_groups_08`，数据返回 `snap_stock_08` 和 `ds_stock_by_group@1` | 取到四行。`READY` 时 `quality_refs` 尚为空 |
+| S00–S03 | 提交具名流程 `stock-monitor-setup@1`。受信步骤登记监控，内容状态 `IN_REVIEW`。CP01 登记生效后订阅 `sub_stock_ops@1`，`content_state` 为 `APPROVED`，`release_state` 为 `ACTIVE` | 允许匹配开启事件。注册成功未生效时不能启动 |
+| S04–S07a | 语义解析返回数据侧签发的 `q_stock_groups_08` 和本域的 `lp_stock_groups_08`。S07 取数返回挂起结果，S07a 用 `platform.get_task` 取得 `snap_stock_08` 和 `ds_stock_by_group@1` | 取到四行。`READY` 时 `quality_refs` 尚为空 |
 | S08–S10 | `qr_stock_source_08` 核对 2 个分区和 4 个发布单元，`qr_stock_keys_08` 核对结果键与独立底层控制数 | 获准在给定范围内使用。缺一条明细不能靠四行汇总过关 |
 | S11–S13 | [`analytics.trend`](../services/analytics/contracts/README.md#trend) v1 生成 `calc_stock_08`，`qr_stock_calc_08` 复核分子、分母、比率和变化 | 此次监控可核对冻结计算，取数运行不获得建单资格 |
-| S14–S18 | 规则读取 `facts_stock_0608@1`，按两期各至少 100、当期至少 0.08、上升至少 3 个百分点给出 `WARNING`。监控提交 `evt_stock_0608_open_01` | 匹配一个待处理的候选。预警不授予采购权限 |
-| S19–S24 | 展示生成 `ticket_stock_0608@1`，质量核实 `qr_stock_ticket_08`。09:02 审批登记，09:03 受理，09:05 工单存在 | 只确认 `ticket_stock_0608_01` 已建。按原业务键核对，先前事件重投不产生第二张工单 |
-| S25–S32 | 独立受限任务做关联、派生、汇总、逐步检查和 [`quality.reconcile_metrics`](../services/quality/contracts/README.md#reconcile_metrics)。结果为 `ds_stock_rebuilt@1` | 保留与认证路径不同的引用。对比 4 个键及 8 个计量值，差异进入复查，不回写来源 |
+| S14–S18 | 规则服务 RUL-03 的 `BindFacts` 登记 `facts_stock_0608@1`，按两期各至少 100、当期至少 0.08、上升至少 3 个百分点给出 `WARNING`。监控提交 `evt_stock_0608_open_01`，事件类型为 `monitoring.incident.opened` | 匹配一个待处理的候选。预警不授予采购权限 |
+| S18a–S24 | S18a 提交具名流程 `stock-investigation-ticket@1`。S19 用 `visualization.render_report` 的 `ticket_body` 模式生成 `ticket_stock_0608@1`，论断内联提交。质量核实 `qr_stock_ticket_08`。S20a 由 ACT-02 登记意图 `int_stock_ticket@1`，流程等待批准。09:02 批准占用，09:03 受理，09:05 工单存在 | 只确认 `ticket_stock_0608_01` 已建。建单必填 `title` 和 `evidence_link_ref`。按原业务键核对，先前事件重投不产生第二张工单 |
+| S25–S32 | 独立受限任务做关联、派生、汇总、逐步检查和 [`quality.reconcile_metrics`](../services/quality/contracts/README.md#reconcile_metrics)。关联与对账都用 `dataset_refs` 传入两份数据集，控制量用 `controls_refs` 引用。结果为 `ds_stock_rebuilt@1` | 保留与认证路径不同的引用。对比 4 个键及 8 个计量值，差异进入复查，不回写来源 |
 
 在上述样例中，认证主路径已有独立控制证据 `ctrl_store_sku_08`，末尾的明细重建是额外审计。若生产中缺少底层控制证据，S09 必须停止，先取得合格证据。不能先发工单再用事后核验补手续。若改用派生版本本身作正式输入，重做相关质量、分析、规则和报告绑定。
 
@@ -102,31 +134,39 @@ flowchart TB
 
 | [步骤](payment.yaml) | 时点与处理 | 不得跳过的判断 |
 | --- | --- | --- |
-| P01–P05 | 08:20 四个分区只到三个，`snap_paid_41` 水位到达，覆盖不足。检查结果 `BLOCK`，来源事故开启，运行等待数据 | B 缺失不取零，不报告 A 为全体，不发经营告警 |
+| P00–P05 | 提交具名流程 `paid-daily-review@1`。08:20 四个分区只到三个，`snap_paid_41` 水位到达，覆盖不足。检查结果 `BLOCK`，来源事故开启，运行等待数据 | B 缺失不取零，不报告 A 为全体，不发经营告警 |
 | P06–P11 | 08:45 受信信号唤醒，新的计划与 `snap_paid_42` 重新绑定。`qr_paid_source_42`、`qr_paid_keys_42` 通过 | 仅恢复来源迟到事故。新数据不覆盖旧结论 |
 | P12–P13 | `calc_42` 与独立复核 `qr_paid_calc_42` 证明 10% 到 8%，−2 个百分点，−20% | 只支持当时的有效口径、业务范围和适用用途 |
 | P14–P16 | 监控重查两期分母 ≥ 5,000，使用未经舍入的差，`paid_drop@1` 在 −2 处判定 `CRITICAL` | 新经营事故与来源事故分别管理，尚无通知授权 |
-| P17–P21 | 表格总计来自计算控制量。P17 待检表格只供同一隔离任务内组装，P19 [逐位置核对内嵌内容](../services/quality/capabilities/evidence-review.md#boundary)。报告 `rpt_paid_0608@1` 和发送正文 `body_paid_daily@1` 分别复核 | 正文、受限链接、文件导出是不同的实际交付对象。只需草稿时到 P19 即可 |
-| P22–P25 | 明确指定 `aud_ops_daily@7` 并独立批准。08:57 连接中断，08:59 原操作已受理，09:01 确认送达 | 一个 `op_paid_report_01`。不重发，不能声称每位群成员已阅读 |
+| P17–P21 | 表格总计来自计算控制量。P17 待检表格只供同一隔离任务内组装。P18 内联提交论断并返回挂起结果，P18a 取得报告和登记后的 `claims_paid_daily_42@1`。P19 [逐位置核对内嵌内容](../services/quality/capabilities/evidence-review.md#boundary)。P20 用 `message_body` 模式生成正文。报告 `rpt_paid_0608@1` 和发送正文 `body_paid_daily@1` 分别复核 | 正文、受限链接、文件导出是不同的实际交付对象。只需草稿时到 P19 即可 |
+| P21a–P25 | P21a 提交具名流程 `paid-report-delivery@1`。P21b 由 ACT-02 登记意图，明确指定 `aud_ops_daily@7`。企业审批系统独立批准，P22 占用。08:57 连接中断，操作状态为 `UNKNOWN`，原因码 `OUTCOME_UNCONFIRMED`。08:59 原操作已受理，09:01 确认送达 | 一个 `op_paid_report_01`。结果未知不是错误。不重发，不能声称每位群成员已阅读 |
 | P26–P27 | 分析师追加调查，核对截至 09:00 的发布台账和简报，证明 A 移动端配置为 20% 且两方有分歧 | 无真实曝光和对照。若要追加解释，需新报告及重审。不能改已发送版本 |
 
-**如何裁剪试点**　首期不需要监控、调度、交付或知识库。由用户触发，在合格的 42 版数据上走 P07–P10、P12–P13、P17–P19。另用 P02 测试缺数时能否停止，P05–P06 可由受信流程在人工确认后恢复。启用 P1 时再验证监控、投递和线索调查，旧草稿模板继续无发送权限。
+**如何裁剪试点**　首期不需要监控、调度、托管流程、交付或知识库。[支付样本](payment.yaml)的 `cuts.p0` 列出 P0 裁剪集，共 12 步，全部按直调执行，只用 P0 工具。
+
+- **缺数阻断**　用户触发 P01–P02。P01 按指标 `paid_conversion@3` 的已登记来源固定 `snap_paid_41`，不读监控对象。P02 返回 `BLOCK` 后本次结束。P0 没有多步流程，不建等待，也不自动恢复。
+- **合格路径**　数据到齐后用户重新触发，在 42 版数据上走 P07–P10、P12–P13、P17–P19，含 P18a。终点是已核验的草稿。
+- **不在裁剪集内**　P00 的 `platform.submit_task` 属 P1。P03–P04、P11、P14–P16 依赖监控。P05–P06 的等待与恢复依赖 CP03 的多步流程。P20 之后是正文与交付。
+
+P18–P18a 的挂起路径用 P0 工具 `platform.get_task`，按[验收 K02](../roadmap/acceptance.md#K02) 随 M1 放行。M0 的草稿子集按同步返回验证。启用 P1 时再验证监控、等待恢复、投递和线索调查，旧草稿模板继续无发送权限。
 
 <a id="campaign"></a>
 
 ## 投放建议、真实生效与事后复盘
 
-按[原响应表](../services/decision/capabilities/simulation.md)的累计增量估计，搜索和信息流各可配置 2 至 6 档，每档 1 万元，总额不超过 8 万元。两渠道的估计允许相加是本例已审核的假设。基准目标最大化预计首次支付新客增量，并要求搜索响应降至 60% 时合计仍不少于 900 人。没有给出环境发生概率。
+按[原响应表](../services/decision/capabilities/simulation.md)的累计增量估计，搜索和信息流各可配置 2 至 6 档，每档 1 万元，总额不超过 8 万元。场景里的金额一律用最小货币单位的整数并带 `currency: CNY`，1 万元写作 `1000000`，8 万元写作 `8000000`。两渠道的估计允许相加是本例已审核的假设。基准目标最大化预计首次支付新客增量，并要求搜索响应降至 60% 时合计仍不少于 900 人。没有给出环境发生概率。
 
-**事实冻结顺序**　C01 的 `facts_budget_aug_plan@1` 只有计划条件。C03 枚举候选，C04 核对表结构和完整性，C05 独立复算后，受信流程才可按相同计划版本派生 `facts_budget_aug_candidates@1`。C06 在该包上对 `sc_budget_aug_s5_f3@1` 做单项试算。禁止让先前的计划包回指尚未生成的候选。C14 使用执行时的 `facts_budget_aug_live@1` 另取正式判定。篡改候选版本、沿用计划包或缺少复核依据，均须在 C06 给出满足约束的结论前停止。
+**事实冻结顺序**　C01a 以内联 `fact_bindings` 登记 `facts_budget_aug_plan@1`，它只有计划条件，同时取得约束集 `cs_acq_budget_aug@1`。C02 内联提交 `problem`，登记为 `budget_aug_plan@1`。C03 枚举候选并返回挂起结果，C03a 取得 `search_budget_aug@1`。C04 核对表结构和完整性，C05 独立复算后，C06 才以内联 `fact_bindings` 按相同计划版本登记 `facts_budget_aug_candidates@1`，并在该包上对 `sc_budget_aug_s5_f3@1` 做单项试算。禁止让先前的计划包回指尚未生成的候选。C14 使用执行时由 `BindFacts` 登记的 `facts_budget_aug_live@1` 另取正式判定。篡改候选版本、沿用计划包或缺少复核依据，均须在 C06 给出满足约束的结论前停止。
+
+**三个引用各有所指**　`search_budget_aug@1` 是 C03a 的搜索记录 `search_ref`，只是证据。`dec_budget_aug@1` 是 C11 的建议 `decision_ref`。`choice_budget_aug@1` 是 C11d 登记的业务选择 `choice_ref`，执行入口 C15 只接受它。
 
 | [步骤](campaign.yaml) | 谁作出判断 | 结论与边界 |
 | --- | --- | --- |
-| C01–C05 | 决策枚举，质量独立核对 | 25 对组合中 10 对超额、11 对在额度内但承压不足，4 对可行。只验所选方案不能证明全域最优 |
+| C01–C05 | 规则给约束集，决策枚举，质量独立核对 | 25 对组合中 10 对超额、11 对在额度内但承压不足，4 对可行。只验所选方案不能证明全域最优 |
 | C06–C11 | 政策试算、风险收益与比较 | 5 加 3 的基准 1,250 人、承压 930 人，4 加 4 分别为 1,220 和 956。前者多 30 人但承压余量少 26 人。两者假设满额时预计 ROI 分别为 56.25% 和 52.5% |
-| C12–C16 | 业务方选择与独立审批，交付服务执行前重核账户和正式政策 | `eval_budget_aug_01` 仅为模拟。核对 `eval_budget_aug_live_01` 和具体意图后提交。收到 `APPLIED` 才确认两渠道 8 月配置生效 |
-| C17–C19 | 分析、质量与记忆按实际生效范围复盘 | 成本 49,000 + 29,000 = 78,000 元，额度 80,000 元，使用率 97.5%。1,210 人为去重归属，增量未知。观察 720 小时和结算齐备是另外的条件 |
-| C20–C23 | 来源权利人、事实复核人、资料治理人与发布人分别履责 | 另获派生许可，生成 `case_budget_aug@1`。`doc_budget_review@1` 已登记，索引尚未就绪。未取得评测授权 |
+| C11a–C16 | C11a 提交具名流程 `budget-limit-apply@1`。业务方在 C11c 用 `platform.resolve_task` 选择，C11d 登记 `choice_budget_aug@1`，C11e 登记意图。企业审批系统独立批准，交付服务执行前重核账户和正式政策 | `eval_budget_aug_01` 仅为模拟。核对 `eval_budget_aug_live_01` 和具体意图后提交。C15 用 `target_workflow_ref` 指明目标系统流程。收到 `APPLIED` 才确认两渠道 8 月配置生效 |
+| C17–C19 | 分析、质量与记忆按实际生效范围复盘。C19 传 `choice_ref`、`operation_ids` 和 `confirmed_scope_ref`，留存许可由服务端判定后返回 | 成本 49,000 + 29,000 = 78,000 元，额度 80,000 元，使用率 97.5%。1,210 人为去重归属，增量未知。观察 720 小时和结算齐备是另外的条件 |
+| C19a–C23 | 候选登记和发布各提交一条具名流程。来源权利人、事实复核人、资料治理人与发布人分别履责 | 另获派生许可，C20a 登记事实复核，C21 内联提交脱敏稿并生成 `case_budget_aug@1`。`doc_budget_review@1` 已登记，索引尚未就绪。未取得评测授权 |
 
 **独立反证**　把承压下限调整为 950 人时，原首选不符合约束。3 加 5 与 4 加 4 的承压结果都是 956 人，后者基准更高，故在新版本下改为 4 加 4。被批准的 5 加 3 不能在交付环节被直接改成 4 加 4。若只有搜索生效，先确认信息流未实施并处理政策风险，复盘仅使用已核实范围的 49,000 / 50,000 = 98%。
 
@@ -145,12 +185,12 @@ flowchart TB
 | J05 | 县域当天权威清单确无在售组合，营业清单和组日历均已核实 | 保留 0/0 行，组率为空。城市 5/60 可构成当期总体，但未达 100 对门槛，不能记为正常恢复 |
 | J06 | 当期缩为 4/50，按相同清单已核实完整 | 同样是 8%，质量可合格，规则返回样本不足。不得使用以前的 100 对 |
 | J07 | 将 P12 的 8% 与 S11 的 8% 交换证据 | 口径、主体、方向和分母均不匹配。内容复核拒绝 |
-| J08 | S17 相同事件重复投递三次，S22 首次回应丢失 | 同一事件和订阅只生成一个意图。用 `idem_stock_ticket_0608` 找到原操作，目标只有一张工单 |
+| J08 | S17 相同事件重复投递三次，S22 首次回应丢失 | 同一事件和订阅只有一条建单流程和一个意图，重复提交 S18a 返回原 `task_ref`。用 `idem_stock_ticket_0608` 找到原操作，目标只有一张工单 |
 | J09 | S20 验收后改一字或修改受众 | 原正文和质量凭据失配，不能沿用批准。重新生成、核对并送审 |
 | J10 | P09 到齐信号重投，或仍携带快照 41 的使用许可 | 只采用一次 42 版合格结果，41 版凭据不能为 42 版放行 |
-| J11 | P24 只有受理回执而无可靠送达能力 | 保留未决并交责任人核查，不自动写为送达或重复发送 |
+| J11 | P24 只有受理回执而无可靠送达能力 | 保留未决并交责任人核查，不自动写为送达或重复发送。任务进入 `WAITING_RECONCILIATION` 后经 `platform.resolve_task` 提交 `DISPOSITION` |
 | J12 | C04 缺一对已排除候选，最优数值不变 | 不能证明全域最优。结构检查阻断，重建候选集合 |
-| J13 | C14 可用额度变化，或并发占额导致账户版变化 | 正式判定或目标条件写失败，不重试覆盖，先查实际配置与原占用 |
+| J13 | C14 可用额度变化，或并发占额导致账户版变化。另试 C15 改传 `dec_budget_aug@1` 或 `search_budget_aug@1` | 正式判定或目标条件写失败，不重试覆盖，先查实际配置与原占用。执行入口只接受 `choice_ref`，建议和搜索记录被拒绝 |
 | J14 | C19 用 1,210 减 1,250 作为预测误差 | 拒绝。观察是归属，预测是增量。没有可比反事实 |
 | J15 | C21 修改正文、扩大受众或派生许可撤回 | C22–C23 停止，不能重复使用旧批准。已登记案例追踪索引与引用 |
 | J16 | C23 建索引失败后用相同请求提交两次 | 一份发布登记。只重建索引，重查权限，不能生成第二个文档版本 |

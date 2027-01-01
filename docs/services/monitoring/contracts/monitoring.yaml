@@ -1,11 +1,236 @@
 service: monitoring
+error_catalog:
+  INVALID_DEFINITION: {meaning: "监控定义、切换日或订阅内容不完整、相互矛盾或与已登记版本重叠", retry: after_fix}
+  SERIES_INCOMPATIBLE: {meaning: "序列的口径、粒度、单位或连续性与检测方法不相容", retry: after_fix}
+events:
+  - type: monitoring.incident.opened
+    version: 1
+    module: MON-04
+    description: "事故首次开启。订阅事件类型 OPENED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.acknowledged
+    version: 1
+    module: MON-04
+    description: "获授权处理人确认接手，或因负责人变更重新待确认。订阅事件类型 ACKNOWLEDGED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at, ack_round]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+        ack_round: {type: integer, minimum: 1}
+        change: {type: string, enum: [ACKNOWLEDGED, REOPENED_FOR_ACK]}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.escalated
+    version: 1
+    module: MON-04
+    description: "等级上升或确认超时升级。订阅事件类型 ESCALATED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at, escalation]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+        escalation: {type: string, enum: [SEVERITY_RAISED, ACK_TIMEOUT, OWNER_CHANGED]}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.reminded
+    version: 1
+    module: MON-04
+    description: "同等级的周期提醒或静默结束后的汇总提醒。订阅事件类型 REMINDED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.recovered
+    version: 1
+    module: MON-04
+    description: "满足已登记的恢复条件，事故进入 RESOLVED。订阅事件类型 RESOLVED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.closed
+    version: 1
+    module: MON-04
+    description: "复核归档、停用或误报关闭。订阅事件类型 CLOSED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at, close_type]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+        close_type: {type: string, enum: [REVIEWED, MONITOR_DISABLED, FALSE_POSITIVE, MANUAL_EARLY]}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.corrected
+    version: 1
+    module: MON-04
+    description: "事故的事实或等级被更正，状态不变。订阅事件类型 CORRECTED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at, supersedes_event_id]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+        supersedes_event_id: {type: string, minLength: 1, maxLength: 256}
+    consumers: [action, memory, visualization]
+  - type: monitoring.incident.retracted
+    version: 1
+    module: MON-04
+    description: "原事故成立的事实被有效更正推翻。订阅事件类型 RETRACTED"
+    ordering_key: incident_key
+    payload:
+      type: object
+      additionalProperties: false
+      required: [event_id, incident_key, alert_ref, monitor_ref, object_key, incident_type, alert_state, occurred_at, supersedes_event_id]
+      properties:
+        event_id: {type: string, minLength: 1, maxLength: 256}
+        incident_key: {type: string, minLength: 1, maxLength: 256}
+        alert_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        object_key: {type: string, minLength: 1, maxLength: 256}
+        incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+        alert_state: {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        severity: {type: string, enum: [WARNING, CRITICAL]}
+        occurred_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
+        supersedes_event_id: {type: string, minLength: 1, maxLength: 256}
+    consumers: [action, memory, visualization]
+  - type: monitoring.definition.changed
+    version: 1
+    module: MON-01
+    description: "监控定义登记、激活、停用或撤销"
+    ordering_key: monitor_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [monitor_id, monitor_ref, change, effective_at]
+      properties:
+        monitor_id: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        change: {type: string, enum: [REGISTERED, ACTIVATED, RETIRED, REVOKED]}
+        effective_at: {type: string, format: date-time}
+        supersedes: {type: string, minLength: 1, maxLength: 256}
+    consumers: [action, visualization, memory]
+  - type: monitoring.subscription.changed
+    version: 1
+    module: MON-05
+    description: "订阅登记、暂停、恢复、到期或撤销"
+    ordering_key: subscription_id
+    payload:
+      type: object
+      additionalProperties: false
+      required: [subscription_id, subscription_ref, monitor_ref, change, effective_at]
+      properties:
+        subscription_id: {type: string, minLength: 1, maxLength: 256}
+        subscription_ref: {type: string, minLength: 1, maxLength: 256}
+        monitor_ref: {type: string, minLength: 1, maxLength: 256}
+        change: {type: string, enum: [REGISTERED, ACTIVATED, PAUSED, RESUMED, EXPIRED, REVOKED]}
+        effective_at: {type: string, format: date-time}
+    consumers: [action]
 tools:
   - name: monitoring.create_monitor
     version: 1
     phase: P1
     operation: write
+    mode: managed
+    execution: sync
     module: MON-01
-    description: 登记获准的观测定义和业务窗口切换点，不自动激活或发送
+    revision: 2
+    description: 登记获准的观测定义和业务窗口切换点，不自动激活或发送。激活由 CP01 按批准执行
+    refs:
+      definition_ref: {class: definition, source: "monitoring.definition"}
+      expected_monitor_ref: {class: context, source: "同一逻辑监控的当前版本，服务端按 monitor_definition 核对，首次登记为 null"}
+      approval_ref: {class: authorization, source: "enterprise approval"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -19,11 +244,12 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [monitor_ref, state, first_business_date]
+      required: [monitor_ref, content_state, first_business_date]
       properties:
         run_id: *ref
         monitor_ref: *ref
-        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED]}
+        content_state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED]}
+        release_state: &release_state {type: string, enum: [ACTIVE, RETIRED, REVOKED]}
         first_business_date: *date
     example:
       arguments:
@@ -34,16 +260,26 @@ tools:
         idempotency_key: idem_stock_monitor_register_01
       result:
         monitor_ref: mon_stock_day@1
-        state: IN_REVIEW
+        content_state: IN_REVIEW
         first_business_date: "2026-06-01"
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, INVALID_DEFINITION, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, BUDGET_EXCEEDED]
+    errors: [APPROVAL_INVALID, INVALID_DEFINITION]
 
   - name: monitoring.subscribe_event
     version: 1
     phase: P1
     operation: write
+    mode: managed
+    execution: sync
     module: MON-05
-    description: 绑定精确监控版本、获准事件和目标模板，独立登记订阅
+    revision: 2
+    description: 绑定精确监控版本、获准事件和目标模板，独立登记订阅。不发送测试消息
+    refs:
+      monitor_ref: {class: result, source: "monitoring.create_monitor"}
+      expected_subscription_ref: {class: context, source: "同一订阅的当前版本，服务端按 monitor_subscription 核对，首次登记为 null"}
+      route_ref: {class: definition, source: "monitoring.route"}
+      audience_ref: {class: definition, source: "platform.audience"}
+      template_ref: {class: definition, source: "action.template"}
+      approval_ref: {class: authorization, source: "enterprise approval"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -66,13 +302,14 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [subscription_ref, monitor_ref, event_types, state, valid_from, valid_until]
+      required: [subscription_ref, monitor_ref, event_types, content_state, valid_from, valid_until]
       properties:
         run_id: *ref
         subscription_ref: *ref
         monitor_ref: *ref
         event_types: *events
-        state: {type: string, enum: [IN_REVIEW, APPROVED, ACTIVE]}
+        content_state: {type: string, enum: [IN_REVIEW, APPROVED]}
+        release_state: *release_state
         valid_from: *instant
         valid_until: *instant
     example:
@@ -91,36 +328,55 @@ tools:
         subscription_ref: sub_stock_ops@1
         monitor_ref: mon_stock_day@1
         event_types: [OPENED]
-        state: ACTIVE
+        content_state: APPROVED
+        release_state: ACTIVE
         valid_from: "2026-06-01T00:00:00+08:00"
         valid_until: "2026-07-01T00:00:00+08:00"
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, INVALID_DEFINITION, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REFERENCE_EXPIRED]
+    errors: [APPROVAL_INVALID, INVALID_DEFINITION]
 
   - name: monitoring.disable_monitor
     version: 1
     phase: P1
     operation: write
+    mode: managed
+    execution: sync
     module: MON-01
-    description: 按预期生效状态停用指定版本，列出仍需交接和对账的事项
+    revision: 2
+    description: 按预期状态退役或撤销指定版本，登记交接安排，列出仍需交接和对账的事项。不关闭未结事故
+    refs:
+      monitor_ref: {class: result, source: "monitoring.create_monitor"}
+      approval_ref: {class: authorization, source: "enterprise approval"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [monitor_ref, expected_state, reason, handoff_ref, approval_ref, idempotency_key]
+      required: [monitor_ref, expected_state, disposition, reason, handoff, approval_ref, idempotency_key]
       properties:
         monitor_ref: *ref
-        expected_state: {type: string, const: ACTIVE}
+        expected_state: {type: string, enum: [IN_REVIEW, APPROVED, ACTIVE]}
+        disposition: {type: string, enum: [RETIRE, REVOKE]}
         reason: {type: string, minLength: 1, maxLength: 512}
-        handoff_ref: *ref
+        handoff:
+          type: object
+          additionalProperties: false
+          required: [assignee, open_incident_policy]
+          properties:
+            assignee: *ref
+            open_incident_policy: {type: string, enum: [KEEP_OPEN_FOR_ASSIGNEE, NONE_OPEN]}
+            note: {type: string, minLength: 1, maxLength: 512}
+            due_at: {type: string, format: date-time}
         approval_ref: *ref
         idempotency_key: *ref
+      if: {required: [disposition], properties: {disposition: {const: RETIRE}}}
+      then: {properties: {expected_state: {const: ACTIVE}}}
     outputSchema:
       type: object
       additionalProperties: false
-      required: [monitor_ref, state, disabled_at, open_incidents, pending_operations]
+      required: [monitor_ref, release_state, handoff_ref, disabled_at, open_incidents, pending_operations]
       properties:
         run_id: *ref
         monitor_ref: *ref
-        state: {type: string, enum: [RETIRED, REVOKED]}
+        release_state: {type: string, enum: [RETIRED, REVOKED]}
+        handoff_ref: *ref
         disabled_at: *instant
         open_incidents: &count {type: integer, minimum: 0}
         pending_operations: *count
@@ -128,24 +384,33 @@ tools:
       arguments:
         monitor_ref: mon_stock_day@1
         expected_state: ACTIVE
+        disposition: RETIRE
         reason: 试点观察期结束并移交未结事项
-        handoff_ref: handoff_stock_0701
+        handoff: {assignee: team_stock_ops, open_incident_policy: NONE_OPEN}
         approval_ref: apr_stock_retire_01
         idempotency_key: idem_stock_retire_01
       result:
         monitor_ref: mon_stock_day@1
-        state: RETIRED
+        release_state: RETIRED
+        handoff_ref: handoff_stock_0701
         disabled_at: "2026-07-01T00:00:00+08:00"
         open_incidents: 0
         pending_operations: 0
-    errors: [ACCESS_DENIED, APPROVAL_INVALID, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT]
+    errors: [APPROVAL_INVALID, INVALID_DEFINITION]
 
   - name: monitoring.detect_anomaly
     version: 1
     phase: P1
     operation: compute
+    mode: autonomous
+    execution: sync
     module: MON-03
-    description: 使用获准的历史序列和检测参数计算偏离及参考带，不生成事故
+    revision: 2
+    description: 使用获准的历史序列和检测配置计算偏离及参考带，登记检测运行记录，不生成事故。统计方法版本归分析服务的方法目录
+    refs:
+      dataset_ref: {class: result, source: "data.query, processing.transform, processing.aggregate, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      detector_ref: {class: definition, source: "monitoring.detector"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -161,10 +426,11 @@ tools:
     outputSchema:
       type: object
       additionalProperties: false
-      required: [detection_ref, status, usable_points, evidence_refs]
+      required: [detection_ref, method_ref, status, usable_points, evidence_refs]
       properties:
         run_id: *ref
         detection_ref: *ref
+        method_ref: *ref
         status: {type: string, enum: [ASSESSED, INSUFFICIENT_HISTORY, ZERO_SCALE]}
         usable_points: *count
         score: {type: number}
@@ -176,7 +442,11 @@ tools:
           properties:
             lower: {type: number}
             upper: {type: number}
-            unit: {type: string, enum: [ratio, pp, count, fen]}
+            unit: {type: string, enum: [ratio, pp, count, minor]}
+            currency: &currency {type: string, pattern: '^[A-Z]{3}$'}
+          if: {properties: {unit: {const: minor}}}
+          then: {required: [currency]}
+          else: {properties: {currency: false}}
         evidence_refs: &evidence {type: array, items: *ref, minItems: 1, maxItems: 128, uniqueItems: true}
       if: {properties: {status: {const: ASSESSED}}}
       then: {required: [score, direction, band], properties: {usable_points: {minimum: 1}}}
@@ -195,20 +465,26 @@ tools:
         time_zone: Asia/Shanghai
       result:
         detection_ref: det_paid_0608_01
+        method_ref: median_mad@1
         status: ASSESSED
         usable_points: 8
         score: -8.9932101263546
         direction: LOW
         band: {lower: 0.0933283, upper: 0.1066717, unit: ratio}
         evidence_refs: [ds_paid_eight_mondays@1, qr_paid_history_01]
-    errors: [ACCESS_DENIED, QUALITY_BLOCKED, REFERENCE_EXPIRED, SERIES_INCOMPATIBLE, BUDGET_EXCEEDED]
+    errors: [SERIES_INCOMPATIBLE]
 
   - name: monitoring.get_alerts
     version: 1
     phase: P1
     operation: read
+    mode: autonomous
+    execution: sync
     module: MON-04
-    description: 按当前权限查询指定对象与范围内可见的事故修订和事件
+    revision: 2
+    description: 按当前权限查询指定对象与范围内可见的事故修订和事件。分页用 limit 与 cursor
+    refs:
+      monitor_ref: {class: result, source: "monitoring.create_monitor"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -220,7 +496,7 @@ tools:
         to_exclusive: *instant
         state: &alert_state {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
         cursor: *ref
-        page_size: {type: integer, minimum: 1, maximum: 100}
+        limit: {type: integer, minimum: 1, maximum: 100}
     outputSchema:
       type: object
       additionalProperties: false
@@ -255,7 +531,7 @@ tools:
         object_key: pilot_stores@1
         from_at: "2026-06-09T08:55:00+08:00"
         to_exclusive: "2026-06-09T09:01:00+08:00"
-        page_size: 20
+        limit: 20
       result:
         items:
           - monitor_ref: mon_stock_day@1
@@ -267,14 +543,19 @@ tools:
             event_ids: [evt_stock_0608_open_01]
             evidence_refs: [calc_stock_08, eval_stock_0608_01]
         next_cursor: null
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, VERSION_CONFLICT]
+    errors: []
 
   - name: monitoring.get_metric_status
     version: 1
     phase: P1
     operation: read
+    mode: autonomous
+    execution: sync
     module: MON-02
-    description: 查询指定业务窗在给定可知时点的完整性、业务等级和关联事故
+    revision: 2
+    description: 查询指定业务窗在给定可知时点的完整性、业务等级和关联事故。金额型指标用最小货币单位整数和币种表达
+    refs:
+      monitor_ref: {class: result, source: "monitoring.create_monitor"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -297,9 +578,15 @@ tools:
         window_status: {type: string, enum: [NOT_RUN, WAITING_DATA, QUALITY_BLOCKED, INCOMPARABLE, INSUFFICIENT_BASE, EVALUATION_FAILED, EVALUATED]}
         metric_ref: *ref
         snapshot_ref: *ref
+        measure_kind: {type: string, enum: [rate, count, amount]}
         baseline: {type: [number, "null"]}
         current: {type: [number, "null"]}
         delta_pp: {type: [number, "null"]}
+        delta_absolute: {type: [number, "null"]}
+        baseline_minor: {type: [integer, "null"]}
+        current_minor: {type: [integer, "null"]}
+        delta_minor: {type: [integer, "null"]}
+        currency: *currency
         relative_change: {type: [number, "null"]}
         evaluation_ref: *ref
         severity: {type: [string, "null"], enum: [WARNING, CRITICAL, WATCH, NORMAL, null]}
@@ -315,13 +602,29 @@ tools:
         event_id: [alert_ref, alert_state]
       if: {properties: {window_status: {const: EVALUATED}}}
       then:
-        required: [observation_ref, metric_ref, evaluation_ref, severity, evidence_refs]
+        required: [observation_ref, metric_ref, measure_kind, evaluation_ref, severity, evidence_refs]
         properties:
           severity: {type: string}
           baseline: {type: number}
           current: {type: number}
           delta_pp: {type: number}
+          delta_absolute: {type: number}
+          baseline_minor: {type: integer}
+          current_minor: {type: integer}
+          delta_minor: {type: integer}
+        dependentRequired:
+          baseline_minor: [currency]
+          current_minor: [currency]
+          delta_minor: [currency]
         allOf:
+          - if: {required: [measure_kind], properties: {measure_kind: {const: amount}}}
+            then: {properties: {baseline: false, current: false, delta_pp: false, delta_absolute: false}}
+            else: {properties: {baseline_minor: false, current_minor: false, delta_minor: false, currency: false}}
+          - if: {required: [measure_kind], properties: {measure_kind: {const: rate}}}
+            then: {properties: {delta_absolute: false}}
+            else: {properties: {delta_pp: false}}
+          - if: {required: [baseline_minor], properties: {baseline_minor: {const: 0}}}
+            then: {properties: {relative_change: {type: "null"}}}
           - if: {required: [baseline], properties: {baseline: {const: 0}}}
             then: {properties: {relative_change: {type: "null"}}}
           - if: {required: [relative_change], properties: {relative_change: {type: "null"}}}
@@ -332,6 +635,10 @@ tools:
           baseline: {type: "null"}
           current: {type: "null"}
           delta_pp: {type: "null"}
+          delta_absolute: {type: "null"}
+          baseline_minor: {type: "null"}
+          current_minor: {type: "null"}
+          delta_minor: {type: "null"}
           relative_change: {type: "null"}
           severity: {type: "null"}
           event_id: false
@@ -355,14 +662,21 @@ tools:
         severity: null
         quality_alert_ref: alert_paid_source_0608@1
         evidence_refs: [qr_paid_source_41]
-    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, VERSION_CONFLICT]
+    errors: []
 
   - name: monitoring.detect_change_point
     version: 1
     phase: P2
     operation: compute
+    mode: autonomous
+    execution: async_capable
     module: MON-03
-    description: 在可比序列上评估持续变化，返回候选分段而不推断原因
+    revision: 2
+    description: 在可比序列上评估持续变化，登记检测运行记录，返回候选分段而不推断原因。method_ref 取自分析服务的方法目录
+    refs:
+      dataset_ref: {class: result, source: "data.query, processing.transform, processing.aggregate, processing.create_dataset"}
+      metric_ref: {class: definition, source: "semantic.metric"}
+      method_ref: {class: definition, source: "analytics.method"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -393,7 +707,8 @@ tools:
         after_days: {type: integer, minimum: 1}
         level_difference: {type: number}
         limitations: {type: array, uniqueItems: true, maxItems: 32, items: *ref}
-        unit: {type: string, enum: [ratio, pp, count, fen]}
+        unit: {type: string, enum: [ratio, pp, count, minor]}
+        currency: *currency
         loss_reduction: {type: number, minimum: 0}
         evidence_refs: *evidence
       if: {properties: {status: {const: CANDIDATE}}}
@@ -430,4 +745,4 @@ tools:
         unit: pp
         loss_reduction: 9
         evidence_refs: [ds_paid_residual_16d@1, qr_paid_residual_01]
-    errors: [ACCESS_DENIED, QUALITY_BLOCKED, REFERENCE_EXPIRED, SERIES_INCOMPATIBLE, BUDGET_EXCEEDED]
+    errors: [SERIES_INCOMPATIBLE]

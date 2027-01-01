@@ -13,7 +13,7 @@
 | 交接项 | 设计约定 |
 | --- | --- |
 | 调用方及输入类型 | 语义或加工通过内部接口提交 `LogicalPlan`、`CandidateSet`、`ExecutionBounds` |
-| 输出与验收责任 | `BoundPlan` 固定来源、结构、表达式、后端、预算和快照要求。对语义规划器返回 `query_ref` 和理由 |
+| 输出与验收责任 | `BoundPlan` 固定来源、结构、表达式、后端、预算和快照要求。**本模块签发并保存 `query_ref`**，是它的唯一真源，经内部接口 `BindPlan` 交给语义规划器转交。取数模板 `query_template_ref` 也在本模块登记 |
 | 主要隔离边界 | 仅从已批准的等价映射中选择，禁止提交自定义 SQL 或修改定义 |
 | 核对记录 | [`data_plan`](../data-model.md#table-data-plan) · [`data_asset`](../data-model.md#table-data-asset) |
 | 协作模块 | [SEMANTIC-06 逻辑计划与解释](../../semantic/capabilities/logical-plan.md) · [DATA-03 读取执行与快照](query-executor.md) |
@@ -28,11 +28,13 @@
 | 请求 | 谁产生计划 | 数据服务执行到哪一步 |
 | --- | --- | --- |
 | “列出支付表字段，看看都有哪些状态” | 目录检索或受限探查模板 | 返回获准结构、统计范围或脱敏样例。预览不得作为完整样本 |
-| “查询华东新客的支付和退款” | 语义服务解析已确认的定义，计算框架完成物理规划和编译 | 执行 `query_ref`，登记 `dataset_ref` 和实际快照 |
-| “读取已登记文件，按批准的物理条件取数” | 文件读取契约或受信宿主选用登记的只读模板，参数必须符合模板类型 | 文件解析走 [`data.read_file`](../contracts/README.md#read_file)，表查询通过 [`semantic.generate_query`](../../semantic/contracts/README.md#generate_query) 绑定登记模板，执行其 `query_ref`。无需给每一列都创建指标 |
-| “继续使用上次的客户净额表” | 宿主提供已有 `dataset_ref`，管理器检查适用性 | 合格则复用。需要新粒度时交加工服务，缺少必要事实时补取 |
+| “查询华东新客的支付和退款” | 语义服务解析已确认的定义，计算框架完成物理规划和编译并签发 `query_ref` | 执行 `query_ref`，登记 `dataset_ref` 和实际快照 |
+| “读取已登记文件，按批准的物理条件取数” | 文件读取契约，或调用方用 `platform.list_refs` 选定本模块登记的取数模板 `query_template_ref`，参数必须符合模板类型 | 文件解析走 [`data.read_file`](../contracts/README.md#read_file)，表查询通过 [`semantic.generate_query`](../../semantic/contracts/README.md#generate_query) 绑定登记模板，执行其 `query_ref`。无需给每一列都创建指标 |
+| “继续使用上次的客户净额表” | 调用方提供已有 `dataset_ref`，管理器检查适用性 | 合格则复用。需要新粒度时交加工服务，缺少必要事实时补取 |
 
 探索性 SQL 可以在受控开发流程中由分析师编写或由 Agent 辅助起草。进入正式执行通道前需要完成结构、来源、权限、成本和业务复核，形成受控计划。普通取数入口只接受计划引用和受限参数。P0 从登记模板起步。
+
+**取数模板的主人是本模块。** 模板登记在 [`data_query_template`](../data-model.md#table-data-query-template)，内容含固定的资产与字段、键、过滤边界、类型化参数结构和允许用途，由数仓负责人经[管理接口](../contracts/README.md#admin)提交、评审后在 CP01 激活，类别为 `data.query_template`。语义服务只按模板的参数结构做绑定，不保存模板内容。明细模板可以不对应语义发布包和映射。
 
 ### 本次对账如何选择来源
 
@@ -52,9 +54,11 @@
 2. **解析业务**　语义服务选择指标版本、首付标签和合法关联路径，给出必须满足的来源条件。查询计划只引用经确认可用的定义。
 3. **检查复用**　检索当前运行或获准共享范围内的数据集，按[复用规则](dataset.md#lifecycle)核验版本和字段。直接命中时无需重复提交查询。
 4. **构建逻辑计划**　语义服务构建指标取数逻辑，加工服务为新样本构建变换逻辑。两者共用下节的算子和中间表示。
-5. **确定物理路径**　数据服务内的计算运行时绑定获准资产和引擎，估算扫描量，编译受控表达式。语义查询通过 [`semantic.generate_query`](../../semantic/contracts/README.md#mcp) 返回封装上述内容的 `query_ref`，此时没有读取业务结果。
+5. **确定物理路径**　数据服务内的计算运行时绑定获准资产和引擎，估算扫描量，编译受控表达式。本模块签发封装上述内容的 `query_ref` 并保存它的状态与期限，[`semantic.generate_query`](../../semantic/contracts/README.md#mcp) 把它转交给调用方，此时没有读取业务结果。
 6. **执行与登记**　[`data.query`](../contracts/README.md#query) 重新鉴权、核验计划期限和资源预算，提交任务。连接器锁定实际读取的快照，在受控空间完成计算，成功后登记隔离的结果版本。
-7. **核验与交付**　可信宿主检查与实际快照、结果版本及本次任务匹配的质量记录。结果读取入口也检查有效的放行依据与当前授权，然后才能供下游消费。详见[质量服务](../../quality/architecture.md#case)。
+7. **核验与交付**　Skill 按清单请求质量检查，质量服务签发结论。预览、分析、出报告等消费入口各自调用 CP02 `CheckUse`，核对与实际快照、结果版本匹配的有效结论和当前授权，然后才能供下游消费。强制只在这一处。详见[质量服务](../../quality/architecture.md#case)。
+
+**计划何时失效。** 计划状态只有 `ACTIVE`、`EXPIRED`、`INVALIDATED`、`REVOKED` 四种，见[状态与迁移入口](../data-model.md#states)。到期由计时器处理。收到 `semantic.definition.changed` 时，按计划保存的语义对象版本反查并置为 `INVALIDATED`。收到 `data.asset.schema_changed` 时按绑定的资产反查。每次失效发布 `data.plan.invalidated`。`data.query` 对到期返回 `REFERENCE_EXPIRED`，对失效和吊销返回 `PLAN_EXPIRED`。
 
 <a id="compute"></a>
 
@@ -120,10 +124,10 @@ parameters:
 inputs:
   target:
     grain: [payment_id]
-    fields: [payment_id, payer_id, paid_at, first_paid_at, amount_fen]
+    fields: [payment_id, payer_id, paid_at, first_paid_at, amount_minor]
   refund:
     grain: [refund_id]
-    fields: [refund_id, payment_id, refunded_at, refund_fen]
+    fields: [refund_id, payment_id, refunded_at, refund_minor]
 nodes:
   - id: matched
     op: Join
@@ -135,17 +139,17 @@ nodes:
       - {rule: required_not_before, field: refund.refunded_at, lower_bound: target.paid_at}
     predicates:
       - {op: lt, left: {field: refund.refunded_at}, right: {param: end_ts}}
-    select: [refund.payment_id, refund.refund_id, refund.refund_fen, target.amount_fen]
+    select: [refund.payment_id, refund.refund_id, refund.refund_minor, target.amount_minor]
     grain: [refund_id]
   - id: refund_by_payment
     op: Aggregate
     inputs: [matched]
     group_by: [payment_id]
     assertions:
-      - {rule: positive_not_null, field: refund_fen}
-      - {rule: sum_lte, field: refund_fen, limit_field: amount_fen}
+      - {rule: positive_not_null, field: refund_minor}
+      - {rule: sum_lte, field: refund_minor, limit_field: amount_minor}
     measures:
-      refunded_fen: {fn: sum, field: refund_fen}
+      refunded_minor: {fn: sum, field: refund_minor}
     grain: [payment_id]
   - id: payment_with_refund
     op: Join
@@ -153,7 +157,7 @@ nodes:
     kind: left
     "on": [target.payment_id, refund_by_payment.payment_id]
     cardinality: one_to_zero_or_one
-    select: [target.payment_id, target.payer_id, target.first_paid_at, target.amount_fen, refund_by_payment.refunded_fen]
+    select: [target.payment_id, target.payer_id, target.first_paid_at, target.amount_minor, refund_by_payment.refunded_minor]
     grain: [payment_id]
 output: payment_with_refund
 ```
@@ -164,7 +168,7 @@ output: payment_with_refund
 
 `assertions` 要求每笔退款为正且非空，按支付键汇总后不超过其唯一的原支付金额。违反条件时保留失败证据并阻断净额交付，不能过滤问题行继续报数。最后一个节点的键仍为 `payment_id`。后续节点再按 `payer_id` 和该客户唯一的 `first_paid_at` 汇总，计算净额。完整逻辑见[附录 A](../architecture.md#fixture)。每个节点供其他节点引用，只有独立交付的结果才需要 Dataset。
 
-**规划时校验**　检查节点无环、引用存在、字段类型和单位一致、连接键可用、可加性成立。若直接关联退款明细后累加支付金额，因一对多关系拒绝该计划。不能用 `SUM(DISTINCT amount_fen)` 补救，同额的不同支付会被合并。
+**规划时校验**　检查节点无环、引用存在、字段类型和单位一致、连接键可用、可加性成立。若直接关联退款明细后累加支付金额，因一对多关系拒绝该计划。不能用 `SUM(DISTINCT amount_minor)` 补救，同额的不同支付会被合并。
 
 **执行时复核**　核对首付标签的覆盖和唯一性、目标支付键数、退款键唯一性，以及关联前后支付金额。目录声明的基数需要通过实际数据验证。若标签缺失导致内关联漏人，须从关联前的候选支付侧检查未匹配键，单看最终表无法发现漏数。不得只按付款人去重后保留任意一条标签。本例假设企业内的 ID 唯一，若支付 ID 或退款 ID 仅在单个来源内唯一，必须经身份映射或使用带租户和来源的复合键，并在选择、匹配、预聚合、核对各步使用同一键。
 

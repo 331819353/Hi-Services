@@ -2,7 +2,7 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/visualization.yaml) · [本服务逐项评审](../../architecture/capability-review.md#visualization)
 
-> **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#visualization)。面向运营负责人、分析师、报告审核人和 RDE。沿用澄川零售的虚构数据，所有版本号均为评审示例。
+> **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#visualization)。面向运营负责人、分析师、报告审核人和 RDE。沿用澄川零售的虚构数据，所有版本号均为评审示例。契约与入口已按 [v0.4 修订决议](../../architecture/revision-v0.4.md)更新。
 
 展示服务负责让一个已验证的业务结果在不同媒介中读起来含义一致，让读者能找到关键数字的原始依据。**每一版内容必须能回答三个问题**。数字对应哪个范围，结论由什么支持，谁可以看到这一版。
 
@@ -21,7 +21,9 @@
 | [VIS-03 图表与表格](capabilities/components.md) | 分页和图表怎样保持同一合计？ | [`visualization.create_chart`](contracts/README.md#create_chart) · [`visualization.create_table`](contracts/README.md#create_table) |
 | [VIS-04 内容组合](capabilities/composition.md) | 看板刷新时怎样避免混入旧批次？ | [`visualization.render_report`](contracts/README.md#render_report) · [`visualization.create_dashboard`](contracts/README.md#create_dashboard) |
 | [VIS-05 文件适配与检查](capabilities/export.md) | 导出的文件多出了什么信息？ | [`visualization.export`](contracts/README.md#export) |
-| [VIS-06 产物与访问](capabilities/artifact-access.md) | 冻结产物之后还能否阻止读取？ | 内部协作 |
+| [VIS-06 产物与访问](capabilities/artifact-access.md) | 冻结产物之后还能否阻止读取？ | 受信查看器，见[管理接口](contracts/README.md#admin) |
+
+**入口一览**　五个工具都是 `compute`、`autonomous`。论断集由 `render_report` 接受内联 `claims` 并登记。消息正文和工单正文也由 `render_report` 生成，输出 `body_ref`。预览、下载和分页续读走受信查看器，工具只返回 `viewer_ref`。看板默认视图指针由交付的发布动作结案后更新。
 
 **联调与验收**　[内部流程](architecture.md#flow) · [工作包与业务用例](../../roadmap/traceability.md#visualization) · [故障与边界检查](acceptance.md#acceptance)
 

@@ -59,7 +59,8 @@
 | 已知情况 | 工具与运行记录 |
 | --- | --- |
 | 有真实来源级水位，权威清单明确缺 B | 保留真实水位和缺口，完整性 `BLOCK`。使用 [支付 P02](../../../scenarios/payment.yaml) 的处理路径 |
-| 连来源级可核实水位也没有 | v1 无法填写必需的 `observed_until`，返回 `EVIDENCE_UNAVAILABLE` 或实际超时错误。已确认的缺分区证据另存分项观测，停止消费 |
+| 读不到来源级水位，但权威清单已证明缺分区 | 返回 `BLOCK`。`checks` 只含已证实的 `partition_coverage` 一项，`unevaluated_items` 列出 `source_watermark` 及原因码。不编造 `observed_until` |
+| 水位和清单都读不到 | 没有任何已证实的分项，返回 `EVIDENCE_UNAVAILABLE` 或通用码 `TEMPORARILY_UNAVAILABLE`，不形成结论，停止消费 |
 | 权威清单明确闭合且零交易 | 仍按发布单元验证零值清单。无须制造一行交易满足计数 |
 
 验收时去掉 6 月 1 日的水位依据，保留 6 月 8 日的高水位。不能用 8 日的读数给两天同时签发通过。

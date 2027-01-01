@@ -2,7 +2,7 @@
 
 [文档首页](../../README.md) / [全部服务](../README.md)　　[架构与流程](architecture.md) · [数据模型](data-model.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/knowledge.yaml) · [本服务逐项评审](../../architecture/capability-review.md#knowledge)
 
-> **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#knowledge)。面向业务知识负责人、分析师、资料管理员与 RDE。下列发布记录、时间与访问范围均为虚构示例。
+> **状态**　v0.1 设计提案，配套[总架构 v0.3](../../architecture/README.md#knowledge)。面向业务知识负责人、分析师、资料管理员与 RDE。下列发布记录、时间与访问范围均为虚构示例。契约与入口已按 [v0.4 修订决议](../../architecture/revision-v0.4.md)更新。
 
 运营问“支付页是不是改过，能否解释渠道 A 转化下降”。知识服务负责还原**何事、何时、对谁、根据哪一版材料、当时是否已知**。对事件与转化的关系，仍需分析服务检验暴露、样本与对照。
 
@@ -41,4 +41,4 @@
 
 知识服务也可收录企业已有的培训手册、合同解释、问答、外部公开研究和既有复盘。对访问许可、有效期、地域、适用人群和是否允许再分发分别建模。向企业资料库发布一条获准案例由知识服务负责，向外部渠道传播另走交付服务。
 
-公共的身份、版本、质量凭据与审计接入[平台模块](../../platform/README.md#modules)。[KNOW-01](capabilities/source-sync.md)、02 由受信后台驱动。撤回、冲突裁决和来源接入需管理权限，不向普通 Agent 开放。写知识库不触发群消息。
+公共的身份、版本、质量凭据与审计接入[平台模块](../../platform/README.md#modules)。[KNOW-01](capabilities/source-sync.md)、02 由受信后台驱动。撤回、冲突裁决和来源接入需管理权限，走[管理接口](contracts/README.md#admin)，不向普通 Agent 开放。四个读工具为 `autonomous`，`knowledge.publish_case` 影响共享对象，为 `managed`。知识服务依赖记忆服务读取案例候选，记忆服务不调用知识服务，案例撤回经事件 `memory.case.withdrawn` 到达。写知识库不触发群消息。

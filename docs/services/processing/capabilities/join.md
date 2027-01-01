@@ -21,7 +21,7 @@
 
 ## 一次关联的记录
 
-下例对应[七日净额案例](../architecture.md#case)步骤 4，属于宿主和服务端保存的记录。`step_id`、身份和目的由可信会话提供。两个输入来自兼容的支付与退款快照清单，键约束已核验。
+下例对应[七日净额案例](../architecture.md#case)步骤 4，属于服务端保存的记录。示例来自托管任务，所以带 `run_id` 与 `step_id`，直调时没有这两项。身份和目的由受信上下文提供。两个输入来自兼容的支付与退款快照清单，键约束已核验。
 
 ```yaml
 transform_ref: tr_pay_refund@1
@@ -32,9 +32,11 @@ operation: processing.join
 purpose: finance_reconciliation
 inputs:
   - role: left
+    ordinal: 0
     dataset_ref: ds_pay_7d@1
     grain: [payment_id]
   - role: right
+    ordinal: 1
     dataset_ref: ds_refund_by_pay@1
     grain: [payment_id]
 snapshot_refs: [snap_order_7d@1]
@@ -44,10 +46,12 @@ parameters:
   cardinality: one_to_zero_or_one
   unmatched: keep_with_flag
   time_zone: Asia/Shanghai
+  conserved_measures:
+    - {side: left, field: paid_minor, unit: minor_unit, currency: CNY}
 output:
   dataset_ref: ds_pay_refund@1
   grain: [payment_id]
-  amount_unit: CNY_fen
+  controls_ref: ctrl_pay_refund@1
 observed:
   left_rows: 2
   right_rows: 1
@@ -55,13 +59,16 @@ observed:
   unmatched_left_rows: 1
   unreferenced_right_rows: 0
   output_rows: 2
-  distinct_payment_ids: 2
-  left_paid_fen: 20000
-  output_paid_fen: 20000
-  output_matched_refund_fen: 3000
+  distinct_output_keys: 2
+  controls:
+    - {name: paid_minor.sum, unit: minor_unit, currency: CNY, value: 20000, scope: left}
+    - {name: paid_minor.sum, unit: minor_unit, currency: CNY, value: 20000, scope: output}
+    - {name: refund_minor.matched_sum, unit: minor_unit, currency: CNY, value: 3000, scope: output}
 ```
 
-这里的 `unmatched_left_rows=1` 是合理业务结果。是否可以据此填零，还要确认每一笔支付对应的退款分区和时间均完整。`output_matched_refund_fen` 仅统计已匹配的退款，关联结果保留匹配标记，后一步才能区分没有退款和金额未知。
+工具入参的 `dataset_refs` 按序给出左、右输入，对应记录里的 `ordinal`。两侧粒度由 `left_grain` 与 `right_grain` 声明，服务端按声明核对实际键的唯一性，不符时返回 `KEY_CONFLICT`。控制量用通用结构，每项有名称、单位、取值和所属范围，金额带币种。契约里没有 `left_paid_minor` 这类按业务字段命名的键，哪些量需要守恒由入参的 `conserved_measures` 指定。
+
+这里的 `unmatched_left_rows=1` 是合理业务结果。是否可以据此填零，还要确认每一笔支付对应的退款分区和时间均完整。`refund_minor.matched_sum` 仅统计已匹配的退款，关联结果保留匹配标记，后一步才能区分没有退款和金额未知。
 
 ## 关联与时间有效性
 

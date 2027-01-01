@@ -4,11 +4,61 @@
 
 > **核验范围**　[工程规格 v0.1](../services/README.md)、配套[总架构 v0.3](../architecture/README.md)及原业务详设。记录的是设计材料和模拟样例的静态核对、独立复算与交叉评审，不代表生产验收。各项部署、性能、权限联调和外部操作均未在真实系统执行。
 
-[工程架构](#engineering) · [宿主适配](#host-review) · [模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+> **读法**　[v0.4 修订](../architecture/revision-v0.4.md)改了全部工具目录、公共协议和三份场景。只有[v0.4 修订后的核对](#v04)一节是修订后实际重跑的结果。其余各节是 v0.3 记录，v0.4 修订后未重跑，其中的数量和结论不能当作现状引用。
+
+[v0.4 修订后的核对](#v04) · [工程架构](#engineering) · [宿主适配](#host-review) · [模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+
+<a id="v04"></a>
+
+## v0.4 修订后的核对
+
+本节只记录修订后实际运行并看到输出的检查。**检查脚本是一次性的，没有放进仓库。仓库目前没有任何自动化校验，下一次修改后这些结果不会自动更新。** 把脚本入库并接入提交检查是待办，见本节末尾。
+
+| 编号 | 检查 | 方法 | 实测结果 |
+| --- | --- | --- | --- |
+| a | 工具目录 | 一次性脚本 `check_catalog.py`。按[目录结构](../platform/contracts/catalog.schema.json)校验 12 份领域目录和[平台目录](../platform/contracts/platform.yaml)，校验各工具示例、引用声明和错误码归属 | 13 份目录，失败项 0。另输出 45 条“来源工具输出无同名字段”的人工确认提示，脚本不把它们计为失败，本轮没有逐条确认 |
+| b | 文档链接 | 一次性脚本 `links.py`。扫描 `docs` 下全部 Markdown 的相对链接和锚点，跳过代码围栏与外部链接 | 167 个 Markdown 文件，断链 0 |
+| c | 场景调用 | 一次性脚本 `check_scn.py`。按名称和版本取契约，用 Draft 2020-12 并开启 `format` 校验每步的 `arguments` 与 `result`。挂起结果按[公共协议](../platform/contracts/protocol.schema.json)的 `PendingResult` 校验，`platform.get_task` 终态的 `result.content` 再按原工具的输出结构校验 | 101 步，其中工具调用 75 次，内部步骤 26 个。75 次调用全部通过，150 个请求与结果对象全部通过。其中领域工具 62 次，平台工具 13 次。3 个挂起结果及其 3 个终态内容通过。覆盖 36 组领域契约和 3 个平台工具，另 41 组领域契约和 2 个平台工具没有场景调用 |
+| d | 场景结构 | 同一脚本。三份场景对[场景结构](../scenarios/scenario.schema.json) v0.2 校验，并核对 `needs` 只指向先出现的步骤、时间不早于前置。缺货步骤 S13、S17 的 `event` 和支付步骤 P05 对公共协议的 `UseDecision`、`DomainEvent`、`RunWait` 校验 | 结构错误 0，依赖错误 0，时间错误 0。3 个公共对象通过 |
+| e | 模板、Skill、模式与裁剪 | 同一脚本。`template_ref` 对照[模板登记表](../agents/README.md#templates)。`skill_refs` 的机器名对照[任务目录](../skills/README.md#skills)，步骤上的 Skill 须属于该模板登记的 Skill。`managed` 工具须在由 `platform.submit_task` 提交的托管运行内。P0 裁剪集的工具须为 P0 且可直调，入参不得引用只由集外步骤产生的对象 | 16 个 `template_ref` 全部可解析。75 处 `skill_refs` 全部可解析。7 次 `managed` 工具调用都在托管运行内，模式错误 0。支付 P0 裁剪集 12 步，裁剪错误 0 |
+| f | 检查脚本的反向验证 | 每次只改场景一处再运行 c 至 e，共 14 种改动，例如改回旧字段名、把执行工具移进自主运行、删掉提交步骤、给 P0 步骤加 `monitor_ref` | 14 种改动都被识别为失败 |
+| g | 场景里的结构反例与错接 | 在修订后的场景请求上改一处，只做输入结构校验 | 9 个结构反例被拒绝，见下。6 组同类引用错接通过结构校验，须由服务拒绝，见下 |
+
+**9 个被拒绝的结构反例**　投放步骤 C15 多传 `decision_ref`。支付步骤 P13 多传 `dataset_ref`。P24 同时传两个定位字段。P18 正式报告加 `diagnostic_ref`。P18 同时传 `claims` 与 `claims_ref`。投放步骤 C06 同时传 `fact_bindings` 与 `facts_ref`。缺货步骤 S09 改回旧名 `control_refs`。C21 去掉 `idempotency_key`。缺货步骤 S22 去掉 `title`。
+
+**6 组通过结构校验的错接**　这些只能由服务端按引用的登记类别和来源工具拒绝，本轮没有可运行的服务，没有验证拒绝。
+
+| 原请求及字段 | 替换成 | 应由谁拒绝 |
+| --- | --- | --- |
+| C15 `choice_ref` | C11 的建议 `dec_budget_aug@1` | 交付服务核对业务选择。建议不是选择 |
+| C15 `choice_ref` | C03a 的搜索记录 `search_budget_aug@1` | 同上。搜索记录只是证据 |
+| C15 `evaluation_ref` | C06 的 `eval_budget_aug_01` | 规则和交付服务核实 `OFFICIAL` 与当前事实。C06 是试算 |
+| C21 `outcome_ref` | [主题分析示例](../services/analytics/contracts/analytics.yaml)的 `review_feedback@1` | 记忆服务要有本域登记的复盘记录 |
+| [支付 P19](../scenarios/payment.yaml) `claim_manifest_ref` | P17 的 `mf_paid_table_42` | 质量服务核对最终报告上的论断位置。组件清单不覆盖报告全文 |
+| 支付 P23 `intent_ref` | [缺货 S20a](../scenarios/stockout.yaml) 的 `int_stock_ticket@1` | 交付服务核对意图的动作、目标和正文 |
+
+**本轮没有做的事**
+
+- 没有重跑 v0.3 的错误变体、原报文兼容、组合复用、业务数值复算和 Mermaid 渲染。下文相应数字全部是 v0.3 记录。
+- 没有核对工程设计各页里引用的场景步数、内部步骤数和步骤号。[托管工作流](../engineering/workflow.md#adapters)等页面若仍写 82 步、59 次调用或 23 个内部步骤，应以本节为准另行同步。
+- 场景是手写的模拟报文。通过结构校验只说明形状与契约一致，不说明服务会这样返回。
+
+**场景中未能由登记表解析的标识**　检查 e 只核对模板标识和 Skill 机器名。下列内容没有可对照的登记，按占位处理。
+
+| 标识 | 现状 |
+| --- | --- |
+| Skill 版本，例如 `metric-query@1` | [任务目录](../skills/README.md#skills)只登记机器名，没有版本。场景统一写 `@1` |
+| 具名流程，例如 `stock-monitor-setup@1`、`paid-report-delivery@1`、`budget-limit-apply@1` | 没有 `platform.workflow` 的登记表。场景用到 9 个 `workflow_ref`，其中只有 `paid-daily-review@1` 在其他文档出现过 |
+| 独立控制量，例如 `ctrl_store_sku_08`、`control_daily_visitors_42`、`ctrl_budget_grid@1` | 质量工具的 `controls_refs` 声明来源为加工工具。场景里的独立控制量来自受信发布流程，没有公开生产者 |
+| `memory.track_outcome` 的 `confirmed_scope_ref`、投放步骤 C17 的 `an_budget_aug_observed@1` | 前者的声明来源是工具自身，后者由内部步骤产出，都没有公开生产者 |
+
+**待办**　把三个脚本和反向验证入库，放到 `tools/` 或等价位置，并在提交检查中运行。补上 Skill 版本和具名流程的登记表后，把检查 e 扩到版本与 `workflow_ref`。在此之前，任何改动后都要人工重跑并更新本节。
 
 <a id="engineering"></a>
 
 ## 工程设计与现有规格的静态核对
+
+> **v0.3 记录，v0.4 修订后未重跑。** 本节的模块数、端口数、调用数和变体数都来自修订前。场景现为 101 步、75 次调用、26 个内部步骤，见[修订后的核对](#v04)。
 
 [八份工程设计的评审结论](../engineering/README.md#review)按责任方列出业务风险与投产前提。下表记录文档和样本之间的核对口径。运行时保障需按[工程验收清单](../engineering/README.md#checks)另行验证。
 
@@ -25,9 +75,9 @@
 
 以 [77 个版本](traceability.md)的 `example` 为基准，154 个请求与结果通过对应结构检查。逐个添加未声明的顶层字段，154 个反例均被拒绝。另按必填字段逐项删除，检查 873 个缺项反例。9 个写入、6 个执行中，14 个要求显式幂等键，10 个要求批准引用。保存 v1 的例外见[写入身份](../engineering/contracts.md#mutations)。
 
-**可重放的结构反例**　给 `processing.create_dataset@1` 加 `idempotency_key`，给 P13 多传 `dataset_ref`，给 P24 同时传两个定位字段，给 P18 正式报告加 `diagnostic_ref`，均无法通过输入校验。把 S25 整份摘要作为 `UseDecision`，或把 S17 的 `domain_event` 当作 `DomainEvent`，均不符合[公共协议](../platform/contracts/protocol.schema.json)。
+**可重放的结构反例（v0.3 记录）**　修订后 `processing.create_dataset` 已要求 `idempotency_key`，S25 与 S17 的写法也已改变，下列反例不再适用，现行反例见[修订后的核对](#v04)。当时的记录是：给 `processing.create_dataset@1` 加 `idempotency_key`，给 P13 多传 `dataset_ref`，给 P24 同时传两个定位字段，给 P18 正式报告加 `diagnostic_ref`，均无法通过输入校验。把 S25 整份摘要作为 `UseDecision`，或把 S17 的 `domain_event` 当作 `DomainEvent`，均不符合[公共协议](../platform/contracts/protocol.schema.json)。
 
-**结构正确的六组错接**　从下表左列取原请求，保持其余字段不变，只用中列的真实引用替换同名或同类型输入。六组替换均通过原有 JSON Schema。右列给出按业务设计必须拒绝的原因，留给未来的服务及跨入口联调。这里没有执行线上拒绝测试。
+**结构正确的六组错接（v0.3 记录）**　表中 C15 `decision_ref`、`dec_budget_aug_search@1` 和 C21 `review_ref` 在修订后已不存在，现行的六组见[修订后的核对](#v04)。从下表左列取原请求，保持其余字段不变，只用中列的真实引用替换同名或同类型输入。六组替换均通过原有 JSON Schema。右列给出按业务设计必须拒绝的原因，留给未来的服务及跨入口联调。这里没有执行线上拒绝测试。
 
 | 原请求及字段 | 替换成 | 校验责任及拒绝理由 |
 | --- | --- | --- |
@@ -44,6 +94,8 @@
 
 ## 可选宿主与共享能力的静态核对
 
+> **v0.3 记录，v0.4 修订后未重跑。** 文件数、只读模板的操作数和配置反例数都来自修订前。
+
 对照[接入设计](../agents/host-integration.md)和 [DeerFlow 只读绑定](../agents/deerflow.md#binding)，核对了以下材料。产品功能依据来自[上游文档](../agents/deerflow.md#sources)，示例字段仅供设计审查。
 
 | 核验项 | 检查结果 |
@@ -59,6 +111,8 @@
 
 ## 逐模块复核后的验证范围
 
+> **v0.3 记录，v0.4 修订后未重跑。** 2,946 个变体、103 张逻辑表、82 步和 59 次调用都来自修订前。修订后只重跑了[这几项](#v04)。
+
 本轮在 `73efe91` 的基础上复核[全部模块](../architecture/capability-review.md#modules)。每个模块都有一条带反例的修订记录，详细约束和验收仍由服务维护。下表只列本轮实际核对的材料和复算结果，原有各项检查口径见[既有核验记录](#results)。
 
 | 核对对象 | 可复查结果 | 如何推翻一个表面正常的结果 |
@@ -69,11 +123,13 @@
 | 样本计算 | 三份 SQL 在隔离样本上复算。月支付 400、330 元，90 天净额 695 元，七日净额 170 元。预算 25 对中 4 对可行，按 900 人下限选 5 万和 3 万 | [退款边界](../services/data/capabilities/query-planner.md)分别试右端点和支付前时间。[预算切换](../services/action/capabilities/dispatch.md)同时核对两个中间状态。9 万超限，另一顺序仅 846 人 |
 | 文档完整性 | 从[首页](../README.md)检查可达性、锚点、Markdown 表格、代码围栏和结构化示例 | 每一行清单要能回到正确的模块，数据模型、工具主责和业务验收要能按相同编号追踪 |
 
-**证据范围**　模拟场景覆盖 36 个契约版本，余下 41 个仍需补充端到端运行证据。业务反例写明预期结果，人工审查与样例复算不能替代真实的并发故障注入、授权传播、外部回执和生产数据验证。[试点前的准入条件](../architecture/capability-review.md#readiness)按责任方列出取证要求。
+**证据范围**　修订后实测，模拟场景覆盖 36 组领域契约和 3 个平台工具，余下 41 组领域契约和 2 个平台工具仍需补充端到端运行证据。业务反例写明预期结果，人工审查与样例复算不能替代真实的并发故障注入、授权传播、外部回执和生产数据验证。[试点前的准入条件](../architecture/capability-review.md#readiness)按责任方列出取证要求。
 
 <a id="results"></a>
 
 ## 核对了什么
+
+> **v0.3 记录，v0.4 修订后未重跑。** 下表的 154 个实例、各类错误变体数、118 个对象、45 项业务验收和 20 张 Mermaid 图都来自修订前。修订后目录为 76 个领域工具、77 组领域契约，另有 5 个平台工具，验收也新增了机制项。现行可引用的数字只有[修订后的核对](#v04)。Mermaid 图修订后没有重新渲染。
 
 | 核验组 | 使用的基准与方法 | 结果与可解释范围 |
 | --- | --- | --- |
@@ -91,6 +147,8 @@
 以上变体数量取决于示例的具体字段和检查方式。它们是不同层次的测试记录，存在重复覆盖。不能相加解释为生产场景覆盖数、系统正确率或已经完成的研发进度。
 
 ### 业务数值复核
+
+> **v0.3 记录，v0.4 修订后未重算。** 修订没有改动样本数值，只把预算金额改成最小货币单位的整数。
 
 | 复核对象 | 独立重建方法 | 结果 |
 | --- | --- | --- |
@@ -120,6 +178,7 @@
 
 ## 后续修改应如何重复核对
 
+0. 先重跑[修订后的核对](#v04)的 a 至 g 项。脚本未入库前，按该节的方法描述重写。
 1. 以[名称与版本追踪](traceability.md)核对工作包、首次阶段和模块。先读 [catalog.schema.json](../platform/contracts/catalog.schema.json) 再逐个验证 `inputSchema` 与 `outputSchema`，不能只校验 YAML 是否能解析。
 2. 对示例做一次通过验证，逐个去掉顶层必填项，加入未声明的 `tenant_id`、`principal_ref`、`host_ref` 等字段，再验证互斥分支、嵌套类型和时点。验证库若不主动执行 `format`，须补充日期和时区校验。
 3. 按[联调步骤](../scenarios/README.md#read)用独立公式重建数值。逐步核对上游结果引用、使用目的、批准对象、正文、最终效果与版本。将 8% 的两个结果互换，观察服务端是否能拦截。仅校验 JSON 不能发现这种错误。

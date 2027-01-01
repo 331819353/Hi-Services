@@ -57,11 +57,11 @@ retraction_handler_ref: source_revoke@1
 
 | 受限内部操作 | 入参和并发控制 | 返回 |
 | --- | --- | --- |
-| `RegisterSource` | 候选来源合同、凭据引用、访问测试和责任人 | 草稿版本及缺项。凭据只存在连接器 |
+| `RegisterSource`（管理接口） | 候选来源合同、凭据引用、访问测试和责任人 | 草稿版本及缺项。凭据只存在连接器 |
 | `SyncBatch` | 来源、上游位置、预计本地代次、最多条数 | 已暂存的版本、游标和隔离项。失败保留最后连续确认位置 |
 | [`ActivateIndex`](indexing.md#boundary) | 已核对的批次、最新权限水位和当前代次 | 新可见代次，冲突时重新加载变更，不能倒退权限 |
-| [`ResolveConflict`](timeline.md#boundary) | 冲突组修订、责任人、原始证据、裁决、生效和可知时点 | 追加裁决版本，通知受影响引用。不能删去原记录 |
-| [`WithdrawEdition`](publication.md#boundary) | 版本、原因、影响范围、预期代次 | 立即停止相关使用并产生清理、复核和更正清单 |
+| [`ResolveConflict`](timeline.md#boundary)（管理接口） | 冲突组修订、责任人、原始证据、裁决范围、生效和可知时点 | 追加裁决版本，发布 `knowledge.conflict.resolved`。可只裁决部分范围。不能删去原记录 |
+| [`WithdrawEdition`](publication.md#boundary)（事件、计时器或管理接口） | 版本、原因、影响范围、预期代次 | 立即停止相关使用并产生清理、复核和更正清单，发布 `knowledge.case.withdrawn` 或 `knowledge.edition.withdrawn` |
 
 <a id="boundary"></a>
 
