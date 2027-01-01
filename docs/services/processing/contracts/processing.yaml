@@ -1,0 +1,480 @@
+service: processing
+tools:
+  - name: processing.transform
+    version: 1
+    phase: P0
+    operation: compute
+    module: PROCESSING-02
+    description: 按受限有序步骤变换单表，记录输入、输出、排除和异常
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, steps, output_grain]
+      properties:
+        dataset_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        output_grain: &keys {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: *ref}
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            oneOf:
+              - type: object
+                additionalProperties: false
+                required: [op, columns]
+                properties: {op: {const: select}, columns: *keys}
+              - type: object
+                additionalProperties: false
+                required: [op, field, alias]
+                properties: {op: {const: rename}, field: *ref, alias: *ref}
+              - type: object
+                additionalProperties: false
+                required: [op, field, logical_type, parse_profile_ref, invalid]
+                properties:
+                  op: {const: cast}
+                  field: *ref
+                  logical_type: {enum: [string, integer, decimal, date, timestamp, boolean]}
+                  parse_profile_ref: *ref
+                  invalid: {enum: [reject, quarantine]}
+              - type: object
+                additionalProperties: false
+                required: [op, predicate_ref, reason_code]
+                properties: {op: {const: filter}, predicate_ref: *ref, reason_code: *ref}
+              - type: object
+                additionalProperties: false
+                required: [op, formula_ref, alias, inputs]
+                properties:
+                  op: {const: derive}
+                  formula_ref: *ref
+                  alias: *ref
+                  inputs: *keys
+              - type: object
+                additionalProperties: false
+                required: [op, field, policy_ref, proof_ref]
+                properties: {op: {const: resolve_missing}, field: *ref, policy_ref: *ref, proof_ref: *ref}
+              - type: object
+                additionalProperties: false
+                required: [op, keys, order_by, retention_rule_ref]
+                properties:
+                  op: {const: deduplicate}
+                  keys: *keys
+                  retention_rule_ref: *ref
+                  order_by:
+                    type: array
+                    minItems: 1
+                    maxItems: 16
+                    uniqueItems: true
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [field, direction]
+                      properties: {field: *ref, direction: {enum: [asc, desc]}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, state, quality_refs, input_rows, row_count, excluded_rows, quarantined_rows, collapsed_rows, controls_ref]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        transform_ref: *ref
+        snapshot_refs: *keys
+        grain: *keys
+        columns: &columns {type: array, minItems: 1, maxItems: 1024, uniqueItems: true, items: *ref}
+        state: &ready {const: READY}
+        quality_refs: &refs {type: array, maxItems: 128, uniqueItems: true, items: *ref}
+        input_rows: &count {type: integer, minimum: 0}
+        row_count: *count
+        excluded_rows: *count
+        quarantined_rows: *count
+        collapsed_rows: *count
+        controls_ref: *ref
+        diagnostics_ref: *ref
+        expires_at: &timestamp {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+      if: {properties: {quarantined_rows: {minimum: 1}}}
+      then: {required: [diagnostics_ref]}
+    example:
+      arguments:
+        dataset_ref: ds_stock_matched@1
+        output_grain: [business_date, store_id, sku_id]
+        steps:
+          - {op: derive, formula_ref: zero_available_indicator@1, alias: is_stockout, inputs: [available_qty]}
+      result:
+        dataset_ref: ds_stock_flags@1
+        transform_ref: tr_stock_flags@1
+        snapshot_refs: [snap_stock_08]
+        grain: [business_date, store_id, sku_id]
+        columns: [business_date, store_id, sku_id, store_group, available_qty, is_stockout]
+        state: READY
+        quality_refs: []
+        input_rows: 200
+        row_count: 200
+        excluded_rows: 0
+        quarantined_rows: 0
+        collapsed_rows: 0
+        controls_ref: ctrl_stock_flags@1
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, INVALID_TRANSFORM, QUALITY_BLOCKED, KEY_CONFLICT, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+
+  - name: processing.aggregate
+    version: 1
+    phase: P0
+    operation: compute
+    module: PROCESSING-04
+    description: 在批准的分组键上汇总可加量或计算去重数，保留控制量
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, group_by, measures]
+      properties:
+        dataset_ref: *ref
+        group_by: *refs
+        measures:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [fn, alias, unit]
+            properties:
+              fn: {enum: [sum, count_rows, count_distinct, min, max]}
+              alias: *ref
+              field: *ref
+              distinct_keys: *keys
+              unit: *ref
+              null_policy: {enum: [reject, preserve_unknown]}
+            oneOf:
+              - properties: {fn: {const: count_rows}, field: false, distinct_keys: false, null_policy: false}
+              - required: [distinct_keys, null_policy]
+                properties: {fn: {const: count_distinct}, field: false}
+              - required: [field, null_policy]
+                properties: {fn: {enum: [sum, min, max]}, distinct_keys: false}
+        empty_group: {enum: [omit, preserve_unknown, verified_zero]}
+        population_ref: *ref
+        proof_ref: *ref
+      allOf:
+        - if: {required: [empty_group], properties: {empty_group: {enum: [preserve_unknown, verified_zero]}}}
+          then: {required: [population_ref]}
+          else: {properties: {population_ref: false}}
+        - if: {required: [empty_group], properties: {empty_group: {const: verified_zero}}}
+          then:
+            required: [proof_ref]
+            properties:
+              measures:
+                items: {properties: {fn: {enum: [sum, count_rows, count_distinct]}}}
+          else: {properties: {proof_ref: false}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, state, quality_refs, input_rows, row_count, controls_ref]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        transform_ref: *ref
+        snapshot_refs: *keys
+        grain: *refs
+        columns: *columns
+        state: *ready
+        quality_refs: *refs
+        input_rows: *count
+        row_count: *count
+        controls_ref: *ref
+        expires_at: *timestamp
+      if: {properties: {grain: {maxItems: 0}}}
+      then: {properties: {row_count: {maximum: 1}}}
+    example:
+      arguments:
+        dataset_ref: ds_stock_flags@1
+        group_by: [business_date, store_group]
+        empty_group: verified_zero
+        population_ref: calendar_store_group@1
+        proof_ref: ctrl_store_sku_08
+        measures:
+          - {fn: sum, field: is_stockout, alias: stockout_pairs, unit: pair, null_policy: reject}
+          - {fn: count_rows, alias: eligible_pairs, unit: pair}
+      result:
+        dataset_ref: ds_stock_rebuilt@1
+        transform_ref: tr_stock_groups@1
+        snapshot_refs: [snap_stock_08]
+        grain: [business_date, store_group]
+        columns: [business_date, store_group, stockout_pairs, eligible_pairs]
+        state: READY
+        quality_refs: []
+        input_rows: 200
+        row_count: 4
+        controls_ref: ctrl_stock_groups@1
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, GRAIN_UNSUPPORTED, NON_ADDITIVE_MEASURE, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+
+  - name: processing.join
+    version: 1
+    phase: P1
+    operation: compute
+    module: PROCESSING-03
+    description: 按声明基数合并两个精确输入，核对键、未匹配记录和金额
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [left_ref, right_ref, kind, keys, cardinality, unmatched, left_columns, right_columns, output_grain]
+      properties:
+        left_ref: *ref
+        right_ref: *ref
+        kind: {enum: [inner, left]}
+        keys:
+          type: array
+          minItems: 1
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [left, right]
+            properties: {left: *ref, right: *ref}
+        cardinality: {enum: [one_to_one, one_to_zero_or_one, many_to_one, one_to_many]}
+        unmatched: {enum: [reject, keep_with_flag, exclude_with_reason]}
+        time_condition_ref: *ref
+        expansion_ref: *ref
+        exclusion_ref: *ref
+        left_columns: *keys
+        right_columns: *keys
+        output_grain: *keys
+      allOf:
+        - if: {properties: {unmatched: {const: keep_with_flag}}}
+          then: {properties: {kind: {const: left}}}
+        - if: {properties: {unmatched: {const: exclude_with_reason}}}
+          then:
+            required: [exclusion_ref]
+            properties: {kind: {const: inner}}
+          else: {properties: {exclusion_ref: false}}
+        - if: {properties: {cardinality: {const: one_to_many}}}
+          then: {required: [expansion_ref]}
+          else: {properties: {expansion_ref: false}}
+        - if: {properties: {cardinality: {const: one_to_one}}}
+          then: {properties: {unmatched: {const: reject}}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, row_count, unmatched_left_rows, unreferenced_right_rows, state, quality_refs]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        transform_ref: *ref
+        snapshot_refs: *keys
+        grain: *keys
+        columns: *columns
+        row_count: *count
+        unmatched_left_rows: *count
+        unreferenced_right_rows: *count
+        left_paid_fen: *count
+        output_paid_fen: *count
+        state: *ready
+        quality_refs: *refs
+        controls_ref: *ref
+        expires_at: *timestamp
+      dependentRequired:
+        left_paid_fen: [output_paid_fen]
+        output_paid_fen: [left_paid_fen]
+    example:
+      arguments:
+        left_ref: ds_store_sku_scope@1
+        right_ref: ds_stock_close@1
+        kind: left
+        keys:
+          - {left: business_date, right: business_date}
+          - {left: store_id, right: store_id}
+          - {left: sku_id, right: sku_id}
+        cardinality: one_to_one
+        unmatched: reject
+        left_columns: [business_date, store_id, sku_id, store_group]
+        right_columns: [available_qty]
+        output_grain: [business_date, store_id, sku_id]
+      result:
+        dataset_ref: ds_stock_matched@1
+        transform_ref: tr_stock_match@1
+        snapshot_refs: [snap_stock_08]
+        grain: [business_date, store_id, sku_id]
+        columns: [business_date, store_id, sku_id, store_group, available_qty]
+        row_count: 200
+        unmatched_left_rows: 0
+        unreferenced_right_rows: 0
+        controls_ref: ctrl_stock_match@1
+        state: READY
+        quality_refs: []
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, SNAPSHOT_MISMATCH, UNSAFE_JOIN, KEY_CONFLICT, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+
+  - name: processing.pivot
+    version: 1
+    phase: P1
+    operation: compute
+    module: PROCESSING-04
+    description: 将键唯一的长表变为受限列集合的宽表
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, row_keys, column_key, value_field, members, max_columns, missing]
+      properties:
+        dataset_ref: *ref
+        row_keys: *keys
+        column_key: *ref
+        value_field: *ref
+        members:
+          type: array
+          minItems: 1
+          maxItems: 256
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [member, alias]
+            properties: {member: *ref, alias: *ref}
+        max_columns: {type: integer, minimum: 1, maximum: 256}
+        missing: {enum: [reject, preserve_unknown]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, state, quality_refs, row_count, controls_ref, column_map_ref]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        transform_ref: *ref
+        snapshot_refs: *keys
+        grain: *keys
+        columns: *columns
+        state: *ready
+        quality_refs: *refs
+        row_count: *count
+        controls_ref: *ref
+        column_map_ref: *ref
+        expires_at: *timestamp
+    example:
+      arguments:
+        dataset_ref: ds_stock_rebuilt@1
+        row_keys: [business_date]
+        column_key: store_group
+        value_field: stockout_pairs
+        members: [{member: urban, alias: urban_stockouts}, {member: county, alias: county_stockouts}]
+        max_columns: 2
+        missing: reject
+      result:
+        dataset_ref: ds_stock_wide@1
+        transform_ref: tr_stock_wide@1
+        snapshot_refs: [snap_stock_08]
+        grain: [business_date]
+        columns: [business_date, urban_stockouts, county_stockouts]
+        state: READY
+        quality_refs: []
+        row_count: 2
+        controls_ref: ctrl_stock_wide@1
+        column_map_ref: map_stock_wide@1
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, DUPLICATE_CELL, WIDTH_EXCEEDED, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+
+  - name: processing.create_dataset
+    version: 1
+    phase: P1
+    operation: write
+    module: PROCESSING-05
+    description: 经单独写入和保留授权，保存已获准派生结果的独立版本
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, target_space_ref, access_policy_ref, retain_until]
+      properties:
+        dataset_ref: *ref
+        target_space_ref: *ref
+        access_policy_ref: *ref
+        retain_until: *timestamp
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, source_dataset_ref, transform_ref, save_operation_ref, state, access_policy_ref, expires_at, quality_refs]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        source_dataset_ref: *ref
+        transform_ref: *ref
+        save_operation_ref: *ref
+        state: *ready
+        access_policy_ref: *ref
+        expires_at: *timestamp
+        quality_refs: *refs
+    example:
+      arguments:
+        dataset_ref: ds_order_7d_tmp@1
+        target_space_ref: finance_review
+        access_policy_ref: approved_finance_7d@1
+        retain_until: "2026-06-16T09:00:00+08:00"
+      result:
+        dataset_ref: ds_order_7d_review@1
+        source_dataset_ref: ds_order_7d_tmp@1
+        transform_ref: tr_order_7d@1
+        save_operation_ref: save_order_7d_01
+        state: READY
+        access_policy_ref: approved_finance_7d@1
+        expires_at: "2026-06-16T09:00:00+08:00"
+        quality_refs: []
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, RETENTION_DENIED, QUALITY_BLOCKED, IDEMPOTENCY_CONFLICT, EXECUTION_UNKNOWN]
+
+  - name: processing.run_python
+    version: 1
+    phase: P2
+    operation: compute
+    module: PROCESSING-06
+    description: 在预先批准的环境内调用指定版本的受审转换包
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [package_ref, input_refs, environment_ref, output_contract_ref, limits]
+      properties:
+        package_ref: *ref
+        input_refs: *keys
+        environment_ref: *ref
+        output_contract_ref: *ref
+        parameter_set_ref: *ref
+        limits:
+          type: object
+          additionalProperties: false
+          required: [cpu_seconds, memory_bytes, timeout_seconds, max_output_bytes]
+          properties:
+            cpu_seconds: &positive {type: integer, minimum: 1}
+            memory_bytes: *positive
+            timeout_seconds: *positive
+            max_output_bytes: *positive
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, transform_ref, snapshot_refs, grain, columns, state, quality_refs, row_count, controls_ref, environment_ref, package_ref, execution_ref]
+      properties:
+        run_id: *ref
+        dataset_ref: *ref
+        transform_ref: *ref
+        snapshot_refs: *keys
+        grain: *keys
+        columns: *columns
+        state: *ready
+        quality_refs: *refs
+        row_count: *count
+        controls_ref: *ref
+        environment_ref: *ref
+        package_ref: *ref
+        execution_ref: *ref
+        expires_at: *timestamp
+    example:
+      arguments:
+        package_ref: inventory_unit_decoder@2
+        input_refs: [ds_vendor_units@1]
+        environment_ref: isolated_batch@1
+        output_contract_ref: quantities_normalized@1
+        limits: {cpu_seconds: 15, memory_bytes: 268435456, timeout_seconds: 30, max_output_bytes: 1048576}
+      result:
+        dataset_ref: ds_vendor_normalized@1
+        transform_ref: tr_vendor_units@1
+        snapshot_refs: [snap_vendor_units@1]
+        grain: [record_id]
+        columns: [record_id, sku_id, available_qty, unit]
+        state: READY
+        quality_refs: []
+        row_count: 200
+        controls_ref: ctrl_vendor_units@1
+        environment_ref: isolated_batch@1
+        package_ref: inventory_unit_decoder@2
+        execution_ref: job_vendor_units@1
+    errors: [ACCESS_DENIED, INPUT_EXPIRED, PACKAGE_REVOKED, ISOLATION_UNAVAILABLE, INVALID_TRANSFORM, QUALITY_BLOCKED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]

@@ -1,0 +1,927 @@
+# 设计样例。下列标识和返回均为模拟，不包含凭据，不能用于发起真实动作。
+scenario: payment@1
+title: 支付转化日报、迟到分区与同一条群消息的对账
+environment: fixture_only
+profiles:
+  review:
+    run_id: run_42
+    template_ref: metric-analyst@0.2.0
+    purpose: operations_review
+    limit: 固定业务窗，允许取数、核对和趋势分析，不发消息
+  monitor:
+    run_id: run_paid_monitor_42
+    template_ref: payment-monitor@1
+    purpose: operations_review
+    limit: 只登记来源和经营事故，不发送通知
+  report:
+    run_id: run_paid_report_42
+    template_ref: daily-report@1
+    purpose: operations_review
+    limit: 制作和复核日报及独立正文
+  delivery:
+    run_id: run_paid_delivery_01
+    template_ref: report-delivery@1
+    purpose: operations_review
+    limit: 在独立的明确授权内只送达指定经营群
+  receipt:
+    run_id: run_paid_receipt_01
+    template_ref: receipt-review@1
+    purpose: operations_review
+    limit: 只核对原业务动作
+  research:
+    run_id: run_paid_context_01
+    template_ref: knowledge-lookup@1
+    purpose: operations_review
+    limit: 事后线索检索，不改已经送达的日报
+steps:
+
+  - id: P01
+    at: '2026-06-09T08:19:59+08:00'
+    profile: review
+    needs: []
+    internal: ResolveRef
+    inputs:
+      monitor_ref: mon_paid_day@1
+      dates:
+        - '2026-06-01'
+        - '2026-06-08'
+    outputs:
+      snapshot_ref: snap_paid_41
+      manifest_ref: manifest_paid_41
+    expect: 允许质量身份查看来源清单，不能把不完整结果交给经营用户。
+
+  - id: P02
+    at: '2026-06-09T08:20:00+08:00'
+    profile: review
+    needs:
+      - P01
+    tool: quality.check_readiness
+    version: 1
+    arguments:
+      snapshot_ref: snap_paid_41
+      requirement_ref: paid_daily_full@1
+      business_dates:
+        - '2026-06-01'
+        - '2026-06-08'
+      time_zone: Asia/Shanghai
+    result:
+      quality_ref: qr_paid_source_41
+      snapshot_ref: snap_paid_41
+      requirement_ref: paid_daily_full@1
+      metric_ref: paid_conversion@3
+      checked_at: '2026-06-09T08:20:00+08:00'
+      scope:
+        business_dates:
+          - '2026-06-01'
+          - '2026-06-08'
+        channels:
+          - A
+          - B
+        time_zone: Asia/Shanghai
+      status: BLOCK
+      checks:
+        - item: source_watermark
+          required_until: '2026-06-09T00:00:00+08:00'
+          observed_until: '2026-06-09T00:00:00+08:00'
+          status: PASS
+        - item: partition_coverage
+          expected_count: 4
+          observed_count: 3
+          missing:
+            - business_date: '2026-06-08'
+              first_visit_channel: B
+          status: BLOCK
+      evidence_refs:
+        - manifest_paid_41
+        - watermark_paid_41
+      next_step: await_new_snapshot
+    expect: 水位合格但只收到四个应发分区中的三个。立即停止全站计算。
+
+  - id: P03
+    at: '2026-06-09T08:20:00+08:00'
+    profile: monitor
+    needs:
+      - P02
+    internal: AdvanceIncident
+    inputs:
+      quality_ref: qr_paid_source_41
+      monitor_ref: mon_paid_day@1
+    outputs:
+      observation_ref: obs_paid_0608@1
+      alert_ref: alert_paid_source_0608@1
+      incident_type: DATA_QUALITY
+    expect: 只生成来源延迟事故，没有经营等级。
+
+  - id: P04
+    at: '2026-06-09T08:20:01+08:00'
+    profile: monitor
+    needs:
+      - P03
+    tool: monitoring.get_metric_status
+    version: 1
+    arguments:
+      monitor_ref: mon_paid_day@1
+      object_key: all_valid_visitors
+      business_date: '2026-06-08'
+      as_of: '2026-06-09T08:20:00+08:00'
+    result:
+      monitor_ref: mon_paid_day@1
+      business_date: '2026-06-08'
+      time_zone: Asia/Shanghai
+      observation_ref: obs_paid_0608@1
+      snapshot_ref: snap_paid_41
+      window_status: QUALITY_BLOCKED
+      reason_code: PARTITION_MISSING
+      current: null
+      delta_pp: null
+      relative_change: null
+      severity: null
+      quality_alert_ref: alert_paid_source_0608@1
+      evidence_refs:
+        - qr_paid_source_41
+    expect: 业务值和等级为空，不按零或正常解释。
+
+  - id: P05
+    at: '2026-06-09T08:20:02+08:00'
+    profile: review
+    needs:
+      - P02
+    internal: SuspendStep
+    inputs:
+      quality_ref: qr_paid_source_41
+      missing_partition: 2026-06-08/B
+    outputs:
+      run_id: run_42
+      step_id: source_check_41
+      wait_id: wait_paid_partition_41
+      state: WAITING_DATA
+      condition_ref: need_paid_channel_b_41
+      owner_ref: payment_data_owner
+      next_review_at: '2026-06-09T08:25:00+08:00'
+      row_version: 6
+    expect: 释放空闲槽，保留原快照的真实结论。
+
+  - id: P06
+    at: '2026-06-09T08:45:00+08:00'
+    profile: review
+    needs:
+      - P05
+    internal: ResumeRun
+    inputs:
+      wait_id: wait_paid_partition_41
+      expected_row_version: 6
+      signal_ref: evt_paid_complete_42
+      observed_source_ref: snap_paid_42
+    outputs:
+      state: RUNNING
+      row_version: 7
+      replan_from: semantic.generate_query
+    expect: 核实新批次后只重做受影响分支。
+
+  - id: P07
+    at: '2026-06-09T08:45:03+08:00'
+    profile: review
+    needs:
+      - P06
+    tool: semantic.generate_query
+    version: 1
+    arguments:
+      metric_refs:
+        - paid_conversion@3
+      group_by:
+        - business_date@1
+        - first_visit_channel@1
+      business_dates:
+        - '2026-06-01'
+        - '2026-06-08'
+      time_zone: Asia/Shanghai
+      as_of: '2026-06-09T08:45:00+08:00'
+    result:
+      query_ref: q_paid_channels_42
+      release: commerce@2026.06.1
+      mapping_ref: paid_daily_mapping@3
+      grain:
+        - business_date
+        - first_visit_channel
+      units:
+        paying_visitors: count
+        valid_visitors: count
+      required_batch: paid_close_42
+      snapshot_group_ref: sg_paid_42
+      reason_codes:
+        - RATIO_COMPONENTS_AVAILABLE
+      limitations:
+        - NO_SUM_ACROSS_DATES
+      expires_at: '2026-06-09T09:00:00+08:00'
+    expect: 锁定同一天首次有效访问渠道归属与企业已认证的分子分母。
+
+  - id: P08
+    at: '2026-06-09T08:45:16+08:00'
+    profile: review
+    needs:
+      - P07
+    tool: data.query
+    version: 1
+    arguments:
+      query_ref: q_paid_channels_42
+      limits:
+        max_scan_bytes: 1048576
+        timeout_seconds: 30
+    result:
+      run_id: run_42
+      query_ref: q_paid_channels_42
+      execution_id: exec_paid_42
+      dataset_ref: ds_paid_by_channel_42
+      snapshot_ref: snap_paid_42
+      actual_batch: paid_close_42
+      grain:
+        - business_date
+        - first_visit_channel
+      columns:
+        - business_date
+        - first_visit_channel
+        - paying_visitors
+        - valid_visitors
+      row_count: 4
+      complete: true
+      state: READY
+      quality_refs: []
+      scanned_bytes: 32768
+      expires_at: '2026-06-10T08:45:00+08:00'
+    expect: 使用新快照重新登记结果。四行已完整读取，仍需核验。
+
+  - id: P09
+    at: '2026-06-09T08:45:20+08:00'
+    profile: review
+    needs:
+      - P08
+    tool: quality.check_readiness
+    version: 1
+    arguments:
+      snapshot_ref: snap_paid_42
+      requirement_ref: paid_daily_full@1
+      business_dates:
+        - '2026-06-01'
+        - '2026-06-08'
+      time_zone: Asia/Shanghai
+    result:
+      quality_ref: qr_paid_source_42
+      snapshot_ref: snap_paid_42
+      requirement_ref: paid_daily_full@1
+      metric_ref: paid_conversion@3
+      checked_at: '2026-06-09T08:45:20+08:00'
+      scope:
+        business_dates:
+          - '2026-06-01'
+          - '2026-06-08'
+        channels:
+          - A
+          - B
+        time_zone: Asia/Shanghai
+      status: PASS
+      checks:
+        - item: source_watermark
+          required_until: '2026-06-09T00:00:00+08:00'
+          observed_until: '2026-06-09T00:00:00+08:00'
+          status: PASS
+        - item: partition_coverage
+          expected_count: 4
+          observed_count: 4
+          missing: []
+          status: PASS
+      evidence_refs:
+        - manifest_paid_42
+        - watermark_paid_42
+      valid_until: '2026-06-10T08:00:00+08:00'
+    expect: 新水位与四个应发分区分别满足要求。
+
+  - id: P10
+    at: '2026-06-09T08:45:30+08:00'
+    profile: review
+    needs:
+      - P09
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_paid_by_channel_42
+      requirement_ref: paid_channel_keys@1
+      expected_grain:
+        - business_date
+        - first_visit_channel
+      control_refs:
+        - control_daily_visitors_42
+    result:
+      quality_ref: qr_paid_keys_42
+      dataset_ref: ds_paid_by_channel_42
+      snapshot_refs:
+        - snap_paid_42
+      requirement_ref: paid_channel_keys@1
+      checked_at: '2026-06-09T08:45:30+08:00'
+      valid_until: '2026-06-10T08:00:00+08:00'
+      scope_ref: all_valid_visitors
+      status: PASS
+      checks:
+        - item: grouped_rows
+          expected: 4
+          observed: 4
+          unit: row
+          status: PASS
+        - item: duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: negative_counts
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: invalid_numerator
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: bad_channel_assignment
+          expected: 0
+          observed: 0
+          unit: visitor
+          status: PASS
+        - item: baseline_distinct_visitors
+          expected: 10000
+          observed: 10000
+          unit: visitor
+          status: PASS
+        - item: baseline_paying_visitors
+          expected: 1000
+          observed: 1000
+          unit: visitor
+          status: PASS
+        - item: current_distinct_visitors
+          expected: 10000
+          observed: 10000
+          unit: visitor
+          status: PASS
+        - item: current_paying_visitors
+          expected: 800
+          observed: 800
+          unit: visitor
+          status: PASS
+      evidence_refs:
+        - qr_paid_source_42
+        - control_daily_visitors_42
+    expect: 确认渠道互斥、覆盖全量、按访客去重、支付者属于分母。
+
+  - id: P11
+    at: '2026-06-09T08:45:31+08:00'
+    profile: monitor
+    needs:
+      - P03
+      - P10
+    internal: AdvanceIncident
+    inputs:
+      previous_ref: alert_paid_source_0608@1
+      quality_refs:
+        - qr_paid_source_42
+        - qr_paid_keys_42
+    outputs:
+      alert_ref: alert_paid_source_0608@2
+      incident_type: DATA_QUALITY
+      state: RESOLVED
+    expect: 仅关闭来源迟到事故，经营指标仍待计算。
+
+  - id: P12
+    at: '2026-06-09T08:45:50+08:00'
+    profile: review
+    needs:
+      - P10
+    tool: analytics.trend
+    version: 1
+    arguments:
+      dataset_ref: ds_paid_by_channel_42
+      metric_ref: paid_conversion@3
+      baseline_date: '2026-06-01'
+      current_date: '2026-06-08'
+      time_zone: Asia/Shanghai
+    result:
+      run_id: run_42
+      analysis_ref: calc_42
+      baseline: 0.1
+      current: 0.08
+      delta_pp: -2
+      relative_change: -0.2
+      limitations: []
+      evidence_refs:
+        - ds_paid_by_channel_42
+    expect: 两期 0.10 到 0.08，变化为负 2 个百分点，相对变化为负 20%。
+
+  - id: P13
+    at: '2026-06-09T08:46:00+08:00'
+    profile: review
+    needs:
+      - P12
+    tool: quality.validate_calculation
+    version: 1
+    arguments:
+      analysis_ref: calc_42
+      requirement_ref: rate_review@1
+      method_ref: rate_difference@1
+      basis_refs:
+        - ds_paid_by_channel_42
+        - control_daily_visitors_42
+    result:
+      quality_ref: qr_paid_calc_42
+      tool: quality.validate_calculation
+      target:
+        analysis_ref: calc_42
+        dataset_ref: ds_paid_by_channel_42
+        snapshot_ref: snap_paid_42
+        metric_ref: paid_conversion@3
+      scope:
+        time_zone: Asia/Shanghai
+        business_dates:
+          - '2026-06-01'
+          - '2026-06-08'
+        purpose: operations_review
+        claim: two_day_rate_difference
+      requirement_ref: rate_review@1
+      method_ref: rate_difference@1
+      checked_at: '2026-06-09T08:46:00+08:00'
+      valid_until: '2026-06-10T08:00:00+08:00'
+      status: PASS
+      checks:
+        - item: baseline
+          expected: 0.1
+          observed: 0.1
+          unit: ratio
+          status: PASS
+        - item: current
+          expected: 0.08
+          observed: 0.08
+          unit: ratio
+          status: PASS
+        - item: delta_pp
+          expected: -2
+          observed: -2
+          unit: pp
+          status: PASS
+        - item: relative_change
+          expected: -0.2
+          observed: -0.2
+          unit: ratio
+          status: PASS
+      evidence_refs:
+        - qr_paid_source_42
+        - qr_paid_keys_42
+        - control_daily_visitors_42
+    expect: 用独立的合计和分母复算，支持两日变化陈述。
+
+  - id: P14
+    at: '2026-06-09T08:46:20+08:00'
+    profile: monitor
+    needs:
+      - P11
+      - P13
+    internal: BindFacts
+    inputs:
+      rule_ref: paid_drop@1
+      review_purpose: operations_review
+      analysis_ref: calc_42
+      quality_refs:
+        - qr_paid_source_42
+        - qr_paid_keys_42
+        - qr_paid_calc_42
+      control_ref: control_daily_visitors_42
+    outputs:
+      facts_ref: facts_paid_0608@1
+      baseline_count: 10000
+      current_count: 10000
+      delta_pp: -2
+    expect: 复核本次分级的适用性，包括两期分母和用途，不能从计算通过直接产生事故。
+
+  - id: P15
+    at: '2026-06-09T08:46:30+08:00'
+    profile: monitor
+    needs:
+      - P14
+    tool: rule.evaluate
+    version: 1
+    arguments:
+      rule_ref: paid_drop@1
+      facts_ref: facts_paid_0608@1
+      subject_ref: all_valid_visitors
+      mode: OFFICIAL
+      scenario: paid_drop_warning
+      business_at: '2026-06-09T08:46:30+08:00'
+    result:
+      rule_ref: paid_drop@1
+      facts_ref: facts_paid_0608@1
+      subject_ref: all_valid_visitors
+      mode: OFFICIAL
+      evaluation_ref: eval_paid_0608_01
+      status: DECIDED
+      outcome: CRITICAL
+      reason_codes:
+        - DROP_AT_LEAST_TWO_PP
+      eligible_for_execution_review: false
+      evidence_refs:
+        - calc_42
+        - qr_paid_source_42
+        - qr_paid_keys_42
+        - qr_paid_calc_42
+        - control_daily_visitors_42
+    expect: 未舍入的差额等于严重档边界。
+
+  - id: P16
+    at: '2026-06-09T08:46:30+08:00'
+    profile: monitor
+    needs:
+      - P15
+    internal: AdvanceIncident
+    inputs:
+      evaluation_ref: eval_paid_0608_01
+      monitor_ref: mon_paid_day@1
+    outputs:
+      alert_ref: alert_paid_0608@1
+      event_id: evt_paid_0608_open_01
+      incident_type: BUSINESS
+      severity: CRITICAL
+    expect: 独立的经营事故。此处未授权发送告警。
+
+  - id: P17
+    at: '2026-06-09T08:47:00+08:00'
+    profile: report
+    needs:
+      - P13
+    tool: visualization.create_table
+    version: 1
+    arguments:
+      template_ref: paid_channels_table@1
+      audience_ref: aud_ops_daily@7
+      source_ref: ds_paid_by_channel_42
+      row_key:
+        - business_date
+        - first_visit_channel
+      columns:
+        - field: business_date
+          kind: time
+        - field: first_visit_channel
+          kind: category
+        - field: paying_visitors
+          kind: count
+          decimals: 0
+          unit: person
+        - field: valid_visitors
+          kind: count
+          decimals: 0
+          unit: person
+      sort:
+        - field: business_date
+          direction: asc
+        - field: first_visit_channel
+          direction: asc
+      total_mode: provided
+      totals_source_ref: calc_42
+      page_size: 50
+    result:
+      artifact_ref: tbl_paid_channels_0608@1
+      manifest_ref: mf_paid_table_42
+      content_check: PASS
+      evidence_check: PENDING
+      download_allowed: false
+      cell_map_ref: map_paid_table_42
+      row_count: 4
+      total_mode: provided
+    expect: 总计来自已复核的计算控制量。
+
+  - id: P18
+    at: '2026-06-09T08:49:00+08:00'
+    profile: report
+    needs:
+      - P17
+    tool: visualization.render_report
+    version: 1
+    arguments:
+      template_ref: daily_conversion@2
+      audience_ref: aud_ops_daily@7
+      format: html
+      mode: report
+      component_refs:
+        - tbl_paid_channels_0608@1
+      claims_ref: claims_paid_daily_42@1
+    result:
+      artifact_ref: rpt_paid_0608@1
+      manifest_ref: mf_paid_report_42
+      content_check: PASS
+      evidence_check: PENDING
+      download_allowed: false
+      format: html
+      mode: report
+      claim_manifest_ref: map_paid_report_42
+    expect: 固定日报字节和主张映射。内容生成通过，证据复核仍在等待。
+
+  - id: P19
+    at: '2026-06-09T08:50:00+08:00'
+    profile: report
+    needs:
+      - P18
+    tool: quality.verify_evidence
+    version: 1
+    arguments:
+      artifact_ref: rpt_paid_0608@1
+      requirement_ref: report_review@1
+      audience_ref: aud_ops_daily@7
+      claim_manifest_ref: map_paid_report_42
+      evidence_refs:
+        - calc_42
+        - qr_paid_calc_42
+        - tbl_paid_channels_0608@1
+        - ds_paid_by_channel_42
+        - qr_paid_keys_42
+    result:
+      artifact_ref: rpt_paid_0608@1
+      requirement_ref: report_review@1
+      audience_ref: aud_ops_daily@7
+      claim_manifest_ref: map_paid_report_42
+      evidence_refs:
+        - calc_42
+        - qr_paid_calc_42
+        - tbl_paid_channels_0608@1
+        - ds_paid_by_channel_42
+        - qr_paid_keys_42
+      quality_ref: qr_paid_report_42
+      checked_at: '2026-06-09T08:50:00+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      status: PASS
+      checks:
+        - item: numeric_binding
+          location_ref: report_paid_body
+          status: PASS
+          reason_code: VALUES_AND_UNITS_MATCH
+        - item: coverage
+          location_ref: report_paid_body
+          status: PASS
+          reason_code: ALL_CLAIMS_COVERED
+        - item: source_support
+          location_ref: report_paid_body
+          status: PASS
+          reason_code: REFERENCE_MATCH
+        - item: claim_strength
+          location_ref: report_paid_body
+          status: PASS
+          reason_code: DESCRIPTIVE_ONLY
+        - item: audience
+          location_ref: report_paid_body
+          status: PASS
+          reason_code: APPROVED_SCOPE
+    expect: 对本版内容、引用、证据强度和受众独立核验。
+
+  - id: P20
+    at: '2026-06-09T08:51:00+08:00'
+    profile: report
+    needs:
+      - P19
+    internal: renderBody
+    inputs:
+      template_ref: daily_summary@1
+      artifact_ref: rpt_paid_0608@1
+      audience_ref: aud_ops_daily@7
+    outputs:
+      body_ref: body_paid_daily@1
+      claim_manifest_ref: map_paid_body_42
+      content: 6 月 8 日支付转化率为 8%，比 6 月 1 日下降 2 个百分点。口径与分母见日报。
+    expect: 另生成获准群组的短正文，使用受限链接。
+
+  - id: P21
+    at: '2026-06-09T08:52:00+08:00'
+    profile: report
+    needs:
+      - P20
+    tool: quality.verify_evidence
+    version: 1
+    arguments:
+      artifact_ref: body_paid_daily@1
+      requirement_ref: body_review@1
+      audience_ref: aud_ops_daily@7
+      claim_manifest_ref: map_paid_body_42
+      evidence_refs:
+        - rpt_paid_0608@1
+        - qr_paid_report_42
+        - calc_42
+        - qr_paid_calc_42
+    result:
+      artifact_ref: body_paid_daily@1
+      requirement_ref: body_review@1
+      audience_ref: aud_ops_daily@7
+      claim_manifest_ref: map_paid_body_42
+      evidence_refs:
+        - rpt_paid_0608@1
+        - qr_paid_report_42
+        - calc_42
+        - qr_paid_calc_42
+      quality_ref: qr_paid_body_42
+      checked_at: '2026-06-09T08:52:00+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      status: PASS
+      checks:
+        - item: numeric_binding
+          location_ref: body_summary
+          status: PASS
+          reason_code: VALUES_AND_UNITS_MATCH
+        - item: coverage
+          location_ref: body_summary
+          status: PASS
+          reason_code: ALL_CLAIMS_COVERED
+        - item: source_support
+          location_ref: body_summary
+          status: PASS
+          reason_code: REFERENCE_MATCH
+        - item: claim_strength
+          location_ref: body_summary
+          status: PASS
+          reason_code: DESCRIPTIVE_ONLY
+        - item: audience
+          location_ref: body_summary
+          status: PASS
+          reason_code: APPROVED_SCOPE
+    expect: 对本版内容、引用、证据强度和受众独立核验。
+
+  - id: P22
+    at: '2026-06-09T08:55:00+08:00'
+    profile: delivery
+    needs:
+      - P19
+      - P21
+    internal: CheckApproval
+    inputs:
+      intent_ref: int_paid_report@1
+      business_request_ref: req_ops_paid_0608
+      purpose: operations_review
+      business_date: '2026-06-08'
+      time_zone: Asia/Shanghai
+      action: action.send_message
+      target_ref: chat_ops_daily
+      audience_ref: aud_ops_daily@7
+      manifest:
+        artifact_ref: rpt_paid_0608@1
+        template_ref: daily_summary@1
+        body_ref: body_paid_daily@1
+        access_mode: signed_in_restricted_link
+        digest_ref: digest_paid_delivery_01
+        evidence_refs:
+          - calc_42
+          - qr_paid_source_42
+          - qr_paid_keys_42
+          - qr_paid_calc_42
+          - qr_paid_report_42
+          - qr_paid_body_42
+      success_condition: DELIVERED_TO_APPROVED_CHAT
+      approval_ref: apr_paid_report_01
+      approval_valid_until: '2026-06-09T10:00:00+08:00'
+      idempotency_key: idem_paid_report_0608
+    outputs:
+      claim_ref: claim_paid_delivery_01
+      max_effects: 1
+    expect: 锁定目标、正文、报告、受众、送达条件与批准。08:56 登记后才允许提交。
+
+  - id: P23
+    at: '2026-06-09T08:57:00+08:00'
+    profile: delivery
+    needs:
+      - P22
+    tool: action.send_message
+    version: 1
+    arguments:
+      intent_ref: int_paid_report@1
+      approval_ref: apr_paid_report_01
+      idempotency_key: idem_paid_report_0608
+      artifact_ref: rpt_paid_0608@1
+      target_ref: chat_ops_daily
+      audience_ref: aud_ops_daily@7
+    result:
+      run_id: run_paid_delivery_01
+      intent_ref: int_paid_report@1
+      operation_id: op_paid_report_01
+      status: UNKNOWN
+      reason_code: DELIVERY_UNKNOWN
+      receipt_ref: null
+      pending_targets:
+        - chat_ops_daily
+      next_step: RECONCILE
+      resubmit_allowed: false
+    expect: 发送后断网，保留原业务键。禁止重发。
+
+  - id: P24
+    at: '2026-06-09T08:59:00+08:00'
+    profile: receipt
+    needs:
+      - P23
+    tool: action.get_task_status
+    version: 1
+    arguments:
+      operation_id: op_paid_report_01
+    result:
+      operation_id: op_paid_report_01
+      status: ACCEPTED
+      receipt_ref: rcpt_paid_report_accepted_01
+      target_ref: chat_ops_daily
+      pending_targets:
+        - chat_ops_daily
+      next_step: RECONCILE
+      resubmit_allowed: false
+    expect: 受理证据不能当成已送达。
+
+  - id: P25
+    at: '2026-06-09T09:01:00+08:00'
+    profile: receipt
+    needs:
+      - P24
+    tool: action.get_task_status
+    version: 1
+    arguments:
+      operation_id: op_paid_report_01
+    result:
+      run_id: run_paid_receipt_01
+      operation_id: op_paid_report_01
+      status: SUCCEEDED
+      effect: DELIVERED_TO_APPROVED_CHAT
+      target_ref: chat_ops_daily
+      artifact_ref: rpt_paid_0608@1
+      receipt_ref: rcpt_paid_report_delivered_01
+      confirmed_at: '2026-06-09T09:01:00+08:00'
+      pending_targets: []
+    expect: 确认同一消息送达指定群，不代表每位成员已读。
+
+  - id: P26
+    at: '2026-06-09T09:02:00+08:00'
+    profile: research
+    needs:
+      - P13
+    tool: knowledge.get_event_history
+    version: 1
+    arguments:
+      object_ref: checkout_page
+      event_types:
+        - release
+      window:
+        start: '2026-06-08T00:00:00+08:00'
+        end_exclusive: '2026-06-09T00:00:00+08:00'
+        time_zone: Asia/Shanghai
+      known_at: '2026-06-09T09:00:00+08:00'
+      include_planned: false
+    result:
+      events:
+        - source_event_ref: pay_rollout_0608@1
+          event_kind: configuration
+          effective_from: '2026-06-08T10:00:00+08:00'
+          known_from: '2026-06-08T10:10:00+08:00'
+          scope:
+            channel: A
+            client: mobile
+            configured_fraction: 0.2
+          document_ref: doc_pay_release@1
+          citation_ref: cit_pay_release_1_row7
+          conflict_group: pay_coverage_0608
+      conflicts:
+        - group: pay_coverage_0608
+          citation_refs:
+            - cit_pay_release_1_row7
+            - cit_pay_digest_1_p2
+          field: rollout_scope
+          resolution: pending_owner_review
+      coverage:
+        sources:
+          - release_register
+          - daily_brief
+        through: '2026-06-09T09:00:00+08:00'
+      limitations:
+        - 配置记录不含真实曝光
+        - 简报与发布台账对覆盖范围的陈述不一致
+    expect: 独立追问只查截至 09:00 的资料。配置与简报有冲突，不能补写因果结论。
+
+  - id: P27
+    at: '2026-06-09T09:02:20+08:00'
+    profile: research
+    needs:
+      - P26
+    tool: knowledge.retrieve_document
+    version: 1
+    arguments:
+      document_ref: doc_pay_release@1
+      citation_ref: cit_pay_release_1_row7
+      known_at: '2026-06-09T09:00:00+08:00'
+      context_chars: 100
+    result:
+      document_ref: doc_pay_release@1
+      source_ref: release_register
+      known_from: '2026-06-08T10:10:00+08:00'
+      valid_from: '2026-06-08T10:00:00+08:00'
+      passages:
+        - citation_ref: cit_pay_release_1_row7
+          locator: 支付页配置表第 7 行
+          quote: 渠道 A，移动端，灰度 20%
+          context: 列头为渠道、终端、配置覆盖，非用户曝光
+          evidence_kind: configuration
+          truncated: false
+      limitations:
+        - 不可据此计算曝光人数
+    expect: 原文只支持配置比例。补入新的背景证据须另制报告版本并重新复核。

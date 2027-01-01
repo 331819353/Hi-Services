@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hi-Services 可信宿主与服务端交换对象 v0.1",
+  "description": "按端口匹配具体定义。不是新增的 MCP 传输字段。",
+  "oneOf": [
+    {"$ref": "#/$defs/CallContext"},
+    {"$ref": "#/$defs/UseDecision"},
+    {"$ref": "#/$defs/ToolFailure"},
+    {"$ref": "#/$defs/RunWait"},
+    {"$ref": "#/$defs/DomainEvent"}
+  ],
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^\\S+$"},
+    "clock": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"},
+    "refs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+    "CallContext": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tenant_id", "principal_ref", "delegation_ref", "host_ref", "purpose",
+        "run_id", "step_id", "attempt_id", "policy_rev", "deadline_at", "budget_ref", "trace_id"],
+      "properties": {
+        "tenant_id": {"$ref": "#/$defs/ref"},
+        "principal_ref": {"$ref": "#/$defs/ref"},
+        "delegation_ref": {"$ref": "#/$defs/ref"},
+        "host_ref": {"$ref": "#/$defs/ref"},
+        "purpose": {"$ref": "#/$defs/ref"},
+        "run_id": {"$ref": "#/$defs/ref"},
+        "step_id": {"$ref": "#/$defs/ref"},
+        "attempt_id": {"$ref": "#/$defs/ref"},
+        "policy_rev": {"$ref": "#/$defs/ref"},
+        "deadline_at": {"$ref": "#/$defs/clock"},
+        "budget_ref": {"$ref": "#/$defs/ref"},
+        "trace_id": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "UseDecision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["target_ref", "use", "required_checks", "quality_refs", "missing",
+        "decision", "reason_code", "checked_at"],
+      "properties": {
+        "target_ref": {"$ref": "#/$defs/ref"},
+        "use": {"$ref": "#/$defs/ref"},
+        "required_checks": {"$ref": "#/$defs/refs"},
+        "quality_refs": {"$ref": "#/$defs/refs"},
+        "missing": {"$ref": "#/$defs/refs"},
+        "decision": {"enum": ["ALLOW", "WAIT", "DENY"]},
+        "reason_code": {"$ref": "#/$defs/ref"},
+        "checked_at": {"$ref": "#/$defs/clock"},
+        "valid_until": {"$ref": "#/$defs/clock"},
+        "exception_ref": {"$ref": "#/$defs/ref"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"decision": {"const": "ALLOW"}}},
+          "then": {
+            "required": ["valid_until"],
+            "properties": {"missing": {"maxItems": 0}},
+            "if": {"properties": {"required_checks": {"minItems": 1}}},
+            "then": {"properties": {"quality_refs": {"minItems": 1}}}
+          }
+        },
+        {
+          "if": {"properties": {"decision": {"const": "WAIT"}}},
+          "then": {"properties": {"missing": {"minItems": 1}}}
+        }
+      ]
+    },
+    "ToolFailure": {
+      "type": "object", "additionalProperties": false,
+      "required": ["code", "retryable", "message", "trace_id"],
+      "properties": {
+        "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+        "retryable": {"type": "boolean"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 512},
+        "trace_id": {"$ref": "#/$defs/ref"},
+        "retry_after_ms": {"type": "integer", "minimum": 0}
+      },
+      "if": {"properties": {"retryable": {"const": false}}},
+      "then": {"not": {"required": ["retry_after_ms"]}}
+    },
+    "RunWait": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "step_id", "wait_id", "state", "condition_ref",
+        "owner_ref", "next_review_at", "row_version"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/ref"},
+        "step_id": {"$ref": "#/$defs/ref"},
+        "wait_id": {"$ref": "#/$defs/ref"},
+        "state": {"enum": ["WAITING_INPUT", "WAITING_DATA", "WAITING_APPROVAL", "WAITING_RECONCILIATION"]},
+        "condition_ref": {"$ref": "#/$defs/ref"},
+        "owner_ref": {"$ref": "#/$defs/ref"},
+        "next_review_at": {"$ref": "#/$defs/clock"},
+        "row_version": {"type": "integer", "minimum": 1}
+      }
+    },
+    "DomainEvent": {
+      "type": "object", "additionalProperties": false,
+      "required": ["producer", "event_id", "event_type", "event_version", "aggregate_id",
+        "revision", "occurred_at", "recorded_at", "payload_ref", "cause_ref", "trace_id"],
+      "properties": {
+        "producer": {"$ref": "#/$defs/ref"},
+        "event_id": {"$ref": "#/$defs/ref"},
+        "event_type": {"$ref": "#/$defs/ref"},
+        "event_version": {"type": "integer", "minimum": 1},
+        "aggregate_id": {"$ref": "#/$defs/ref"},
+        "revision": {"type": "integer", "minimum": 1},
+        "occurred_at": {"$ref": "#/$defs/clock"},
+        "recorded_at": {"$ref": "#/$defs/clock"},
+        "payload_ref": {"$ref": "#/$defs/ref"},
+        "cause_ref": {"$ref": "#/$defs/ref"},
+        "trace_id": {"$ref": "#/$defs/ref"}
+      }
+    }
+  }
+}

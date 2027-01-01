@@ -1,0 +1,35 @@
+# 分析服务的数据模型与一致性
+
+[文档首页](../../README.md) / [全部服务](../README.md) / [分析服务](README.md)　　[架构与流程](architecture.md) · [MCP 契约](contracts/README.md) · [建设与验收](acceptance.md) · [契约 YAML](contracts/analytics.yaml)
+
+<a id="storage"></a>
+
+## 方法、样本和输出模型
+
+### 发布方法与绑定数据分开
+
+| 类型 | 必需字段与类型 | 配置来源及校验 |
+| --- | --- | --- |
+| `MethodSpec` | `method_ref`，支持的工具契约集合，`input_roles[]`，允许的粒度与类型，方法参数声明，诊断清单，输出类型，运行环境版本，资源档 | 分析师发布，RDE 验证执行适配与正反例。按契约、方法、用途选版，多版冲突停止 |
+| `BindingSpec` | 口径版本、逻辑角色到列或受控表达式的映射、单位、身份键、业务时间、允许分组、聚合路径及覆盖证明要求 | 语义发布包提供含义，数据或加工结果提供真实列、粒度与版本。校验列类型、可见性和单位，禁止只按同名列匹配 |
+| `SamplePlan` | 输入角色与 `dataset_ref` 对照，快照清单，目标粒度，统计单位与相关单位，时区与窗口，排除、缺失、删失策略和质量引用 | 服务按请求与前两项生成并冻结。每个输入都有独立检查记录，关联后粒度也要验证 |
+| `StudyDesign` | 估计对象、分配单元、干预、对照、结果与时间、协变量、检验设计、分层或聚类、权重、方法前提、预定停止规则 | 试验或研究登记。按方法区分必填，不能用默认独立观测替代未知分配单位 |
+| `ModelSpec` | 任务类型、模型版本、特征与标签时点、训练和评分范围、种子、验证基线、适用区间、失效门槛、运行许可 | 来自模型登记与评审。已训练模型绑定训练批次、特征变换与评估记录。阈值按用途核准 |
+| `ResultSet` | 结果种类、列定义、唯一行键、值或明细引用、适用范围、诊断、允许表述、限制和输入依据 | 受控执行器生成。按方法核查类型、唯一性、单位、一致性和数据分级后提交 |
+
+工具版本、方法版本、口径版本和输入版本分别固定。兼容工具可以调用不同的已发布方法。只要方法、样本或口径改变，结果都要重新登记。已冻结的设计与当前请求不一致时返回差异，不允许自动改成更易得到显著结论的参数。
+
+## 逻辑存储约束
+
+以下主键、关联、唯一约束和索引均以 `tenant_id` 为前缀。只存受控引用和必要摘要，行级数据由相应数据集与模型存储管理。表名用于说明持久化边界。
+
+| 逻辑表 | 主键或唯一约束 | 查询索引与生命周期 |
+| --- | --- | --- |
+| <a id="table-analysis-method"></a>`analysis_method`<br>[ANA-01](capabilities/method-registry.md) | `(method_id, revision)`，已发布内容不可改 | 按工具、版本、类型、适用期及状态解析，发布事务校验覆盖冲突 |
+| <a id="table-analysis-plan"></a>`analysis_plan`<br>[ANA-02](capabilities/sample-binding.md) · [ANA-03](capabilities/descriptive.md) · [ANA-04](capabilities/inference.md) | `plan_id`，同一运行步骤及已冻结输入修订只生成一个有效计划 | 按 `run_id, step_id` 查恢复点，保存方法、绑定和设计摘要 |
+| <a id="table-analysis-job"></a>`analysis_job`<br>[ANA-04](capabilities/inference.md) · [ANA-05](capabilities/model-execution.md) · [ANA-06](capabilities/evidence.md) | `job_id`，同一 `plan_id` 只允许一个可提交的执行代次 | 按状态、租约到期和资源档查待恢复工作，追加尝试记录 |
+| <a id="table-analysis-record"></a>`analysis_record`<br>[ANA-03](capabilities/descriptive.md) · [ANA-04](capabilities/inference.md) · [ANA-06](capabilities/evidence.md) | `analysis_ref`，同一计划的同一结果角色只允许一份已提交记录 | 按方法、指标、时间范围和输入摘要找复用候选，复用前再鉴权 |
+| <a id="table-analysis-dependency"></a>`analysis_dependency`<br>[ANA-02](capabilities/sample-binding.md) · [ANA-05](capabilities/model-execution.md) · [ANA-06](capabilities/evidence.md) | `(analysis_ref, input_role, upstream_ref)` | 反向索引来源版本，供补数、撤回和失效传播 |
+| <a id="table-analysis-model-release"></a>`analysis_model_release`<br>[ANA-01](capabilities/method-registry.md) · [ANA-05](capabilities/model-execution.md) | `(model_id, revision)`，每版绑定训练与验证依据 | 按适用范围和有效期解析，训练完成不可直接用于生产评分 |
+
+结果记录、输入依赖和待通知事项在同一本地事务内提交。跨服务产生的大表先写入隔离位置并由数据集管理器确认为完整版本。提交前再次检查执行代次与授权。若大表已登记而本地提交失败，按原步骤查询登记结果，合法时续接，否则标记待回收，禁止把无归属临时表交给用户。

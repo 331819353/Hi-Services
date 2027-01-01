@@ -1,0 +1,351 @@
+service: semantic
+tools:
+  - name: semantic.search_metrics
+    version: 1
+    phase: P0
+    operation: read
+    module: SEMANTIC-02
+    description: 在业务日期和可见目录中查找指标定义，保留歧义和匹配依据
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [query, business_date]
+      properties:
+        query: &term {type: string, minLength: 1, maxLength: 256, pattern: '\S'}
+        business_date: &date {type: string, format: date}
+        domain_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        topic_ref: *ref
+        limit: {type: integer, minimum: 1, maximum: 50}
+        cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [release, candidates]
+      properties:
+        release: *ref
+        candidates:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [metric_ref, label, summary, matched_by]
+            properties:
+              metric_ref: *ref
+              label: *term
+              summary: *term
+              matched_by: {enum: [canonical_name, alias, topic, definition]}
+        next_cursor: *cursor
+    example:
+      arguments: {query: 缺货率, business_date: "2026-06-08", domain_ref: supply.inventory}
+      result:
+        release: inventory@2026.06.1
+        candidates:
+          - {metric_ref: stockout_rate@1, label: 日末缺货率, summary: 营业在售的门店商品对中日末可用量为零的占比, matched_by: alias}
+    errors: [ACCESS_DENIED, VERSION_CONFLICT, CURSOR_EXPIRED]
+
+  - name: semantic.get_metric_definition
+    version: 1
+    phase: P0
+    operation: read
+    module: SEMANTIC-01
+    description: 按确切版本或逻辑指标和业务日读取适用定义
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        metric_ref: *ref
+        metric_id: *ref
+        business_date: *date
+      oneOf:
+        - required: [metric_ref]
+          not: {required: [metric_id]}
+        - required: [metric_id, business_date]
+          not: {required: [metric_ref]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [metric_ref, release, definition, owner_ref, grain, measure_kind, aggregation, unit, time_role, time_zone, dimension_refs]
+      properties:
+        metric_ref: *ref
+        release: *ref
+        definition: *term
+        owner_ref: *ref
+        grain: &keys {type: array, items: *ref, minItems: 1, maxItems: 32, uniqueItems: true}
+        measure_kind: {enum: [rate, count, amount, quantity, average]}
+        aggregation: {enum: [sum, count_distinct, ratio_of_components, point_in_time]}
+        unit: *ref
+        time_role: *ref
+        time_zone: &zone {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_/+.-]*$'}
+        dimension_refs: &refs {type: array, items: *ref, maxItems: 64, uniqueItems: true}
+        numerator_ref: *ref
+        denominator_ref: *ref
+        limitations: *refs
+      allOf:
+        - if: {properties: {measure_kind: {const: rate}}}
+          then: {properties: {unit: {const: ratio}}}
+        - if: {properties: {measure_kind: {enum: [rate, average]}}}
+          then:
+            required: [numerator_ref, denominator_ref]
+            properties: {aggregation: {const: ratio_of_components}}
+          else:
+            properties:
+              numerator_ref: false
+              denominator_ref: false
+              aggregation: {not: {const: ratio_of_components}}
+    example:
+      arguments: {metric_ref: stockout_rate@1}
+      result:
+        metric_ref: stockout_rate@1
+        release: inventory@2026.06.1
+        definition: 在售门店商品对中日末权威可用量为零的对数除以应有对数
+        owner_ref: inventory_operations
+        grain: [business_date, store_id, sku_id]
+        measure_kind: rate
+        aggregation: ratio_of_components
+        unit: ratio
+        time_role: day_close
+        time_zone: Asia/Shanghai
+        dimension_refs: [business_date@1, store_group@1]
+        numerator_ref: stockout_pairs@1
+        denominator_ref: eligible_pairs@1
+        limitations: [NO_SUM_ACROSS_DATES, MISSING_IS_NOT_ZERO]
+    errors: [ACCESS_DENIED, DEFINITION_UNAVAILABLE, VERSION_CONFLICT]
+
+  - name: semantic.resolve_dimension
+    version: 1
+    phase: P0
+    operation: compute
+    module: SEMANTIC-02
+    description: 在已知指标和时点下解析维度角色、路径和可见成员
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [metric_ref, dimension, business_date]
+      properties:
+        metric_ref: *ref
+        dimension: *term
+        role: *ref
+        member: *term
+        business_date: *date
+        as_of: &timestamp {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [status, release]
+      properties:
+        status: &resolution {enum: [resolved, needs_clarification]}
+        release: *ref
+        dimension_ref: *ref
+        role: *ref
+        path_ref: *ref
+        member_code: *ref
+        candidates: &choices
+          type: array
+          minItems: 2
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [object_ref, role, label]
+            properties: {object_ref: *ref, role: *ref, label: *term}
+      oneOf:
+        - required: [dimension_ref, role, path_ref]
+          properties: {status: {const: resolved}, candidates: false}
+        - required: [candidates]
+          properties: {status: {const: needs_clarification}, dimension_ref: false, role: false, path_ref: false, member_code: false}
+    example:
+      arguments: {metric_ref: new_paid_amount@1, dimension: 大区, role: ship_region_at_pay, member: 华东, business_date: "2026-06-08"}
+      result: {status: resolved, release: retail@2026.05.1, dimension_ref: ship_region_at_pay@2, role: ship_region_at_pay, path_ref: payment_ship_area@2, member_code: EAST}
+    errors: [ACCESS_DENIED, DEFINITION_UNAVAILABLE, VERSION_CONFLICT, GRAIN_UNSUPPORTED]
+
+  - name: semantic.generate_query
+    version: 1
+    phase: P0
+    operation: compute
+    module: SEMANTIC-06
+    description: 以已确认指标请求或受控模板绑定逻辑约束，取得只读计划引用
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        metric_refs: *keys
+        group_by: *refs
+        filters:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [dimension_ref, operator, value]
+            properties:
+              dimension_ref: *ref
+              operator: {enum: [eq, ne, lt, lte, gt, gte, in]}
+              value:
+                oneOf:
+                  - &scalar {type: [string, number, boolean], minLength: 1, maxLength: 256}
+                  - {type: array, minItems: 1, maxItems: 100, items: *scalar, uniqueItems: true}
+            if: {properties: {operator: {const: in}}}
+            then: {properties: {value: {type: array}}}
+            else: {properties: {value: *scalar}}
+        time_range:
+          type: object
+          additionalProperties: false
+          required: [start, end_exclusive]
+          properties: {start: *date, end_exclusive: *date}
+        business_dates: {type: array, minItems: 1, maxItems: 366, uniqueItems: true, items: *date}
+        time_zone: *zone
+        as_of: *timestamp
+        template_ref: *ref
+        parameters:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, value]
+            properties: {name: *ref, value: *scalar}
+      oneOf:
+        - required: [metric_refs, group_by, time_zone, as_of]
+          properties: {template_ref: false, parameters: false}
+          oneOf:
+            - required: [time_range]
+            - required: [business_dates]
+        - required: [template_ref, parameters]
+          properties: {metric_refs: false, group_by: false, filters: false, time_range: false, business_dates: false, time_zone: false, as_of: false}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [query_ref, release, mapping_ref, grain, units, reason_codes, limitations, expires_at]
+      properties:
+        run_id: *ref
+        query_ref: *ref
+        release: *ref
+        mapping_ref: *ref
+        grain: *refs
+        units:
+          type: object
+          additionalProperties: false
+          maxProperties: 128
+          patternProperties: {'^[A-Za-z][A-Za-z0-9_]*$': *ref}
+        required_batch: *ref
+        snapshot_group_ref: *ref
+        reason_codes: *refs
+        limitations: *refs
+        estimated_scan_bytes: {type: integer, minimum: 0}
+        expires_at: *timestamp
+    example:
+      arguments:
+        metric_refs: [stockout_rate@1]
+        group_by: [business_date@1, store_group@1]
+        business_dates: ["2026-06-01", "2026-06-08"]
+        time_zone: Asia/Shanghai
+        as_of: "2026-06-09T08:50:00+08:00"
+      result:
+        query_ref: q_stock_groups_08
+        release: inventory@2026.06.1
+        mapping_ref: stock_daily_mapping@1
+        grain: [business_date, store_group]
+        units: {stockout_pairs: pair, eligible_pairs: pair}
+        required_batch: stock_close_20260609
+        snapshot_group_ref: sg_stock_08
+        reason_codes: [DAY_CLOSE_REQUIRED, RATIO_COMPONENTS_AVAILABLE]
+        limitations: [NO_SUM_ACROSS_DATES]
+        estimated_scan_bytes: 16384
+        expires_at: "2026-06-09T09:05:00+08:00"
+    errors: [ACCESS_DENIED, VERSION_CONFLICT, GRAIN_UNSUPPORTED, UNSAFE_JOIN, FIRST_PAYMENT_UNKNOWN, SNAPSHOT_UNAVAILABLE, BUDGET_EXCEEDED]
+
+  - name: semantic.resolve_entity
+    version: 1
+    phase: P1
+    operation: read
+    module: SEMANTIC-02
+    description: 解析业务实体类型和角色，返回可见候选或已确认标识
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [term, business_date]
+      properties:
+        term: *term
+        business_date: *date
+        domain_ref: *ref
+        role: *ref
+        metric_ref: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [status, release]
+      properties:
+        status: *resolution
+        release: *ref
+        entity_ref: *ref
+        role: *ref
+        candidates: *choices
+      oneOf:
+        - required: [entity_ref, role]
+          properties: {status: {const: resolved}, candidates: false}
+        - required: [candidates]
+          properties: {status: {const: needs_clarification}, entity_ref: false, role: false}
+    example:
+      arguments: {term: 客户, domain_ref: trade, business_date: "2026-06-08"}
+      result:
+        status: needs_clarification
+        release: retail@2026.05.1
+        candidates:
+          - {object_ref: customer@2, role: buyer, label: 下单客户}
+          - {object_ref: customer@2, role: payer, label: 付款客户}
+    errors: [ACCESS_DENIED, DEFINITION_UNAVAILABLE, VERSION_CONFLICT]
+
+  - name: semantic.get_metric_relationship
+    version: 1
+    phase: P1
+    operation: read
+    module: SEMANTIC-04
+    description: 区分指标计算依赖、可用分解与各自的前提
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [metric_ref, relation_types]
+      properties:
+        metric_ref: *ref
+        relation_types:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: &kind {enum: [dependency, decomposition, related]}
+        dimension_refs: *refs
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [metric_ref, release, relations]
+      properties:
+        metric_ref: *ref
+        release: *ref
+        relations:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, target_refs, grain, prerequisites, limitations]
+            properties:
+              kind: *kind
+              target_refs: *keys
+              grain: *refs
+              prerequisites: *refs
+              limitations: *refs
+    example:
+      arguments: {metric_ref: stockout_rate@1, relation_types: [dependency], dimension_refs: [store_group@1]}
+      result:
+        metric_ref: stockout_rate@1
+        release: inventory@2026.06.1
+        relations:
+          - kind: dependency
+            target_refs: [stockout_pairs@1, eligible_pairs@1]
+            grain: [business_date, store_group]
+            prerequisites: [CLOSED_INVENTORY, UNIQUE_STORE_SKU]
+            limitations: [NONADDITIVE_RATIO]
+    errors: [ACCESS_DENIED, DEFINITION_UNAVAILABLE, VERSION_CONFLICT, GRAIN_UNSUPPORTED]

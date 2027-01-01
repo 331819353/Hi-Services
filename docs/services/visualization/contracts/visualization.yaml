@@ -1,0 +1,364 @@
+service: visualization
+tools:
+  - name: visualization.create_chart
+    version: 1
+    phase: P0
+    operation: compute
+    module: VIS-03
+    description: "按已授权字段绑定生成图形、等价表格和可读摘要"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [template_ref, audience_ref, source_ref, chart_kind, x_field, value]
+      properties:
+        template_ref: {type: string, minLength: 1}
+        audience_ref: {type: string, minLength: 1}
+        source_ref: {type: string, minLength: 1}
+        chart_kind: {type: string, enum: [grouped_bar, point, time_line, signed_bar]}
+        x_field: {type: string, minLength: 1}
+        value:
+          type: object
+          additionalProperties: false
+          required: [field, kind, unit, decimals]
+          properties:
+            field: {type: string, minLength: 1}
+            kind: {type: string, enum: [count, ratio, pp, currency, duration, number]}
+            unit: {type: string, minLength: 1}
+            decimals: {type: integer, minimum: 0, maximum: 8}
+          oneOf:
+            - properties:
+                kind: {type: string, const: count}
+                unit: {type: string, enum: [person, order, ticket, pair, event, item]}
+                decimals: {const: 0}
+              required: [unit, decimals]
+            - properties: {kind: {type: string, const: ratio}, unit: {type: string, const: ratio}}
+              required: [unit, decimals]
+            - properties: {kind: {type: string, const: pp}, unit: {type: string, const: pp}}
+              required: [unit, decimals]
+            - properties: {kind: {type: string, const: currency}, unit: {type: string, pattern: "^[A-Z]{3}$"}}
+              required: [unit, decimals]
+            - properties: {kind: {type: string, const: duration}, unit: {type: string, enum: [second, minute, hour, day, week, month]}}
+              required: [unit, decimals]
+            - properties: {kind: {type: string, const: number}, unit: {type: string, minLength: 1}}
+              required: [unit, decimals]
+        series_field: {type: string, minLength: 1}
+        series_values: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {type: string, minLength: 1}}
+      dependentRequired: {series_field: [series_values], series_values: [series_field]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, manifest_ref, content_check, evidence_check, download_allowed, chart_kind, field_map_ref, summary_ref, accessible_table_ref]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        manifest_ref: {type: string, minLength: 1}
+        content_check: {type: string, const: PASS}
+        evidence_check: {type: string, const: PENDING}
+        download_allowed: {type: boolean, const: false}
+        chart_kind: {type: string, enum: [grouped_bar, point, time_line, signed_bar]}
+        field_map_ref: {type: string, minLength: 1}
+        summary_ref: {type: string, minLength: 1}
+        accessible_table_ref: {type: string, minLength: 1}
+    example:
+      arguments:
+        template_ref: paid_counts_chart@1
+        audience_ref: aud_ops_daily@7
+        source_ref: ds_paid_by_channel_42
+        chart_kind: grouped_bar
+        x_field: business_date
+        value: {field: paying_visitors, kind: count, unit: person, decimals: 0}
+        series_field: first_visit_channel
+        series_values: [A, B]
+      result:
+        artifact_ref: chart_paid_visitors_0608@1
+        manifest_ref: mf_paid_chart_42
+        content_check: PASS
+        evidence_check: PENDING
+        download_allowed: false
+        chart_kind: grouped_bar
+        field_map_ref: map_paid_chart_42
+        summary_ref: summary_paid_chart_42
+        accessible_table_ref: alt_paid_chart_42
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, TEMPLATE_MISMATCH, QUALITY_BLOCKED, BINDING_MISMATCH, CHART_UNSUPPORTED, CONTENT_UNSAFE, RENDER_LIMIT, RENDER_UNAVAILABLE]
+  - name: visualization.create_table
+    version: 1
+    phase: P0
+    operation: compute
+    module: VIS-03
+    description: "按原始行键、展示列和总计来源冻结有单元格证据的表格"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [template_ref, audience_ref, source_ref, row_key, columns, sort, total_mode, page_size]
+      properties:
+        template_ref: {type: string, minLength: 1}
+        audience_ref: {type: string, minLength: 1}
+        source_ref: {type: string, minLength: 1}
+        row_key: {type: array, minItems: 1, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}}
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, kind]
+            properties:
+              field: {type: string, minLength: 1}
+              kind: {type: string, enum: [count, ratio, pp, currency, duration, number, category, time]}
+              unit: {type: string, minLength: 1}
+              decimals: {type: integer, minimum: 0, maximum: 8}
+            oneOf:
+              - properties:
+                  kind: {type: string, const: count}
+                  unit: {type: string, enum: [person, order, ticket, pair, event, item]}
+                  decimals: {const: 0}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, const: ratio}, unit: {type: string, const: ratio}}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, const: pp}, unit: {type: string, const: pp}}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, const: currency}, unit: {type: string, pattern: "^[A-Z]{3}$"}}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, const: duration}, unit: {type: string, enum: [second, minute, hour, day, week, month]}}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, const: number}, unit: {type: string, minLength: 1}}
+                required: [unit, decimals]
+              - properties: {kind: {type: string, enum: [category, time]}}
+                not: {anyOf: [{required: [unit]}, {required: [decimals]}]}
+        sort:
+          type: array
+          minItems: 1
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, direction]
+            properties: {field: {type: string, minLength: 1}, direction: {type: string, enum: [asc, desc]}}
+        total_mode: {type: string, enum: [provided, none]}
+        totals_source_ref: {type: string, minLength: 1}
+        page_size: {type: integer, minimum: 1, maximum: 200}
+      oneOf:
+        - properties: {total_mode: {const: provided}}
+          required: [total_mode, totals_source_ref]
+        - properties: {total_mode: {const: none}}
+          required: [total_mode]
+          not: {anyOf: [{required: [totals_source_ref]}]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, manifest_ref, content_check, evidence_check, download_allowed, cell_map_ref, row_count, total_mode]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        manifest_ref: {type: string, minLength: 1}
+        content_check: {type: string, const: PASS}
+        evidence_check: {type: string, const: PENDING}
+        download_allowed: {type: boolean, const: false}
+        cell_map_ref: {type: string, minLength: 1}
+        row_count: {type: integer, minimum: 0}
+        total_mode: {type: string, enum: [provided, none]}
+    example:
+      arguments:
+        template_ref: paid_channels_table@1
+        audience_ref: aud_ops_daily@7
+        source_ref: ds_paid_by_channel_42
+        row_key: [business_date, first_visit_channel]
+        columns:
+          - field: business_date
+            kind: time
+          - field: first_visit_channel
+            kind: category
+          - field: paying_visitors
+            kind: count
+            decimals: 0
+            unit: person
+          - field: valid_visitors
+            kind: count
+            decimals: 0
+            unit: person
+        sort:
+          - field: business_date
+            direction: asc
+          - field: first_visit_channel
+            direction: asc
+        total_mode: provided
+        totals_source_ref: calc_42
+        page_size: 50
+      result:
+        artifact_ref: tbl_paid_channels_0608@1
+        manifest_ref: mf_paid_table_42
+        content_check: PASS
+        evidence_check: PENDING
+        download_allowed: false
+        cell_map_ref: map_paid_table_42
+        row_count: 4
+        total_mode: provided
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, TEMPLATE_MISMATCH, QUALITY_BLOCKED, BINDING_MISMATCH, CONTENT_UNSAFE, RENDER_LIMIT, RENDER_UNAVAILABLE]
+  - name: visualization.render_report
+    version: 1
+    phase: P0
+    operation: compute
+    module: VIS-04
+    description: "按受众和模板生成正式草稿或受限诊断说明"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [template_ref, audience_ref, format, mode]
+      properties:
+        template_ref: {type: string, minLength: 1}
+        audience_ref: {type: string, minLength: 1}
+        format: {type: string, enum: [markdown, html]}
+        mode: {type: string, enum: [report, diagnostic]}
+        component_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        claims_ref: {type: string, minLength: 1}
+        diagnostic_ref: {type: string, minLength: 1}
+      oneOf:
+        - properties: {mode: {const: report}}
+          required: [mode, component_refs, claims_ref]
+          not: {anyOf: [{required: [diagnostic_ref]}]}
+        - properties: {mode: {const: diagnostic}}
+          required: [mode, diagnostic_ref]
+          not: {anyOf: [{required: [component_refs]}, {required: [claims_ref]}]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, manifest_ref, content_check, evidence_check, download_allowed, format, mode]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        manifest_ref: {type: string, minLength: 1}
+        content_check: {type: string, const: PASS}
+        evidence_check: {type: string, const: PENDING}
+        download_allowed: {type: boolean, const: false}
+        format: {type: string, enum: [markdown, html]}
+        mode: {type: string, enum: [report, diagnostic]}
+        claim_manifest_ref: {type: string, minLength: 1}
+        diagnostic_ref: {type: string, minLength: 1}
+      oneOf:
+        - properties: {mode: {const: report}}
+          required: [mode, claim_manifest_ref]
+          not: {anyOf: [{required: [diagnostic_ref]}]}
+        - properties: {mode: {const: diagnostic}}
+          required: [mode, diagnostic_ref]
+          not: {anyOf: [{required: [claim_manifest_ref]}]}
+    example:
+      arguments:
+        template_ref: daily_conversion@2
+        audience_ref: aud_ops_daily@7
+        format: html
+        mode: report
+        component_refs: [tbl_paid_channels_0608@1]
+        claims_ref: claims_paid_daily_42@1
+      result:
+        artifact_ref: rpt_paid_0608@1
+        manifest_ref: mf_paid_report_42
+        content_check: PASS
+        evidence_check: PENDING
+        download_allowed: false
+        format: html
+        mode: report
+        claim_manifest_ref: map_paid_report_42
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, TEMPLATE_MISMATCH, QUALITY_BLOCKED, BINDING_MISMATCH, CLAIM_UNSUPPORTED, CONTENT_UNSAFE, RENDER_LIMIT, RENDER_UNAVAILABLE]
+  - name: visualization.create_dashboard
+    version: 1
+    phase: P1
+    operation: compute
+    module: VIS-04
+    description: "核对布局、允许的筛选和刷新批次，生成看板定义与固定视图"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [template_ref, audience_ref, layout, filter_contract_ref, batch_ref]
+      properties:
+        template_ref: {type: string, minLength: 1}
+        audience_ref: {type: string, minLength: 1}
+        layout:
+          type: array
+          minItems: 1
+          maxItems: 24
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [component_ref, row, column, width]
+            properties:
+              component_ref: {type: string, minLength: 1}
+              row: {type: integer, minimum: 1, maximum: 24}
+              column: {type: integer, minimum: 1, maximum: 12}
+              width: {type: integer, minimum: 1, maximum: 12}
+        filter_contract_ref: {type: string, minLength: 1}
+        batch_ref: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, manifest_ref, content_check, evidence_check, download_allowed, definition_ref, batch_ref, selection_ref]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        manifest_ref: {type: string, minLength: 1}
+        content_check: {type: string, const: PASS}
+        evidence_check: {type: string, const: PENDING}
+        download_allowed: {type: boolean, const: false}
+        definition_ref: {type: string, minLength: 1}
+        batch_ref: {type: string, minLength: 1}
+        selection_ref: {type: string, minLength: 1}
+    example:
+      arguments:
+        template_ref: daily_dashboard@1
+        audience_ref: aud_ops_daily@7
+        layout:
+          - component_ref: chart_paid_visitors_0608@1
+            row: 1
+            column: 1
+            width: 6
+          - component_ref: tbl_paid_channels_0608@1
+            row: 1
+            column: 7
+            width: 6
+        filter_contract_ref: filter_paid_fixed@1
+        batch_ref: batch_paid_0608@1
+      result:
+        artifact_ref: view_paid_0608@1
+        manifest_ref: mf_paid_view_42
+        content_check: PASS
+        evidence_check: PENDING
+        download_allowed: false
+        definition_ref: dash_paid_daily@1
+        batch_ref: batch_paid_0608@1
+        selection_ref: sel_paid_all_channels@1
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, TEMPLATE_MISMATCH, QUALITY_BLOCKED, BINDING_MISMATCH, BATCH_MISMATCH, CONTENT_UNSAFE, RENDER_LIMIT, RENDER_UNAVAILABLE]
+  - name: visualization.export
+    version: 1
+    phase: P1
+    operation: compute
+    module: VIS-05
+    description: "对核准源版进行办公文件转换与内容安全检查，待独立核验"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, format, template_ref, audience_ref]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        format: {type: string, enum: [xlsx, pptx]}
+        template_ref: {type: string, minLength: 1}
+        audience_ref: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [artifact_ref, source_artifact_ref, format, content_check, evidence_check, download_allowed]
+      properties:
+        artifact_ref: {type: string, minLength: 1}
+        source_artifact_ref: {type: string, minLength: 1}
+        format: {type: string, enum: [xlsx, pptx]}
+        content_check: {type: string, const: PASS}
+        evidence_check: {type: string, const: PENDING}
+        download_allowed: {type: boolean, const: false}
+    example:
+      arguments: {artifact_ref: rpt_paid_0608@1, format: xlsx, template_ref: daily_workbook@2, audience_ref: aud_ops_daily@7}
+      result:
+        artifact_ref: file_paid_0608_xlsx@1
+        source_artifact_ref: rpt_paid_0608@1
+        format: xlsx
+        content_check: PASS
+        evidence_check: PENDING
+        download_allowed: false
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, TEMPLATE_MISMATCH, QUALITY_BLOCKED, BINDING_MISMATCH, CONTENT_UNSAFE, RENDER_LIMIT, RENDER_UNAVAILABLE]

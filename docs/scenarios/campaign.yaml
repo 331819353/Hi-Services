@@ -1,0 +1,842 @@
+# 设计样例。下列标识和返回均为模拟，不包含凭据，不能用于发起真实动作。
+scenario: campaign@1
+title: 投放预算从候选比较、正式授权到真实观察与案例治理
+environment: fixture_only
+profiles:
+  plan:
+    run_id: run_budget_aug_01
+    template_ref: campaign-planner@1
+    purpose: campaign_planning
+    limit: 仅比较方案和验证假设，不配置资金
+  execute:
+    run_id: run_budget_apply_01
+    template_ref: budget-operator@1
+    purpose: campaign_execution
+    limit: 精确方案、账户和期间内的一次获批配置
+  review:
+    run_id: run_budget_review_01
+    template_ref: outcome-review@1
+    purpose: campaign_review
+    limit: 仅限授权范围的实施核对、同窗分析和复盘
+  curate:
+    run_id: run_budget_case_01
+    template_ref: case-curation@1
+    purpose: case_derivation
+    limit: 限定证据与拟定受众的候选登记
+  publish:
+    run_id: run_budget_pub_01
+    template_ref: knowledge-publisher@1
+    purpose: case_publication
+    limit: 独立审核后登记共享版本，不外发
+steps:
+
+  - id: C01
+    at: '2026-07-28T09:00:00+08:00'
+    profile: plan
+    needs: []
+    internal: ResolveRelease
+    inputs:
+      problem_ref: budget_aug_plan@1
+      metric_ref: new_paying_customer_count@1
+      window_ref: campaign_aug_sh@1
+    outputs:
+      facts_ref: facts_budget_aug_plan@1
+      rule_ref: acq_budget@1
+      amount_unit: CNY_fen
+      total_cap: 8000000
+      steps:
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+      step: 1000000
+      stress_min: 900
+      model_refs:
+        - an_response_aug@1
+        - an_demand_aug@1
+      verified_inputs:
+        - qr_budget_plan_01
+        - qr_response_aug_01
+        - qr_demand_aug_01
+    expect: 目标为指定假设下的基准预计增量。旧草案 5 加 5 已超额。
+
+  - id: C02
+    at: '2026-07-28T09:01:00+08:00'
+    profile: plan
+    needs:
+      - C01
+    tool: decision.simulate
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenarios:
+        - request_key: equal_cut
+          allocation_steps:
+            S: 4
+            F: 4
+        - request_key: rebalance
+          allocation_steps:
+            S: 5
+            F: 3
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      metric_ref: new_paying_customer_count@1
+      effect: incremental_vs_no_campaign
+      unit: person
+      uncertainty_kind: specified_scenarios_only
+      items:
+        - request_key: equal_cut
+          item_status: COMPUTED
+          scenario_ref: sc_budget_aug_s4_f4@1
+          estimates:
+            stress: 956
+            base: 1220
+            upside: 1286
+        - request_key: rebalance
+          item_status: COMPUTED
+          scenario_ref: sc_budget_aug_s5_f3@1
+          estimates:
+            stress: 930
+            base: 1250
+            upside: 1330
+      limitations:
+        - ADDITIVE_CHANNEL_RESPONSE_ASSUMED
+        - NO_PROBABILITY_MODEL
+      evidence_refs:
+        - facts_budget_aug_plan@1
+        - an_response_aug@1
+        - an_demand_aug@1
+        - acq_budget@1
+    expect: 先比较两组用户关心的分配。模型不提供情景概率。
+
+  - id: C03
+    at: '2026-07-28T09:02:00+08:00'
+    profile: plan
+    needs:
+      - C02
+    tool: decision.optimize
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      solver_ref: bounded_enumeration@1
+      max_candidates: 25
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      decision_ref: dec_budget_aug_search@1
+      solver_ref: bounded_enumeration@1
+      status: OPTIMAL
+      proof_ref: proof_budget_aug@1
+      stop_reason: ENUMERATION_COMPLETE
+      objective_unit: person
+      candidate_refs:
+        - sc_budget_aug_s5_f3@1
+      candidate_dataset_ref: ds_budget_aug_candidates@1
+      best_value: 1250
+      bound: 1250
+      limitations: []
+      evidence_refs:
+        - ds_budget_aug_candidates@1
+        - acq_budget@1
+        - facts_budget_aug_plan@1
+        - an_response_aug@1
+        - an_demand_aug@1
+    expect: 求解器枚举全域，候选表仍需独立结构和计算复核。
+
+  - id: C04
+    at: '2026-07-28T09:03:00+08:00'
+    profile: plan
+    needs:
+      - C03
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_budget_aug_candidates@1
+      requirement_ref: budget_candidate_keys@1
+      expected_grain:
+        - s_steps
+        - f_steps
+      control_refs:
+        - ctrl_budget_grid@1
+    result:
+      quality_ref: qr_budget_candidates_01
+      dataset_ref: ds_budget_aug_candidates@1
+      snapshot_refs:
+        - snap_budget_inputs_01
+      requirement_ref: budget_candidate_keys@1
+      checked_at: '2026-07-28T09:03:00+08:00'
+      valid_until: '2026-08-01T00:00:00+08:00'
+      scope_ref: scope_campaign_aug@1
+      status: PASS
+      checks:
+        - item: distinct_combinations
+          expected: 25
+          observed: 25
+          unit: row
+          status: PASS
+        - item: missing_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+      evidence_refs:
+        - ctrl_budget_grid@1
+        - facts_budget_aug_plan@1
+        - acq_budget@1
+        - an_response_aug@1
+        - an_demand_aug@1
+    expect: 包括被排除的候选，所有 25 个键均需可核验。
+
+  - id: C05
+    at: '2026-07-28T09:04:00+08:00'
+    profile: plan
+    needs:
+      - C04
+    tool: quality.validate_calculation
+    version: 1
+    arguments:
+      dataset_ref: ds_budget_aug_candidates@1
+      method_ref: bounded_enumeration@1
+      requirement_ref: budget_domain_check@1
+      basis_refs:
+        - ctrl_budget_grid@1
+        - facts_budget_aug_plan@1
+        - acq_budget@1
+        - an_response_aug@1
+        - an_demand_aug@1
+        - qr_budget_candidates_01
+    result:
+      quality_ref: qr_budget_solver_01
+      target:
+        dataset_ref: ds_budget_aug_candidates@1
+      method_ref: bounded_enumeration@1
+      requirement_ref: budget_domain_check@1
+      checked_at: '2026-07-28T09:04:00+08:00'
+      valid_until: '2026-08-01T00:00:00+08:00'
+      status: PASS
+      checks:
+        - item: over_cap
+          expected: 10
+          observed: 10
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: below_stress_within_cap
+          expected: 11
+          observed: 11
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: feasible_count
+          expected: 4
+          observed: 4
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: best_value
+          expected: 1250
+          observed: 1250
+          unit: person
+          tolerance: 0
+          status: PASS
+        - item: stress_minimum
+          expected: 900
+          observed: 900
+          unit: person
+          tolerance: 0
+          status: PASS
+        - item: winner_stress
+          expected: 930
+          observed: 930
+          unit: person
+          tolerance: 0
+          status: PASS
+        - item: winner_amount
+          expected: 8000000
+          observed: 8000000
+          unit: CNY_fen
+          tolerance: 0
+          status: PASS
+      evidence_refs:
+        - ctrl_budget_grid@1
+        - facts_budget_aug_plan@1
+        - acq_budget@1
+        - an_response_aug@1
+        - an_demand_aug@1
+        - qr_budget_candidates_01
+    expect: 用独立准入条件和响应表复算。三类互斥，数量和最优值均须一致。
+
+  - id: C06
+    at: '2026-07-28T09:05:00+08:00'
+    profile: plan
+    needs:
+      - C05
+    tool: rule.evaluate
+    version: 1
+    arguments:
+      rule_ref: acq_budget@1
+      facts_ref: facts_budget_aug_plan@1
+      subject_ref: sc_budget_aug_s5_f3@1
+      mode: SIMULATE
+      scenario: campaign_limit_allocation
+      business_at: '2026-07-28T09:05:00+08:00'
+    result:
+      rule_ref: acq_budget@1
+      facts_ref: facts_budget_aug_plan@1
+      subject_ref: sc_budget_aug_s5_f3@1
+      mode: SIMULATE
+      evaluation_ref: eval_budget_aug_01
+      status: DECIDED
+      outcome: SATISFIED
+      reason_codes:
+        - CAP_AND_STRESS_SATISFIED
+      eligible_for_execution_review: false
+      evidence_refs:
+        - qr_budget_candidates_01
+        - qr_budget_solver_01
+        - sc_budget_aug_s5_f3@1
+        - an_response_aug@1
+        - an_demand_aug@1
+    expect: 试算只能支持建议，不能据此配置。
+
+  - id: C07
+    at: '2026-07-28T09:06:00+08:00'
+    profile: plan
+    needs:
+      - C06
+    tool: decision.evaluate_roi
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      cost_basis_ref: acquisition_margin_30d@1
+      environment: base
+      comparator: approved_reference
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      assessment_ref: assess_roi_s5f3@1
+      currency: CNY
+      amount_scale: 2
+      incremental_cost_minor: 8000000
+      contribution_before_cost_minor: 12500000
+      net_contribution_minor: 4500000
+      roi: 0.5625
+      limitations:
+        - FULL_SPEND_AND_CONSTANT_MARGIN_ASSUMED
+      evidence_refs:
+        - sc_budget_aug_s5_f3@1
+        - acquisition_margin_30d@1
+    expect: 预计 ROI 以满额使用、每位增量新客贡献 100 元为假设。
+
+  - id: C08
+    at: '2026-07-28T09:07:00+08:00'
+    profile: plan
+    needs:
+      - C06
+    tool: decision.evaluate_risk
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      risk_profile_ref: acquisition_pressure@1
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      assessment_ref: assess_risk_s5f3@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      risk_profile_ref: acquisition_pressure@1
+      measure_unit: person
+      scenario_min: 930
+      scenario_max: 1330
+      stress_margins:
+        - constraint_id: stress_min
+          margin: 30
+          unit: person
+      basis: specified_scenarios_only
+      violation_probability: null
+      limitations:
+        - NO_PROBABILITY_MODEL
+      evidence_refs:
+        - sc_budget_aug_s5_f3@1
+        - acquisition_pressure@1
+    expect: 承压余量 30 人。无概率模型，不能回填违约概率。
+
+  - id: C09
+    at: '2026-07-28T09:08:00+08:00'
+    profile: plan
+    needs:
+      - C05
+    tool: decision.evaluate_roi
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s4_f4@1
+      cost_basis_ref: acquisition_margin_30d@1
+      environment: base
+      comparator: approved_reference
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s4_f4@1
+      assessment_ref: assess_roi_s4f4@1
+      currency: CNY
+      amount_scale: 2
+      incremental_cost_minor: 8000000
+      contribution_before_cost_minor: 12200000
+      net_contribution_minor: 4200000
+      roi: 0.525
+      limitations:
+        - FULL_SPEND_AND_CONSTANT_MARGIN_ASSUMED
+      evidence_refs:
+        - sc_budget_aug_s4_f4@1
+        - acquisition_margin_30d@1
+    expect: 相同满额与毛利假设，另核对 4 加 4。
+
+  - id: C10
+    at: '2026-07-28T09:09:00+08:00'
+    profile: plan
+    needs:
+      - C05
+    tool: decision.evaluate_risk
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenario_ref: sc_budget_aug_s4_f4@1
+      risk_profile_ref: acquisition_pressure@1
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      assessment_ref: assess_risk_s4f4@1
+      scenario_ref: sc_budget_aug_s4_f4@1
+      risk_profile_ref: acquisition_pressure@1
+      measure_unit: person
+      scenario_min: 956
+      scenario_max: 1286
+      stress_margins:
+        - constraint_id: stress_min
+          margin: 56
+          unit: person
+      basis: specified_scenarios_only
+      violation_probability: null
+      limitations:
+        - NO_PROBABILITY_MODEL
+      evidence_refs:
+        - sc_budget_aug_s4_f4@1
+        - acquisition_pressure@1
+    expect: 4 加 4 的承压余量比 5 加 3 多 26 人。
+
+  - id: C11
+    at: '2026-07-28T09:10:00+08:00'
+    profile: plan
+    needs:
+      - C05
+      - C06
+      - C07
+      - C08
+      - C09
+      - C10
+    tool: decision.compare_strategies
+    version: 1
+    arguments:
+      problem_ref: budget_aug_plan@1
+      scenario_refs:
+        - sc_budget_aug_s5_f3@1
+        - sc_budget_aug_s4_f4@1
+      assessment_refs:
+        - assess_roi_s5f3@1
+        - assess_risk_s5f3@1
+        - assess_roi_s4f4@1
+        - assess_risk_s4f4@1
+      search_decision_ref: dec_budget_aug_search@1
+    result:
+      run_id: run_budget_aug_01
+      problem_ref: budget_aug_plan@1
+      decision_ref: dec_budget_aug@1
+      comparison_ref: cmp_budget_aug@1
+      status: RECOMMENDED
+      selected_scenario_refs:
+        - sc_budget_aug_s5_f3@1
+      ranking_scope: verified_domain
+      proof_ref: proof_budget_aug@1
+      limitations:
+        - SUBJECT_TO_SEPARATE_APPROVAL
+      evidence_refs:
+        - sc_budget_aug_s5_f3@1
+        - sc_budget_aug_s4_f4@1
+        - assess_roi_s5f3@1
+        - assess_risk_s5f3@1
+        - assess_roi_s4f4@1
+        - assess_risk_s4f4@1
+        - eval_budget_aug_01
+        - ds_budget_aug_candidates@1
+        - dec_budget_aug_search@1
+    expect: 选中 5 加 3 作为建议，保留按不同风险目标选择 4 加 4 的依据。
+
+  - id: C12
+    at: '2026-07-30T10:00:00+08:00'
+    profile: execute
+    needs:
+      - C11
+    internal: CheckApproval
+    inputs:
+      decision_ref: dec_budget_aug@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      target_ref: account_acquisition
+      approved_amounts_fen:
+        S: 5000000
+        F: 3000000
+      period_ref: campaign_aug_sh@1
+      approval_ref: apr_budget_aug_01
+      intent_ref: int_budget_aug@1
+    outputs:
+      parameter_set_ref: limits_aug_s5_f3@1
+      expected_target_version: account_pre_aug@3
+      claim_ref: claim_apr_budget_aug_01
+    expect: 独立批准绑定具体渠道、额度、账户、期间、目标版本和流程。
+
+  - id: C13
+    at: '2026-07-31T09:00:00+08:00'
+    profile: execute
+    needs:
+      - C12
+    internal: BindFacts
+    inputs:
+      account_ref: account_acquisition
+      target_version: account_pre_aug@3
+      parameter_set_ref: limits_aug_s5_f3@1
+      rule_ref: acq_budget@1
+    outputs:
+      facts_ref: facts_budget_aug_live@1
+      available_fen: 8000000
+      occupied_fen: 0
+      pending_fen: 0
+      quality_ref: qr_budget_live_01
+      model_still_applicable: true
+    expect: 使用提交时的实际账户、政策和已占用信息。条件变化须退回原流程重新审核。
+
+  - id: C14
+    at: '2026-07-31T09:00:01+08:00'
+    profile: execute
+    needs:
+      - C13
+    tool: rule.evaluate
+    version: 1
+    arguments:
+      rule_ref: acq_budget@1
+      facts_ref: facts_budget_aug_live@1
+      subject_ref: sc_budget_aug_s5_f3@1
+      mode: OFFICIAL
+      scenario: campaign_limit_allocation
+      business_at: '2026-07-31T09:00:01+08:00'
+    result:
+      rule_ref: acq_budget@1
+      facts_ref: facts_budget_aug_live@1
+      subject_ref: sc_budget_aug_s5_f3@1
+      mode: OFFICIAL
+      evaluation_ref: eval_budget_aug_live_01
+      status: DECIDED
+      outcome: SATISFIED
+      reason_codes:
+        - CAP_AND_STRESS_SATISFIED
+      eligible_for_execution_review: true
+      evidence_refs:
+        - qr_budget_live_01
+        - apr_budget_aug_01
+        - account_pre_aug@3
+        - sc_budget_aug_s5_f3@1
+        - an_response_aug@1
+        - an_demand_aug@1
+    expect: 正式资格与独立授权均须有效。
+
+  - id: C15
+    at: '2026-07-31T09:00:10+08:00'
+    profile: execute
+    needs:
+      - C14
+    tool: action.trigger_workflow
+    version: 1
+    arguments:
+      intent_ref: int_budget_aug@1
+      approval_ref: apr_budget_aug_01
+      idempotency_key: idem_budget_aug_01
+      target_ref: account_acquisition
+      workflow_ref: set_channel_limits@1
+      decision_ref: dec_budget_aug@1
+      scenario_ref: sc_budget_aug_s5_f3@1
+      evaluation_ref: eval_budget_aug_live_01
+      parameter_set_ref: limits_aug_s5_f3@1
+      expected_target_version: account_pre_aug@3
+    result:
+      operation_id: op_budget_aug_01
+      intent_ref: int_budget_aug@1
+      target_ref: account_acquisition
+      decision_ref: dec_budget_aug@1
+      workflow_instance_ref: wf_budget_aug_01
+      status: ACCEPTED
+      receipt_ref: rcpt_budget_aug_accepted_01
+      pending_targets:
+        - channel_s
+        - channel_f
+      next_step: RECONCILE
+      resubmit_allowed: false
+    expect: 同账户和期间原子占额。当前只收到受理编号，不得宣称已生效。
+
+  - id: C16
+    at: '2026-08-01T00:01:00+08:00'
+    profile: execute
+    needs:
+      - C15
+    tool: action.get_task_status
+    version: 1
+    arguments:
+      operation_id: op_budget_aug_01
+    result:
+      operation_id: op_budget_aug_01
+      status: SUCCEEDED
+      effect: APPLIED
+      target_ref: account_acquisition
+      decision_ref: dec_budget_aug@1
+      workflow_instance_ref: wf_budget_aug_01
+      receipt_ref: rcpt_budget_aug_applied_01
+      confirmed_at: '2026-08-01T00:01:00+08:00'
+      details_ref: details_budget_aug_applied@1
+      pending_targets: []
+    expect: 新时段的两项配置均生效。限额与实际花费仍是不同事实。
+
+  - id: C17
+    at: '2026-09-03T09:00:00+08:00'
+    profile: review
+    needs:
+      - C16
+    internal: summarize
+    inputs:
+      scope_ref: scope_budget_aug_sf@1
+      period_ref: campaign_aug_sh@1
+      receipt_ref: rcpt_budget_aug_applied_01
+      verified_inputs:
+        - qr_spend_aug_01
+        - qr_first_paid_aug_01
+      method_ref: same_window_utilization@1
+    outputs:
+      analysis_ref: an_budget_aug_observed@1
+      approved_fen: 8000000
+      applied_fen: 8000000
+      settled_fen:
+        S: 4900000
+        F: 2900000
+      utilization: 0.975
+      attributed_first_paid_customers: 1210
+    expect: 同窗额度和实际值比较，归属人数按全企业去重。未用额度不能直接算成收益。
+
+  - id: C18
+    at: '2026-09-03T09:01:00+08:00'
+    profile: review
+    needs:
+      - C17
+    tool: quality.validate_calculation
+    version: 1
+    arguments:
+      analysis_ref: an_budget_aug_observed@1
+      method_ref: same_window_utilization@1
+      requirement_ref: budget_observation@1
+      basis_refs:
+        - rcpt_budget_aug_applied_01
+        - qr_spend_aug_01
+        - qr_first_paid_aug_01
+        - ctrl_budget_finance_aug@1
+    result:
+      quality_ref: qr_budget_observed_01
+      target:
+        analysis_ref: an_budget_aug_observed@1
+      method_ref: same_window_utilization@1
+      requirement_ref: budget_observation@1
+      checked_at: '2026-09-03T09:01:00+08:00'
+      valid_until: '2026-10-01T00:00:00+08:00'
+      status: PASS
+      checks:
+        - item: applied_limit
+          expected: 8000000
+          observed: 8000000
+          unit: CNY_fen
+          tolerance: 0
+          status: PASS
+        - item: settled_spend
+          expected: 7800000
+          observed: 7800000
+          unit: CNY_fen
+          tolerance: 0
+          status: PASS
+        - item: utilization
+          expected: 0.975
+          observed: 0.975
+          unit: ratio
+          tolerance: 0
+          status: PASS
+        - item: attributed_first_paid_customers
+          expected: 1210
+          observed: 1210
+          unit: person
+          tolerance: 0
+          status: PASS
+      evidence_refs:
+        - rcpt_budget_aug_applied_01
+        - qr_spend_aug_01
+        - qr_first_paid_aug_01
+        - ctrl_budget_finance_aug@1
+    expect: 复核账单、实际范围、归属和去重控制数。没有检验增量。
+
+  - id: C19
+    at: '2026-09-03T09:02:00+08:00'
+    profile: review
+    needs:
+      - C18
+    tool: memory.track_outcome
+    version: 1
+    arguments:
+      assessment_kind: observation
+      decision_ref: dec_budget_aug@1
+      operation_id: op_budget_aug_01
+      receipt_refs:
+        - rcpt_budget_aug_applied_01
+      actual_scope_ref: scope_budget_aug_sf@1
+      period:
+        start: '2026-08-01T00:00:00+08:00'
+        end_exclusive: '2026-09-01T00:00:00+08:00'
+        time_zone: Asia/Shanghai
+      analysis_ref: an_budget_aug_observed@1
+      quality_refs:
+        - qr_budget_observed_01
+      permit_ref: grant_budget_review@1
+      expected_outcome_ref: null
+      idempotency_key: budget_observed_01
+    result:
+      outcome_ref: out_budget_aug@1
+      operation_id: op_budget_aug_01
+      execution: CONFIRMED
+      confirmed_scope_ref: scope_budget_aug_sf@1
+      confirmed_effect_ref: rcpt_budget_aug_applied_01
+      findings:
+        - item: utilization
+          status: VERIFIED
+          evidence_refs:
+            - qr_budget_observed_01
+            - rcpt_budget_aug_applied_01
+          result_ref: an_budget_aug_observed@1
+        - item: attributed_first_paid_customers
+          status: VERIFIED
+          evidence_refs:
+            - qr_budget_observed_01
+          result_ref: an_budget_aug_observed@1
+        - item: incremental_customers
+          status: NOT_IDENTIFIED
+          reason: no_valid_counterfactual
+        - item: contribution_30d
+          status: PENDING
+          reason: missing_mature_finance_evidence
+        - item: incremental_roi
+          status: NOT_IDENTIFIED
+          reason: missing_incremental_and_finance_evidence
+      next_conditions:
+        - 取得成熟财务证据，另核实能否构造有效对照
+    expect: 只登记获准的复盘。增量无法识别，财务观察仍未成熟。
+
+  - id: C20
+    at: '2026-09-08T09:00:00+08:00'
+    profile: curate
+    needs:
+      - C19
+    internal: ResolveRetention
+    inputs:
+      review_ref: out_budget_aug@1
+      requested_use: case_derivation
+      proposed_audience_ref: aud_campaign_review@1
+      source_grant: grant_budget_derivation@1
+    outputs:
+      sanitized_draft_ref: draft_budget_case@1
+      verification_ref: verify_budget_case@1
+      expires_at: '2026-12-01T00:00:00+08:00'
+      allow_evaluation: false
+    expect: 取得额外派生许可，独立核验证据和脱敏稿。不能只用原复盘许可。
+
+  - id: C21
+    at: '2026-09-08T09:05:00+08:00'
+    profile: curate
+    needs:
+      - C20
+    tool: memory.save_verified_case
+    version: 1
+    arguments:
+      review_ref: out_budget_aug@1
+      evidence_refs:
+        - an_budget_aug_observed@1
+        - qr_budget_observed_01
+        - rcpt_budget_aug_applied_01
+      verification_ref: verify_budget_case@1
+      sanitized_draft_ref: draft_budget_case@1
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      derivation_permit_ref: grant_budget_derivation@1
+      proposed_audience_ref: aud_campaign_review@1
+      requested_until: '2026-12-01T00:00:00+08:00'
+      expected_case_ref: null
+      idempotency_key: candidate_budget_01
+    result:
+      case_ref: case_budget_aug@1
+      state: PENDING_PUBLICATION_REVIEW
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      proposed_audience_ref: aud_campaign_review@1
+      expires_at: '2026-12-01T00:00:00+08:00'
+      published: false
+    expect: 仅生成受限候选。脱敏稿不暴露原始数字和底稿。
+
+  - id: C22
+    at: '2026-09-10T08:58:00+08:00'
+    profile: publish
+    needs:
+      - C21
+    internal: CheckApproval
+    inputs:
+      case_ref: case_budget_aug@1
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      audience_ref: aud_campaign_review@1
+      valid_from: '2026-09-10T09:00:00+08:00'
+      valid_to_exclusive: '2026-12-01T00:00:00+08:00'
+    outputs:
+      approval_ref: apr_budget_case_01
+      claim_ref: claim_apr_budget_case_01
+    expect: 获权的领域与资料治理负责人独立批准。
+
+  - id: C23
+    at: '2026-09-10T09:00:00+08:00'
+    profile: publish
+    needs:
+      - C22
+    tool: knowledge.publish_case
+    version: 1
+    arguments:
+      case_ref: case_budget_aug@1
+      approval_ref: apr_budget_case_01
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      audience_ref: aud_campaign_review@1
+      valid_from: '2026-09-10T09:00:00+08:00'
+      valid_to_exclusive: '2026-12-01T00:00:00+08:00'
+      idempotency_key: publish_budget_case_01
+    result:
+      case_ref: case_budget_aug@1
+      document_ref: doc_budget_review@1
+      publication_ref: publication_budget_01
+      content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+      audience_ref: aud_campaign_review@1
+      valid_from: '2026-09-10T09:00:00+08:00'
+      valid_to_exclusive: '2026-12-01T00:00:00+08:00'
+      index_state: PENDING
+      provenance_ref: prov_budget_review@1
+    expect: 只登记文档版本。索引尚未可查，未授权转发或评测。

@@ -1,0 +1,380 @@
+service: data
+tools:
+  - name: data.list_sources
+    version: 1
+    phase: P0
+    operation: read
+    module: DATA-01
+    description: 返回当前作用域下可发现的来源与受控读取能力
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        domain_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        source_type: &sourceType {enum: [warehouse, database, api, file_store]}
+        capabilities: &capabilities
+          type: array
+          uniqueItems: true
+          maxItems: 9
+          items: {enum: [projection, filter, aggregate, join, window, snapshot, estimate, cancel, pagination]}
+        limit: &limit {type: integer, minimum: 1, maximum: 100}
+        cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [sources]
+      properties:
+        sources:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [source_ref, source_type, capabilities, limitations]
+            properties:
+              source_ref: *ref
+              source_type: *sourceType
+              capabilities: *capabilities
+              limitations: &refs {type: array, uniqueItems: true, maxItems: 128, items: *ref}
+        next_cursor: *cursor
+    example:
+      arguments: {domain_ref: supply.inventory, source_type: warehouse, capabilities: [snapshot]}
+      result:
+        sources:
+          - source_ref: wh_retail@3
+            source_type: warehouse
+            capabilities: [projection, filter, aggregate, join, snapshot, estimate, cancel]
+            limitations: [READ_ONLY, PARTITION_REQUIRED]
+    errors: [ACCESS_DENIED, CURSOR_EXPIRED, UPSTREAM_TIMEOUT]
+
+  - name: data.search_tables
+    version: 1
+    phase: P0
+    operation: read
+    module: DATA-01
+    description: 从获准目录搜索表或视图并返回资产和版本候选
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query: &term {type: string, minLength: 1, maxLength: 256, pattern: '\S'}
+        source_ref: *ref
+        namespace: *ref
+        grain_hint: &keys {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: *ref}
+        limit: *limit
+        cursor: *cursor
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [source_ref, object_ref, asset_ref, object_kind, match_reason]
+            properties:
+              source_ref: *ref
+              object_ref: *ref
+              asset_ref: *ref
+              object_kind: {enum: [table, view, materialized_view]}
+              label: *term
+              grain: *keys
+              match_reason: {enum: [name, description, alias, grain]}
+        next_cursor: *cursor
+    example:
+      arguments: {source_ref: wh_retail@3, query: 日末库存分组, grain_hint: [business_date, store_group]}
+      result:
+        matches:
+          - source_ref: wh_retail@3
+            object_ref: stock_group_day_view@1
+            asset_ref: asset_stock_group_day@1
+            object_kind: view
+            grain: [business_date, store_group]
+            match_reason: alias
+    errors: [ACCESS_DENIED, CURSOR_EXPIRED, UPSTREAM_TIMEOUT]
+
+  - name: data.get_schema
+    version: 1
+    phase: P0
+    operation: read
+    module: DATA-01
+    description: 读取获准结构、键、单位、分区及约束来源
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [object_ref]
+      properties:
+        object_ref: *ref
+        schema_version: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [object_ref, schema_version, fields, key_evidence]
+      properties:
+        object_ref: *ref
+        schema_version: *ref
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 1024
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, logical_type, nullable]
+            properties:
+              name: *ref
+              logical_type: {enum: [string, integer, decimal, timestamp, date, boolean]}
+              nullable: {type: boolean}
+              unit: *ref
+              time_zone: *term
+        key_evidence: {enum: [declared, measured, unknown]}
+        unique_keys: {type: array, uniqueItems: true, maxItems: 16, items: *keys}
+        partition_keys: *refs
+        evidence_ref: *ref
+      allOf:
+        - if: {properties: {key_evidence: {const: measured}}}
+          then: {required: [evidence_ref]}
+        - if: {properties: {key_evidence: {const: unknown}}}
+          then: {properties: {unique_keys: {maxItems: 0}}}
+    example:
+      arguments: {object_ref: stock_group_day_view@1}
+      result:
+        object_ref: stock_group_day_view@1
+        schema_version: stock_group_schema@1
+        fields:
+          - {name: business_date, logical_type: date, nullable: false}
+          - {name: store_group, logical_type: string, nullable: false}
+          - {name: stockout_pairs, logical_type: integer, nullable: false, unit: pair}
+          - {name: eligible_pairs, logical_type: integer, nullable: false, unit: pair}
+        key_evidence: declared
+        unique_keys: [[business_date, store_group]]
+        partition_keys: [business_date]
+    errors: [ACCESS_DENIED, SCHEMA_CHANGED, UPSTREAM_TIMEOUT]
+
+  - name: data.query
+    version: 1
+    phase: P0
+    operation: compute
+    module: DATA-03
+    description: 重验已绑定计划和预算，登记已完整接收的精确结果版本
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [query_ref]
+      properties:
+        query_ref: *ref
+        limits:
+          type: object
+          additionalProperties: false
+          minProperties: 1
+          properties:
+            max_scan_bytes: &positive {type: integer, minimum: 1}
+            timeout_seconds: *positive
+            max_rows: *positive
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [query_ref, execution_id, dataset_ref, snapshot_ref, grain, columns, row_count, complete, state, quality_refs]
+      properties:
+        run_id: *ref
+        query_ref: *ref
+        execution_id: *ref
+        dataset_ref: *ref
+        snapshot_ref: *ref
+        actual_batch: *ref
+        grain: *refs
+        columns: &columns {type: array, minItems: 1, maxItems: 1024, uniqueItems: true, items: *ref}
+        row_count: &count {type: integer, minimum: 0}
+        complete: {const: true}
+        state: {const: READY}
+        quality_refs: *refs
+        scanned_bytes: *count
+        expires_at: &timestamp {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+      allOf:
+        - &globalCardinality
+          if: {required: [grain], properties: {grain: {maxItems: 0}}}
+          then: {properties: {row_count: {maximum: 1}}}
+    example:
+      arguments: {query_ref: q_stock_groups_08, limits: {max_scan_bytes: 1048576, timeout_seconds: 60}}
+      result:
+        run_id: run_stock_08
+        query_ref: q_stock_groups_08
+        execution_id: exec_stock_08
+        dataset_ref: ds_stock_by_group@1
+        snapshot_ref: snap_stock_08
+        actual_batch: stock_close_20260609
+        grain: [business_date, store_group]
+        columns: [business_date, store_group, stockout_pairs, eligible_pairs]
+        row_count: 4
+        complete: true
+        state: READY
+        quality_refs: []
+        scanned_bytes: 16384
+        expires_at: "2026-06-10T08:50:00+08:00"
+    errors: [ACCESS_DENIED, PLAN_EXPIRED, SCHEMA_CHANGED, SNAPSHOT_UNAVAILABLE, SNAPSHOT_MISMATCH, GRAIN_UNSUPPORTED, UNSAFE_JOIN, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]
+
+  - name: data.get_dataset
+    version: 1
+    phase: P0
+    operation: read
+    module: DATA-05
+    description: 查看已有版本的可见元信息，按需取得受限预览引用
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref]
+      properties:
+        dataset_ref: *ref
+        preview:
+          type: object
+          additionalProperties: false
+          required: [columns, max_rows]
+          properties: {columns: *keys, max_rows: *limit}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, state]
+      properties:
+        dataset_ref: *ref
+        state: {enum: [CREATING, READY, FAILED, EXPIRED, ARCHIVED, DELETED]}
+        grain: *refs
+        columns: *columns
+        row_count: *count
+        scope_ref: *ref
+        snapshot_refs: *refs
+        transform_ref: *ref
+        quality_refs: *refs
+        expires_at: *timestamp
+        preview:
+          type: object
+          additionalProperties: false
+          required: [preview_ref, returned_rows, sampled, truncated, expires_at]
+          properties:
+            preview_ref: *ref
+            returned_rows: {type: integer, minimum: 0, maximum: 100}
+            sampled: {type: boolean}
+            truncated: {type: boolean}
+            expires_at: *timestamp
+      allOf:
+        - *globalCardinality
+        - if: {required: [preview]}
+          then:
+            required: [quality_refs]
+            properties: {state: {const: READY}, quality_refs: {minItems: 1}}
+    example:
+      arguments: {dataset_ref: ds_stock_by_group@1}
+      result:
+        dataset_ref: ds_stock_by_group@1
+        state: READY
+        grain: [business_date, store_group]
+        columns: [business_date, store_group, stockout_pairs, eligible_pairs]
+        row_count: 4
+        scope_ref: pilot_stores@1
+        snapshot_refs: [snap_stock_08]
+        quality_refs: [qr_stock_source_08, qr_stock_keys_08]
+        expires_at: "2026-06-10T08:50:00+08:00"
+    errors: [ACCESS_DENIED, DATASET_EXPIRED, QUALITY_BLOCKED, BUDGET_EXCEEDED]
+
+  - name: data.get_lineage
+    version: 1
+    phase: P1
+    operation: read
+    module: DATA-06
+    description: 沿获准依赖边查询数据来源、变换或受影响对象
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [target_ref, direction, max_depth]
+      properties:
+        target_ref: *ref
+        direction: {enum: [upstream, downstream]}
+        max_depth: {type: integer, minimum: 1, maximum: 8}
+        fields: *keys
+        limit: *limit
+        cursor: *cursor
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [target_ref, edges, truncated]
+      properties:
+        target_ref: *ref
+        edges:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [child_ref, parent_ref, edge_kind]
+            properties:
+              child_ref: *ref
+              parent_ref: *ref
+              edge_kind: {enum: [physical, semantic, snapshot, transform, input, evidence]}
+              fields: *keys
+              scope_ref: *ref
+        truncated: {type: boolean}
+        next_cursor: *cursor
+      if: {required: [next_cursor]}
+      then: {properties: {truncated: {const: true}}}
+    example:
+      arguments: {target_ref: ds_stock_by_group@1, direction: upstream, max_depth: 2}
+      result:
+        target_ref: ds_stock_by_group@1
+        edges:
+          - {child_ref: ds_stock_by_group@1, parent_ref: snap_stock_08, edge_kind: snapshot}
+          - {child_ref: snap_stock_08, parent_ref: asset_stock_group_day@1, edge_kind: physical}
+        truncated: false
+    errors: [ACCESS_DENIED, CURSOR_EXPIRED, BUDGET_EXCEEDED, LINEAGE_UNAVAILABLE]
+
+  - name: data.read_file
+    version: 1
+    phase: P1
+    operation: compute
+    module: DATA-04
+    description: 用已批准解析契约读取登记文件的固定版本，保留异常行依据
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [file_ref, format, parse_profile_ref]
+      properties:
+        file_ref: *ref
+        format: {enum: [csv, xlsx]}
+        parse_profile_ref: *ref
+        worksheet: {type: string, minLength: 1, maxLength: 31}
+      if: {properties: {format: {const: xlsx}}}
+      then: {required: [worksheet]}
+      else: {properties: {worksheet: false}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [file_ref, dataset_ref, snapshot_ref, parse_profile_ref, state, input_rows, parsed_rows, rejected_rows, quality_refs]
+      properties:
+        file_ref: *ref
+        dataset_ref: *ref
+        snapshot_ref: *ref
+        parse_profile_ref: *ref
+        state: {const: READY}
+        input_rows: *count
+        parsed_rows: *count
+        rejected_rows: *count
+        diagnostics_ref: *ref
+        quality_refs: *refs
+        expires_at: *timestamp
+      if: {properties: {rejected_rows: {minimum: 1}}}
+      then: {required: [diagnostics_ref]}
+    example:
+      arguments: {file_ref: file_finance_7d@1, format: xlsx, worksheet: 七日净额, parse_profile_ref: order_amount_fen@1}
+      result:
+        file_ref: file_finance_7d@1
+        dataset_ref: ds_finance_7d@1
+        snapshot_ref: snap_finance_7d@1
+        parse_profile_ref: order_amount_fen@1
+        state: READY
+        input_rows: 2
+        parsed_rows: 2
+        rejected_rows: 0
+        quality_refs: []
+    errors: [ACCESS_DENIED, DATASET_EXPIRED, FILE_FORMAT_INVALID, SCHEMA_CHANGED, BUDGET_EXCEEDED, EXECUTION_UNKNOWN]

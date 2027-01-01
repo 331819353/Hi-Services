@@ -1,0 +1,481 @@
+service: memory
+tools:
+  - name: memory.save_context
+    version: 1
+    phase: P2
+    operation: write
+    module: MEM-02
+    description: 保存获明确许可的一条项目摘要或白名单个人偏好，返回实际保留期限
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [kind, project_ref, requested_use, permit_ref, source_refs, requested_until, expected_memory_ref, idempotency_key]
+      properties:
+        kind: &kind {type: string, enum: [task, preference]}
+        project_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        requested_use: *ref
+        permit_ref: *ref
+        source_refs: &refs {type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: *ref}
+        requested_until: &time {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+        expected_memory_ref: &previous {type: [string, "null"], minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        idempotency_key: *ref
+        task:
+          type: object
+          additionalProperties: false
+          required: [task_kind, question, limitations]
+          properties:
+            task_kind: *ref
+            question: &text {type: string, minLength: 1, maxLength: 512, pattern: '\S'}
+            metric_ref: *ref
+            analysis_ref: *ref
+            limitations: &notes {type: array, maxItems: 12, items: *text}
+        preference: &preference
+          type: object
+          additionalProperties: false
+          required: [field, value]
+          properties:
+            field: &field {type: string, enum: [summary_order, amount_display, chart_density]}
+            value: {type: string}
+          oneOf:
+            - properties: {field: {const: summary_order}, value: {enum: [conclusion_first, evidence_first]}}
+            - properties: {field: {const: amount_display}, value: {enum: [yuan, ten_thousand_yuan]}}
+            - properties: {field: {const: chart_density}, value: {enum: [compact, standard]}}
+      oneOf:
+        - properties: {kind: {const: task}}
+          required: [task]
+          not: {required: [preference]}
+        - properties: {kind: {const: preference}}
+          required: [preference]
+          not: {required: [task]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [memory_ref, kind, owner_scope, project_ref, permitted_use, expires_at, version, index_state]
+      properties:
+        memory_ref: *ref
+        kind: *kind
+        owner_scope: {type: string, enum: [self, project]}
+        project_ref: *ref
+        permitted_use: *ref
+        expires_at: *time
+        version: {type: integer, minimum: 1}
+        index_state: {type: string, enum: [PENDING, AVAILABLE]}
+      if: {properties: {kind: {const: preference}}}
+      then: {properties: {owner_scope: {const: self}}}
+    example:
+      arguments:
+        kind: preference
+        project_ref: pilot_stores@1
+        requested_use: operations_review
+        permit_ref: grant_pref_08
+        source_refs: [choice_display_08]
+        requested_until: "2026-09-07T10:00:00+08:00"
+        expected_memory_ref: null
+        idempotency_key: store_pref_01
+        preference: {field: summary_order, value: conclusion_first}
+      result:
+        memory_ref: mem_stock_order@1
+        kind: preference
+        owner_scope: self
+        project_ref: pilot_stores@1
+        permitted_use: operations_review
+        expires_at: "2026-07-09T10:00:00+08:00"
+        version: 1
+        index_state: AVAILABLE
+    errors: [ACCESS_DENIED, RETENTION_DENIED, CONTENT_NOT_ALLOWED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT]
+  - name: memory.retrieve_context
+    version: 1
+    phase: P2
+    operation: read
+    module: MEM-03
+    description: 检索本次用途下可见的结构化项目任务摘要
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [project_ref, task_kind, query, requested_use, known_at]
+      properties:
+        project_ref: *ref
+        task_kind: *ref
+        query: *text
+        requested_use: *ref
+        known_at: *time
+        limit: &limit {type: integer, minimum: 1, maximum: 20}
+        cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [items, limitations]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [memory_ref, task_kind, question, source_refs, source_status, known_from, expires_at, match_reason, limitations]
+            properties:
+              memory_ref: *ref
+              task_kind: *ref
+              question: *text
+              metric_ref: *ref
+              analysis_ref: *ref
+              source_refs: *refs
+              source_status: {type: string, enum: [VERIFIED, HISTORICAL_ONLY]}
+              known_from: *time
+              expires_at: *time
+              match_reason: {type: string, enum: [exact_object, task_kind, topic]}
+              limitations: *notes
+            if: {properties: {source_status: {const: HISTORICAL_ONLY}}}
+            then:
+              properties: {limitations: {minItems: 1}}
+              not: {required: [analysis_ref]}
+        limitations: *notes
+        next_cursor: *cursor
+    example:
+      arguments:
+        project_ref: pilot_stores@1
+        task_kind: metric_review
+        query: 上一轮缺货率比较
+        requested_use: operations_review
+        known_at: "2026-06-11T10:00:00+08:00"
+      result:
+        items:
+          - memory_ref: mem_stock_task@1
+            task_kind: metric_review
+            question: 比较试点两个周一的日末缺货率
+            metric_ref: stockout_rate@1
+            analysis_ref: calc_stock_08
+            source_refs: [summary_stock_08@1]
+            source_status: VERIFIED
+            known_from: "2026-06-09T10:00:00+08:00"
+            expires_at: "2026-07-09T10:00:00+08:00"
+            match_reason: exact_object
+            limitations: [仅供核对上次使用的范围，新窗口须重新取数]
+        limitations: []
+    errors: [ACCESS_DENIED, RETENTION_DENIED, CURSOR_INVALID]
+  - name: memory.get_analysis_history
+    version: 1
+    phase: P2
+    operation: read
+    module: MEM-03
+    description: 在获准历史索引内按对象和可知时点查找分析记录，不扫描任意会话
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [project_ref, domain_ref, object_ref, requested_use, known_at, limit]
+      properties:
+        project_ref: *ref
+        domain_ref: *ref
+        object_ref: *ref
+        requested_use: *ref
+        known_at: *time
+        method_ref: *ref
+        source_run_id: *ref
+        limit: *limit
+        cursor: *cursor
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [records]
+      properties:
+        records:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [memory_ref, source_run_id, method_ref, source_status, known_from, expires_at, limitations]
+            properties:
+              memory_ref: *ref
+              source_run_id: *ref
+              method_ref: *ref
+              analysis_ref: *ref
+              source_status: {type: string, enum: [VERIFIED, SUPERSEDED, HISTORICAL_ONLY]}
+              known_from: *time
+              expires_at: *time
+              limitations: *notes
+            if: {properties: {source_status: {const: VERIFIED}}}
+            then: {required: [analysis_ref]}
+            else:
+              properties: {limitations: {minItems: 1}}
+              not: {required: [analysis_ref]}
+        next_cursor: *cursor
+    example:
+      arguments:
+        project_ref: pilot_stores@1
+        domain_ref: inventory
+        object_ref: inventory_pilot
+        requested_use: operations_review
+        known_at: "2026-06-11T10:00:00+08:00"
+        method_ref: rate_difference@1
+        limit: 5
+      result:
+        records:
+          - memory_ref: mem_stock_task@1
+            source_run_id: run_stock_08
+            method_ref: rate_difference@1
+            analysis_ref: calc_stock_08
+            source_status: VERIFIED
+            known_from: "2026-06-09T10:00:00+08:00"
+            expires_at: "2026-07-09T10:00:00+08:00"
+            limitations: [历史窗口与本次窗口须分别核实]
+    errors: [ACCESS_DENIED, REFERENCE_UNAVAILABLE, CURSOR_INVALID]
+  - name: memory.get_user_preference
+    version: 1
+    phase: P2
+    operation: read
+    module: MEM-03
+    description: 仅获取当前受信主体、项目和用途下明确设置的偏好
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [project_ref, requested_use, fields]
+      properties:
+        project_ref: *ref
+        requested_use: *ref
+        fields: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: *field}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [preferences]
+      properties:
+        preferences:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [memory_ref, setting, source_kind, expires_at]
+            properties:
+              memory_ref: *ref
+              setting: *preference
+              source_kind: {const: explicit_choice}
+              expires_at: *time
+    example:
+      arguments:
+        project_ref: pilot_stores@1
+        requested_use: operations_review
+        fields: [summary_order, amount_display]
+      result:
+        preferences:
+          - memory_ref: mem_stock_order@1
+            setting: {field: summary_order, value: conclusion_first}
+            source_kind: explicit_choice
+            expires_at: "2026-07-09T10:00:00+08:00"
+    errors: [ACCESS_DENIED, RETENTION_DENIED]
+  - name: memory.record_feedback
+    version: 1
+    phase: P2
+    operation: write
+    module: MEM-04
+    description: 把异议关联到原运行和原版本的具体位置，登记受理与待核查依据
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [source_run_id, target_ref, locator, feedback_kind, original_claim_ref, suggestion, evidence_refs, permit_ref, idempotency_key]
+      properties:
+        source_run_id: *ref
+        target_ref: *ref
+        locator: *text
+        feedback_kind: {type: string, enum: [definition, source, transformation, method, rendering, other]}
+        original_claim_ref: *ref
+        suggestion: *text
+        evidence_refs: {type: array, maxItems: 32, uniqueItems: true, items: *ref}
+        permit_ref: *ref
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [feedback_id, target_ref, state, accepted_at]
+      properties:
+        feedback_id: *ref
+        target_ref: *ref
+        state: {type: string, enum: [RECEIVED, VERIFYING, NEEDS_EVIDENCE, CONFIRMED, NOT_CONFIRMED, REMEDIATED, CLOSED]}
+        accepted_at: *time
+        disposition_ref: *ref
+      if: {properties: {state: {enum: [CONFIRMED, NOT_CONFIRMED, REMEDIATED, CLOSED]}}}
+      then: {required: [disposition_ref]}
+    example:
+      arguments:
+        source_run_id: run_east90_01
+        target_ref: ds_east90_customer@1
+        locator: 目标客户净额合计
+        feedback_kind: source
+        original_claim_ref: claim_east_net_01
+        suggestion: 请核实是否漏记更早的企业首次支付
+        evidence_refs: [lead_early_payment@1]
+        permit_ref: grant_east_review@1
+        idempotency_key: east_net_review_01
+      result:
+        feedback_id: feedback_east_01
+        target_ref: ds_east90_customer@1
+        state: RECEIVED
+        accepted_at: "2026-07-02T09:00:00+08:00"
+    errors: [ACCESS_DENIED, TARGET_MISMATCH, CONTENT_NOT_ALLOWED, IDEMPOTENCY_CONFLICT]
+  - name: memory.track_outcome
+    version: 1
+    phase: P2
+    operation: write
+    module: MEM-05
+    description: 按决策或措施、真实执行和已核验证据，分层登记复盘状态与缺项
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [assessment_kind, operation_id, receipt_refs, period, permit_ref, expected_outcome_ref, idempotency_key]
+      properties:
+        assessment_kind: {type: string, enum: [execution, observation, impact, finance]}
+        decision_ref: *ref
+        measure_ref: *ref
+        operation_id: *ref
+        receipt_refs: {type: array, maxItems: 32, uniqueItems: true, items: *ref}
+        actual_scope_ref: *ref
+        period:
+          type: object
+          additionalProperties: false
+          required: [start, end_exclusive, time_zone]
+          properties:
+            start: *time
+            end_exclusive: *time
+            time_zone: {type: string, minLength: 1, maxLength: 80}
+        analysis_ref: *ref
+        quality_refs: *refs
+        permit_ref: *ref
+        expected_outcome_ref: *previous
+        idempotency_key: *ref
+      oneOf:
+        - required: [decision_ref]
+        - required: [measure_ref]
+      if: {properties: {assessment_kind: {const: execution}}}
+      then: {not: {anyOf: [{required: [analysis_ref]}, {required: [quality_refs]}]}}
+      else:
+        required: [actual_scope_ref, analysis_ref, quality_refs]
+        properties: {receipt_refs: {minItems: 1}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [outcome_ref, operation_id, execution, findings, next_conditions]
+      properties:
+        outcome_ref: *ref
+        operation_id: *ref
+        execution: {type: string, enum: [PENDING, FAILED, PARTIAL, CONFIRMED]}
+        confirmed_scope_ref: *ref
+        confirmed_effect_ref: *ref
+        findings:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [item, status]
+            properties:
+              item: *ref
+              status: {type: string, enum: [VERIFIED, PENDING, NOT_COMPARABLE, NOT_IDENTIFIED, FAILED]}
+              evidence_refs: *refs
+              result_ref: *ref
+              reason: *text
+            if: {properties: {status: {const: VERIFIED}}}
+            then: {required: [evidence_refs, result_ref]}
+            else:
+              required: [reason]
+              not: {required: [result_ref]}
+        next_conditions: *notes
+      if: {properties: {execution: {enum: [CONFIRMED, PARTIAL]}}}
+      then: {required: [confirmed_scope_ref, confirmed_effect_ref]}
+      else:
+        not: {anyOf: [{required: [confirmed_scope_ref]}, {required: [confirmed_effect_ref]}]}
+        properties:
+          findings:
+            items:
+              properties:
+                status: {enum: [PENDING, FAILED]}
+    example:
+      arguments:
+        assessment_kind: observation
+        decision_ref: dec_budget_aug@1
+        operation_id: op_budget_aug_01
+        receipt_refs: [rcpt_budget_aug_applied_01]
+        actual_scope_ref: scope_budget_aug_sf@1
+        period:
+          start: "2026-08-01T00:00:00+08:00"
+          end_exclusive: "2026-09-01T00:00:00+08:00"
+          time_zone: Asia/Shanghai
+        analysis_ref: an_budget_aug_observed@1
+        quality_refs: [qr_budget_observed_01]
+        permit_ref: grant_budget_review@1
+        expected_outcome_ref: null
+        idempotency_key: budget_observed_01
+      result:
+        outcome_ref: out_budget_aug@1
+        operation_id: op_budget_aug_01
+        execution: CONFIRMED
+        confirmed_scope_ref: scope_budget_aug_sf@1
+        confirmed_effect_ref: rcpt_budget_aug_applied_01
+        findings:
+          - item: utilization
+            status: VERIFIED
+            evidence_refs: [qr_budget_observed_01, rcpt_budget_aug_applied_01]
+            result_ref: an_budget_aug_observed@1
+          - item: attributed_first_paid_customers
+            status: VERIFIED
+            evidence_refs: [qr_budget_observed_01]
+            result_ref: an_budget_aug_observed@1
+          - {item: incremental_customers, status: NOT_IDENTIFIED, reason: no_valid_counterfactual}
+          - {item: contribution_30d, status: PENDING, reason: missing_mature_finance_evidence}
+          - {item: incremental_roi, status: NOT_IDENTIFIED, reason: missing_incremental_and_finance_evidence}
+        next_conditions: [取得成熟财务证据，另核实能否构造有效对照]
+    errors: [ACCESS_DENIED, EVIDENCE_MISMATCH, RETENTION_DENIED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT]
+  - name: memory.save_verified_case
+    version: 1
+    phase: P2
+    operation: write
+    module: MEM-06
+    description: 核验派生许可、原始证据、独立复核和脱敏稿后登记受限候选
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review_ref, evidence_refs, verification_ref, sanitized_draft_ref, content_digest, derivation_permit_ref, proposed_audience_ref, requested_until, expected_case_ref, idempotency_key]
+      properties:
+        review_ref: *ref
+        evidence_refs: *refs
+        verification_ref: *ref
+        sanitized_draft_ref: *ref
+        content_digest: &digest {type: string, pattern: '^[a-f0-9]{64}$'}
+        derivation_permit_ref: *ref
+        proposed_audience_ref: *ref
+        requested_until: *time
+        expected_case_ref: *previous
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [case_ref, state, content_digest, proposed_audience_ref, expires_at, published]
+      properties:
+        case_ref: *ref
+        state: {const: PENDING_PUBLICATION_REVIEW}
+        content_digest: *digest
+        proposed_audience_ref: *ref
+        expires_at: *time
+        published: {const: false}
+    example:
+      arguments:
+        review_ref: out_budget_aug@1
+        evidence_refs: [an_budget_aug_observed@1, qr_budget_observed_01, rcpt_budget_aug_applied_01]
+        verification_ref: verify_budget_case@1
+        sanitized_draft_ref: draft_budget_case@1
+        content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+        derivation_permit_ref: grant_budget_derivation@1
+        proposed_audience_ref: aud_campaign_review@1
+        requested_until: "2026-12-01T00:00:00+08:00"
+        expected_case_ref: null
+        idempotency_key: candidate_budget_01
+      result:
+        case_ref: case_budget_aug@1
+        state: PENDING_PUBLICATION_REVIEW
+        content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+        proposed_audience_ref: aud_campaign_review@1
+        expires_at: "2026-12-01T00:00:00+08:00"
+        published: false
+    errors: [ACCESS_DENIED, VERIFICATION_INVALID, DERIVATION_DENIED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT]

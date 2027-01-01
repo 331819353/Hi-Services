@@ -1,0 +1,356 @@
+service: rule
+tools:
+  - name: rule.get
+    version: 1
+    phase: P1
+    operation: read
+    module: RUL-02
+    description: 按精确版本或业务日历取得获准政策及输入契约
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [scenario, business_at]
+      properties:
+        rule_id: &ref {type: string, minLength: 1, maxLength: 256, pattern: '^\S+$'}
+        rule_ref: *ref
+        scenario: *ref
+        business_at: &instant {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+        known_at: *instant
+      oneOf:
+        - required: [rule_id]
+        - required: [rule_ref]
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [rule_ref, state, owner_ref, input_contract_ref, effective_from, summary]
+      properties:
+        run_id: *ref
+        rule_ref: *ref
+        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, ACTIVE, RETIRED, REVOKED]}
+        owner_ref: *ref
+        input_contract_ref: *ref
+        effective_from: *instant
+        effective_to_exclusive: *instant
+        summary: {type: string, minLength: 1, maxLength: 2048}
+        required_fields: &names {type: array, items: *ref, uniqueItems: true, maxItems: 128}
+    example:
+      arguments:
+        rule_id: stockout_high
+        scenario: stockout_warning
+        business_at: "2026-06-09T09:00:00+08:00"
+      result:
+        rule_ref: stockout_high@1
+        state: ACTIVE
+        owner_ref: inventory_operations
+        input_contract_ref: stockout_period_pair@1
+        effective_from: "2026-06-01T00:00:00+08:00"
+        summary: 两期分母各至少 100 对，当期缺货率达到 8% 且上升至少 3 个百分点时预警
+        required_fields: [baseline_count, current_count, current, delta_pp]
+    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, REFERENCE_EXPIRED]
+
+  - name: rule.validate
+    version: 1
+    phase: P1
+    operation: compute
+    module: RUL-06
+    description: 对登记定义进行结构校验、边界检查或同批次双版本试算
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [candidate_rule_ref, scope]
+      properties:
+        candidate_rule_ref: *ref
+        baseline_rule_ref: *ref
+        facts_ref: *ref
+        business_at: *instant
+        scope: {type: string, enum: [STRUCTURE, BOUNDARY, COMPARE]}
+      oneOf:
+        - properties: {scope: {const: STRUCTURE}}
+          not:
+            anyOf:
+              - required: [baseline_rule_ref]
+              - required: [facts_ref]
+              - required: [business_at]
+        - properties: {scope: {const: BOUNDARY}}
+          required: [facts_ref, business_at]
+          not: {required: [baseline_rule_ref]}
+        - properties: {scope: {const: COMPARE}}
+          required: [baseline_rule_ref, facts_ref, business_at]
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [validation_ref, candidate_rule_ref, scope, status, diagnostics]
+      properties:
+        run_id: *ref
+        validation_ref: *ref
+        candidate_rule_ref: *ref
+        scope: {type: string, enum: [STRUCTURE, BOUNDARY, COMPARE]}
+        status: {type: string, enum: [VALID, INVALID, INCOMPLETE]}
+        diagnostics:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, severity, location]
+            properties:
+              code: *ref
+              severity: {type: string, enum: [INFO, WARNING, ERROR]}
+              location: *ref
+        diff:
+          type: object
+          additionalProperties: false
+          required: [baseline_rule_ref, facts_ref, matrix_ref, subject_count, changed_count, unresolved_count]
+          properties:
+            baseline_rule_ref: *ref
+            facts_ref: *ref
+            matrix_ref: *ref
+            subject_count: &count {type: integer, minimum: 0}
+            changed_count: *count
+            unresolved_count: *count
+      allOf:
+        - if: {properties: {status: {enum: [INVALID, INCOMPLETE]}}}
+          then: {properties: {diagnostics: {minItems: 1}}}
+          else: {properties: {diagnostics: {items: {properties: {severity: {enum: [INFO, WARNING]}}}}}}
+        - if: {properties: {scope: {const: COMPARE}, status: {const: VALID}}}
+          then: {required: [diff]}
+        - if: {properties: {scope: {enum: [STRUCTURE, BOUNDARY]}}}
+          then: {properties: {diff: false}}
+    example:
+      arguments:
+        candidate_rule_ref: coupon_repeat@2
+        baseline_rule_ref: coupon_repeat@1
+        facts_ref: facts_coupon_0716@1
+        business_at: "2026-07-16T10:00:00+08:00"
+        scope: COMPARE
+      result:
+        validation_ref: validation_coupon_0716@1
+        candidate_rule_ref: coupon_repeat@2
+        scope: COMPARE
+        status: VALID
+        diagnostics: []
+        diff:
+          baseline_rule_ref: coupon_repeat@1
+          facts_ref: facts_coupon_0716@1
+          matrix_ref: matrix_coupon_0716@1
+          subject_count: 8
+          changed_count: 2
+          unresolved_count: 1
+    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, BUDGET_EXCEEDED]
+
+  - name: rule.match
+    version: 1
+    phase: P1
+    operation: compute
+    module: RUL-04
+    description: 返回授权主体的候选命中及未确定条件，不做执行授权
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [rule_ref, facts_ref, subject_ref, business_at]
+      properties:
+        rule_ref: *ref
+        facts_ref: *ref
+        subject_ref: *ref
+        business_at: *instant
+        campaign: *ref
+        scenario: *ref
+      oneOf:
+        - required: [campaign]
+        - required: [scenario]
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [rule_ref, facts_ref, subject_ref, matched_clauses, unknown_clauses, trace_ref]
+      properties:
+        run_id: *ref
+        rule_ref: *ref
+        facts_ref: *ref
+        subject_ref: *ref
+        matched_clauses: *names
+        unknown_clauses: *names
+        unmatched_clauses: *names
+        trace_ref: *ref
+    example:
+      arguments:
+        rule_ref: coupon_repeat@2
+        facts_ref: facts_coupon_0716@1
+        subject_ref: U07
+        campaign: repeat_2026
+        business_at: "2026-07-16T10:00:00+08:00"
+      result:
+        rule_ref: coupon_repeat@2
+        facts_ref: facts_coupon_0716@1
+        subject_ref: U07
+        matched_clauses: [R10, R40]
+        unknown_clauses: []
+        unmatched_clauses: [R20, R30]
+        trace_ref: trace_coupon_0716_u07
+    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED]
+
+  - name: rule.evaluate
+    version: 1
+    phase: P1
+    operation: compute
+    module: RUL-04
+    description: 绑定政策与事实后返回单项裁决或完整批次的受限结果引用
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [rule_ref, facts_ref, business_at, mode]
+      properties:
+        rule_ref: *ref
+        facts_ref: *ref
+        subject_ref: *ref
+        subject_set_ref: *ref
+        campaign: *ref
+        scenario: *ref
+        business_at: *instant
+        mode: &mode {type: string, enum: [SIMULATE, REPLAY, OFFICIAL]}
+        original_evaluation_ref: *ref
+      allOf:
+        - oneOf:
+            - required: [campaign]
+            - required: [scenario]
+        - oneOf:
+            - required: [subject_ref]
+            - required: [subject_set_ref]
+        - if: {properties: {mode: {const: REPLAY}}}
+          then: {required: [original_evaluation_ref]}
+          else: {not: {required: [original_evaluation_ref]}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [evaluation_ref, rule_ref, facts_ref, mode, evidence_refs]
+      properties:
+        run_id: *ref
+        evaluation_ref: *ref
+        rule_ref: *ref
+        facts_ref: *ref
+        subject_ref: *ref
+        mode: *mode
+        status: {type: string, enum: [DECIDED, UNKNOWN, CONFLICT, NOT_APPLICABLE]}
+        outcome:
+          type: [string, "null"]
+          enum: [ALLOW, DENY, REVIEW, INSUFFICIENT_BASE, NORMAL, WATCH, WARNING, CRITICAL, CONSTRAINTS, SATISFIED, VIOLATED, null]
+        matched_clauses: *names
+        overridden_clauses: *names
+        reason_codes: {type: array, items: *ref, minItems: 1, maxItems: 128, uniqueItems: true}
+        elapsed_hours: {type: number, minimum: 0}
+        minimum_hours: {type: number, minimum: 0}
+        eligible_for_execution_review: {type: boolean}
+        constraint_set_ref: *ref
+        subject_set_ref: *ref
+        item_results_ref: *ref
+        subject_count: *count
+        evidence_refs: &evidence {type: array, items: *ref, minItems: 1, maxItems: 128, uniqueItems: true}
+      oneOf:
+        - required: [subject_ref, status, outcome, reason_codes, eligible_for_execution_review]
+          properties: {subject_set_ref: false, item_results_ref: false, subject_count: false}
+          allOf:
+            - if: {properties: {status: {const: DECIDED}}}
+              then: {properties: {outcome: {type: string}}}
+              else: {properties: {outcome: {type: "null"}, eligible_for_execution_review: {const: false}}}
+            - if: {properties: {mode: {enum: [SIMULATE, REPLAY]}}}
+              then: {properties: {eligible_for_execution_review: {const: false}}}
+            - if: {properties: {outcome: {const: CONSTRAINTS}}}
+              then: {required: [constraint_set_ref]}
+              else: {properties: {constraint_set_ref: false}}
+            - if: {properties: {eligible_for_execution_review: {const: true}}}
+              then: {properties: {mode: {const: OFFICIAL}, status: {const: DECIDED}, outcome: {enum: [ALLOW, SATISFIED]}}}
+        - required: [subject_set_ref, item_results_ref, subject_count]
+          properties:
+            subject_ref: false
+            status: false
+            outcome: false
+            reason_codes: false
+            matched_clauses: false
+            overridden_clauses: false
+            elapsed_hours: false
+            minimum_hours: false
+            eligible_for_execution_review: false
+            constraint_set_ref: false
+    example:
+      arguments:
+        rule_ref: stockout_high@1
+        facts_ref: facts_stock_0608@1
+        subject_ref: pilot_stores@1
+        scenario: stockout_warning
+        business_at: "2026-06-09T09:00:00+08:00"
+        mode: OFFICIAL
+      result:
+        evaluation_ref: eval_stock_0608_01
+        rule_ref: stockout_high@1
+        facts_ref: facts_stock_0608@1
+        subject_ref: pilot_stores@1
+        mode: OFFICIAL
+        status: DECIDED
+        outcome: WARNING
+        matched_clauses: [Z03]
+        overridden_clauses: []
+        reason_codes: [HIGH_AND_RISING]
+        eligible_for_execution_review: false
+        evidence_refs: [calc_stock_08, qr_stock_source_08, qr_stock_keys_08, qr_stock_calc_08]
+    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED, EVALUATION_MODE_MISMATCH, EVALUATION_INCOMPLETE, IDEMPOTENCY_CONFLICT, BUDGET_EXCEEDED]
+
+  - name: rule.calculate_score
+    version: 1
+    phase: P2
+    operation: compute
+    module: RUL-05
+    description: 按固定评分卡计算带权贡献与未舍入总分，缺失关键值时标记未知
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [scorecard_ref, facts_ref, subject_ref, business_at]
+      properties:
+        scorecard_ref: *ref
+        facts_ref: *ref
+        subject_ref: *ref
+        business_at: *instant
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [score_ref, scorecard_ref, subject_ref, status, score, parts, missing_fields, evidence_refs]
+      properties:
+        run_id: *ref
+        score_ref: *ref
+        scorecard_ref: *ref
+        subject_ref: *ref
+        status: {type: string, enum: [DECIDED, UNKNOWN]}
+        score: {type: [number, "null"]}
+        parts:
+          type: array
+          maxItems: 128
+          items:
+            type: object
+            additionalProperties: false
+            required: [item, points, weight, contribution]
+            properties:
+              item: *ref
+              points: {type: number}
+              weight: {type: number, minimum: 0, maximum: 1}
+              contribution: {type: number}
+        missing_fields: *names
+        evidence_refs: *evidence
+      oneOf:
+        - properties: {status: {const: DECIDED}, score: {type: number}, parts: {minItems: 1}, missing_fields: {maxItems: 0}}
+        - properties: {status: {const: UNKNOWN}, score: {type: "null"}, missing_fields: {minItems: 1}}
+    example:
+      arguments:
+        scorecard_ref: review_score@1
+        facts_ref: facts_review_01@1
+        subject_ref: review_subject_01
+        business_at: "2026-07-16T10:00:00+08:00"
+      result:
+        score_ref: score_review_01
+        scorecard_ref: review_score@1
+        subject_ref: review_subject_01
+        status: DECIDED
+        score: 68
+        parts:
+          - {item: fulfillment_risk, points: 80, weight: 0.6, contribution: 48}
+          - {item: funds_exposure, points: 50, weight: 0.4, contribution: 20}
+        missing_fields: []
+        evidence_refs: [facts_review_01@1]
+    errors: [ACCESS_DENIED, RULE_VERSION_UNAVAILABLE, FACT_CONTRACT_MISMATCH, QUALITY_BLOCKED, REFERENCE_EXPIRED]

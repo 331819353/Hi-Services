@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hi-Services 跨服务验收场景 v0.1",
+  "description": "模拟的输入与预期结果。不得按此文件自动执行任何调用。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scenario", "title", "environment", "profiles", "steps"],
+  "properties": {
+    "scenario": {"$ref": "#/$defs/ref"},
+    "title": {"$ref": "#/$defs/text"},
+    "environment": {"const": "fixture_only"},
+    "profiles": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern": "^[a-z_]+$"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "required": ["run_id", "template_ref", "purpose", "limit"],
+        "properties": {
+          "run_id": {"$ref": "#/$defs/ref"},
+          "template_ref": {"$ref": "#/$defs/ref"},
+          "purpose": {"$ref": "#/$defs/ref"},
+          "limit": {"$ref": "#/$defs/text"}
+        }
+      }
+    },
+    "steps": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/step"}
+    }
+  },
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1, "pattern": "^\\S+$"},
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "step": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "at", "profile", "needs", "expect"],
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "at": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"},
+        "profile": {"$ref": "#/$defs/ref"},
+        "needs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+        "tool": {"$ref": "#/$defs/ref"},
+        "version": {"type": "integer", "minimum": 1},
+        "arguments": {"type": "object"},
+        "result": {"type": "object"},
+        "internal": {"$ref": "#/$defs/ref"},
+        "inputs": {"type": "object"},
+        "outputs": {"type": "object"},
+        "expect": {"$ref": "#/$defs/text"}
+      },
+      "oneOf": [
+        {
+          "required": ["tool", "version", "arguments", "result"],
+          "properties": {"internal": false, "inputs": false, "outputs": false}
+        },
+        {
+          "required": ["internal", "inputs", "outputs"],
+          "properties": {"tool": false, "version": false, "arguments": false, "result": false}
+        }
+      ]
+    }
+  }
+}

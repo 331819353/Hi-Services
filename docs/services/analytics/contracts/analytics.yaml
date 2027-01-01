@@ -1,0 +1,786 @@
+service: analytics
+tools:
+  - name: analytics.trend
+    version: 1
+    phase: P0
+    operation: compute
+    module: ANA-03
+    description: "比较上海时区两个完整自然日的同口径比率"
+    inputSchema:
+      type: object
+      required: [dataset_ref, metric_ref, baseline_date, current_date, time_zone]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        baseline_date: {type: string, format: date}
+        current_date: {type: string, format: date}
+        time_zone: {type: string, enum: [Asia/Shanghai]}
+      additionalProperties: false
+    outputSchema:
+      type: object
+      required: [run_id, analysis_ref, baseline, current, delta_pp, relative_change, limitations, evidence_refs]
+      properties:
+        run_id: {type: string}
+        analysis_ref: {type: string, minLength: 1}
+        baseline: {type: [number, "null"]}
+        current: {type: [number, "null"]}
+        delta_pp: {type: [number, "null"]}
+        relative_change: {type: [number, "null"]}
+        limitations: {type: array, items: {type: string}}
+        evidence_refs: {type: array, minItems: 1, items: {type: string}}
+      additionalProperties: false
+    example:
+      arguments:
+        dataset_ref: ds_paid_by_channel_42
+        metric_ref: paid_conversion@3
+        baseline_date: "2026-06-01"
+        current_date: "2026-06-08"
+        time_zone: Asia/Shanghai
+      result:
+        run_id: run_42
+        analysis_ref: calc_42
+        baseline: 0.1
+        current: 0.08
+        delta_pp: -2
+        relative_change: -0.2
+        limitations: []
+        evidence_refs: [ds_paid_by_channel_42]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, WINDOW_MISMATCH, MISSING_DENOMINATOR]
+  - name: analytics.trend
+    version: 2
+    phase: P1
+    operation: compute
+    module: ANA-03
+    description: "比较两个日历窗口，按比率、金额、计数互斥返回变化单位"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, metric_ref, measure_kind, period, baseline_window, current_window, time_zone]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        measure_kind: {type: string, enum: [rate, amount, count]}
+        period: {type: string, enum: [calendar_day, calendar_month]}
+        baseline_window:
+          type: object
+          additionalProperties: false
+          required: [start, end_exclusive]
+          properties: {start: {type: string, format: date}, end_exclusive: {type: string, format: date}}
+        current_window:
+          type: object
+          additionalProperties: false
+          required: [start, end_exclusive]
+          properties: {start: {type: string, format: date}, end_exclusive: {type: string, format: date}}
+        time_zone: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, metric_ref, measure_kind, baseline, current, unit, relative_change, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        measure_kind: {type: string, enum: [rate, amount, count]}
+        baseline: {type: [number, "null"]}
+        current: {type: [number, "null"]}
+        unit: {type: string, minLength: 1}
+        delta_absolute: {type: [number, "null"]}
+        delta_pp: {type: [number, "null"]}
+        relative_change: {type: [number, "null"]}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {measure_kind: {const: rate}, unit: {const: ratio}}
+          required: [delta_pp]
+          not: {anyOf: [{required: [delta_absolute]}]}
+        - properties: {measure_kind: {const: amount}, unit: {type: string, pattern: "^[A-Z]{3}$"}}
+          required: [delta_absolute]
+          not: {anyOf: [{required: [delta_pp]}]}
+        - properties:
+            measure_kind: {const: count}
+            baseline: {type: [integer, "null"], minimum: 0}
+            current: {type: [integer, "null"], minimum: 0}
+            delta_absolute: {type: [integer, "null"]}
+            unit: {type: string, enum: [person, order, ticket, pair, event, item]}
+          required: [delta_absolute]
+          not: {anyOf: [{required: [delta_pp]}]}
+      allOf:
+        - if: {properties: {baseline: {const: 0}}}
+          then: {properties: {relative_change: {type: "null"}, limitations: {minItems: 1}}}
+        - if: {anyOf: [{properties: {baseline: {type: "null"}}}, {properties: {current: {type: "null"}}}]}
+          then:
+            properties:
+              delta_pp: {type: "null"}
+              delta_absolute: {type: "null"}
+              relative_change: {type: "null"}
+              limitations: {minItems: 1}
+          else: {properties: {delta_pp: {type: number}, delta_absolute: {type: number}}}
+        - if: {properties: {baseline: {type: number, exclusiveMinimum: 0}, current: {type: number, minimum: 0}}}
+          then: {properties: {relative_change: {type: number}}}
+        - if: {properties: {relative_change: {type: "null"}}}
+          then: {properties: {limitations: {minItems: 1}}}
+    example:
+      arguments:
+        dataset_ref: ds_east_total@1
+        metric_ref: new_paid_amount@1
+        measure_kind: amount
+        period: calendar_month
+        baseline_window: {start: "2026-05-01", end_exclusive: "2026-06-01"}
+        current_window: {start: "2026-06-01", end_exclusive: "2026-07-01"}
+        time_zone: Asia/Shanghai
+      result:
+        run_id: run_east_07
+        analysis_ref: an_east_month@1
+        method_ref: amount_difference@1
+        metric_ref: new_paid_amount@1
+        measure_kind: amount
+        baseline: 400
+        current: 330
+        unit: CNY
+        delta_absolute: -70
+        relative_change: -0.175
+        limitations: [CALENDAR_MONTH_TOTALS_31_VS_30_DAYS]
+        evidence_refs: [ds_east_total@1, snap_east_07]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, WINDOW_MISMATCH, MISSING_DENOMINATOR, MEASURE_TYPE_MISMATCH]
+  - name: analytics.attribution
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-03
+    description: "按核准路径拆分变化并核对总体差额"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, metric_ref, comparison_ref, method_ref, path_ref]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        comparison_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        path_ref: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, comparison_ref, path_ref, total_change, unit, components, residual, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        comparison_ref: {type: string, minLength: 1}
+        path_ref: {type: string, minLength: 1}
+        total_change: {type: number}
+        unit: {type: string, minLength: 1}
+        components:
+          type: array
+          minItems: 1
+          maxItems: 512
+          items:
+            type: object
+            additionalProperties: false
+            required: [component_key, contribution]
+            properties: {component_key: {type: string, minLength: 1}, contribution: {type: number}}
+        residual: {type: number}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_stock_by_group@1
+        metric_ref: stockout_rate@1
+        method_ref: group_rate_delta@1
+        comparison_ref: calc_stock_08
+        path_ref: stockout_by_store_group@1
+      result:
+        run_id: run_stock_attr_08
+        analysis_ref: an_stock_attr_08@1
+        method_ref: group_rate_delta@1
+        comparison_ref: calc_stock_08
+        path_ref: stockout_by_store_group@1
+        total_change: 4
+        unit: pp
+        components:
+          - component_key: urban
+            contribution: 3
+          - component_key: county
+            contribution: 1
+        residual: 0
+        limitations: []
+        evidence_refs: [ds_stock_by_group@1, calc_stock_08, stockout_by_store_group@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, NON_ADDITIVE_GROUPS, RESIDUAL_MISMATCH, RESULT_LIMIT_EXCEEDED]
+  - name: analytics.funnel
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-03
+    description: "按锚点和关联键计算有序路径，未满窗口分开记录"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, path_ref, unit_key, time_zone, observed_until]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        path_ref: {type: string, minLength: 1}
+        unit_key: {type: string, minLength: 1}
+        time_zone: {type: string, minLength: 1}
+        observed_until:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, steps, pending_units, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        steps:
+          type: array
+          minItems: 2
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [step, units, denominator, step_rate]
+            properties:
+              step: {type: string, minLength: 1}
+              units: {type: integer, minimum: 0}
+              denominator: {type: integer, minimum: 0}
+              step_rate: {type: [number, "null"], minimum: 0, maximum: 1}
+            if: {properties: {denominator: {const: 0}}}
+            then: {properties: {units: {const: 0}, step_rate: {type: "null"}}}
+            else: {properties: {step_rate: {type: number}}}
+        pending_units: {type: integer, minimum: 0}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_checkout_events@1
+        path_ref: visit_order_pay_24h@1
+        unit_key: visitor_id
+        time_zone: Asia/Shanghai
+        observed_until: "2026-06-09T12:00:00+08:00"
+      result:
+        run_id: run_funnel_08
+        analysis_ref: an_funnel_08@1
+        method_ref: ordered_path@1
+        steps:
+          - step: visit
+            units: 5
+            denominator: 5
+            step_rate: 1
+          - step: order
+            units: 3
+            denominator: 5
+            step_rate: 0.6
+          - step: pay
+            units: 2
+            denominator: 3
+            step_rate: 0.6666666666666666
+        pending_units: 1
+        limitations: [INCOMPLETE_COHORT]
+        evidence_refs: [ds_checkout_events@1, visit_order_pay_24h@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, AMBIGUOUS_ORDER, WINDOW_MISMATCH]
+  - name: analytics.retention
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-03
+    description: "给出分批入组的成熟留存率及未完成窗口"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [cohort_dataset_ref, event_dataset_ref, cohort_ref, ages, observed_until, time_zone]
+      properties:
+        cohort_dataset_ref: {type: string, minLength: 1}
+        event_dataset_ref: {type: string, minLength: 1}
+        cohort_ref: {type: string, minLength: 1}
+        ages: {type: array, minItems: 1, maxItems: 366, uniqueItems: true, items: {type: integer, minimum: 0}}
+        observed_until:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+        time_zone: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, cells, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        cells:
+          type: array
+          minItems: 1
+          maxItems: 2048
+          items:
+            type: object
+            additionalProperties: false
+            required: [cohort_date, age, state, enrolled, retained, rate]
+            properties:
+              cohort_date: {type: string, format: date}
+              age: {type: integer, minimum: 0}
+              state: {type: string, enum: [MATURE, PENDING]}
+              enrolled: {type: integer, minimum: 0}
+              retained: {type: [integer, "null"], minimum: 0}
+              rate: {type: [number, "null"], minimum: 0, maximum: 1}
+            oneOf:
+              - properties:
+                  state: {const: MATURE}
+                  enrolled: {type: integer, minimum: 1}
+                  retained: {type: integer, minimum: 0}
+                  rate: {type: number}
+              - properties: {state: {const: MATURE}, enrolled: {const: 0}, retained: {const: 0}, rate: {type: "null"}}
+              - properties: {state: {const: PENDING}, retained: {type: "null"}, rate: {type: "null"}}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        cohort_dataset_ref: ds_registrations@1
+        event_dataset_ref: ds_returns@1
+        cohort_ref: signup_return_day@1
+        ages: [7]
+        observed_until: "2026-06-09T12:00:00+08:00"
+        time_zone: Asia/Shanghai
+      result:
+        run_id: run_retention_08
+        analysis_ref: an_retention_08@1
+        method_ref: calendar_retention@1
+        cells:
+          - cohort_date: "2026-06-01"
+            age: 7
+            state: MATURE
+            enrolled: 1000
+            retained: 200
+            rate: 0.2
+          - cohort_date: "2026-06-02"
+            age: 7
+            state: PENDING
+            enrolled: 300
+            retained: null
+            rate: null
+        limitations: [OBSERVATION_IN_PROGRESS]
+        evidence_refs: [ds_registrations@1, ds_returns@1, signup_return_day@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MISSING_COHORT, SAMPLE_GRAIN_MISMATCH, RESULT_LIMIT_EXCEEDED]
+  - name: analytics.correlation
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-04
+    description: "计算成对关联并区分相关系数无定义的情形"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, left_role, right_role, method, missing]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        left_role: {type: string, minLength: 1}
+        right_role: {type: string, minLength: 1}
+        method: {type: string, enum: [pearson, spearman]}
+        missing: {type: string, enum: [reject, pairwise]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, pairs, coefficient, reason, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        pairs: {type: integer, minimum: 0}
+        coefficient: {type: [number, "null"], minimum: -1, maximum: 1}
+        reason: {type: [string, "null"], enum: [ZERO_VARIANCE, INSUFFICIENT_PAIRS, null]}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {coefficient: {type: number}, reason: {type: "null"}, pairs: {minimum: 2}}
+        - properties: {coefficient: {type: "null"}, reason: {const: ZERO_VARIANCE}, pairs: {minimum: 2}}
+        - properties: {coefficient: {type: "null"}, pairs: {maximum: 1}, reason: {const: INSUFFICIENT_PAIRS}}
+    example:
+      arguments: {dataset_ref: ds_coupon_paid_pairs@1, left_role: coupon_assigned, right_role: paid, method: pearson, missing: reject}
+      result:
+        run_id: run_coupon_corr
+        analysis_ref: an_coupon_corr@1
+        method_ref: pearson@1
+        pairs: 2000
+        coefficient: 0.18578077426999035
+        reason: null
+        diagnostics_ref: diag_coupon_corr@1
+        limitations: [UNADJUSTED_ASSOCIATION]
+        evidence_refs: [ds_coupon_paid_pairs@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, INVALID_FEATURE]
+  - name: analytics.regression
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-04
+    description: "按受控研究设计估计回归及诊断"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, study_ref, outcome_role, feature_roles, family]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
+        outcome_role: {type: string, minLength: 1}
+        feature_roles: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: {type: string, minLength: 1}}
+        family: {type: string, enum: [linear, logistic, poisson]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, units, parameters, parameter_table_ref, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        units: {type: integer, minimum: 1}
+        parameters:
+          type: array
+          minItems: 1
+          maxItems: 512
+          items:
+            type: object
+            additionalProperties: false
+            required: [term, estimate]
+            properties: {term: {type: string, minLength: 1}, estimate: {type: number}}
+        parameter_table_ref: {type: string, minLength: 1}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_coupon_paid_pairs@1
+        study_ref: design_coupon_adjusted@1
+        outcome_role: paid
+        feature_roles: [coupon_assigned, prior_active]
+        family: linear
+      result:
+        run_id: run_coupon_adjusted
+        analysis_ref: an_coupon_adjusted@1
+        method_ref: linear_probability@1
+        units: 2000
+        parameters:
+          - term: intercept
+            estimate: 0.11
+          - term: coupon_assigned
+            estimate: -0.01
+          - term: prior_active
+            estimate: 0.2
+        parameter_table_ref: ds_coupon_reg_parameters@1
+        diagnostics_ref: diag_coupon_adjusted@1
+        limitations: [CONDITIONAL_ASSOCIATION_ONLY]
+        evidence_refs: [ds_coupon_paid_pairs@1, design_coupon_adjusted@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, SAMPLE_GRAIN_MISMATCH, DESIGN_MISMATCH, NOT_IDENTIFIABLE, MODEL_NOT_CONVERGED]
+  - name: analytics.hypothesis_test
+    version: 1
+    phase: P1
+    operation: compute
+    module: ANA-04
+    description: "按固定随机分配与检验设计交付效应、区间和检验结果"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, study_ref, metric_ref, assignment_unit, control, treatment, alternative, alpha]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        assignment_unit: {type: string, minLength: 1}
+        control: {type: string, minLength: 1}
+        treatment: {type: string, minLength: 1}
+        alternative: {type: string, enum: [two_sided, greater, less]}
+        alpha: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, estimate, unit, interval, p_value, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        estimate: {type: number}
+        unit: {type: string, minLength: 1}
+        interval:
+          type: object
+          additionalProperties: false
+          required: [level, lower, upper, kind]
+          properties:
+            level: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+            lower: {type: number}
+            upper: {type: number}
+            kind: {type: string, const: confidence}
+        p_value: {type: number, minimum: 0, maximum: 1}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_onboarding_d7@1
+        study_ref: design_onboarding_d7@1
+        metric_ref: retention_d7@1
+        assignment_unit: user
+        control: A
+        treatment: B
+        alternative: two_sided
+        alpha: 0.05
+      result:
+        run_id: run_onboarding_d7
+        analysis_ref: an_onboarding_d7@1
+        method_ref: independent_proportions@1
+        estimate: 0.02
+        unit: ratio
+        interval: {level: 0.95, lower: -0.01569137935132236, upper: 0.05569137935132236, kind: confidence}
+        p_value: 0.27221612014350216
+        diagnostics_ref: diag_onboarding_d7@1
+        limitations: [INTERVAL_INCLUDES_ZERO]
+        evidence_refs: [ds_onboarding_d7@1, design_onboarding_d7@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, ASSIGNMENT_CONFLICT, OBSERVATION_NOT_COMPLETE, DESIGN_MISMATCH]
+  - name: analytics.causal_inference
+    version: 1
+    phase: P2
+    operation: compute
+    module: ANA-04
+    description: "评估识别条件，返回可识别效果或缺失前提"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, study_ref, treatment_role, control_ref, outcome_role, method]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        study_ref: {type: string, minLength: 1}
+        treatment_role: {type: string, minLength: 1}
+        control_ref: {type: string, minLength: 1}
+        outcome_role: {type: string, minLength: 1}
+        method: {type: string, enum: [difference_in_differences, matching, weighting]}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, identification, estimate, unit, interval, diagnostics_ref, missing_conditions, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        identification: {type: string, enum: [ESTIMATED, UNIDENTIFIED]}
+        estimate: {type: [number, "null"]}
+        unit: {type: string, minLength: 1}
+        interval:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [level, lower, upper, kind]
+          properties:
+            level: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+            lower: {type: number}
+            upper: {type: number}
+            kind: {type: string, enum: [confidence, prediction]}
+        diagnostics_ref: {type: string, minLength: 1}
+        sensitivity_ref: {type: string, minLength: 1}
+        missing_conditions: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties:
+            identification: {const: ESTIMATED}
+            estimate: {type: number}
+            interval: {type: object, properties: {kind: {const: confidence}}}
+            missing_conditions: {maxItems: 0}
+          required: [sensitivity_ref]
+        - properties:
+            identification: {const: UNIDENTIFIED}
+            estimate: {type: "null"}
+            interval: {type: "null"}
+            missing_conditions: {minItems: 1}
+    example:
+      arguments:
+        dataset_ref: ds_region_conversion@1
+        study_ref: design_rollout@1
+        treatment_role: region_rollout
+        control_ref: control_regions@1
+        outcome_role: conversion_rate
+        method: difference_in_differences
+      result:
+        run_id: run_rollout
+        analysis_ref: an_rollout@1
+        method_ref: did@1
+        identification: UNIDENTIFIED
+        estimate: null
+        unit: ratio
+        interval: null
+        diagnostics_ref: diag_rollout@1
+        missing_conditions: [PRE_TRENDS, INDEPENDENT_UNITS]
+        limitations: [DESCRIPTIVE_DIFFERENCE_ONLY]
+        evidence_refs: [ds_region_conversion@1, design_rollout@1, control_regions@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, DESIGN_MISMATCH, SAMPLE_GRAIN_MISMATCH]
+  - name: analytics.forecast
+    version: 1
+    phase: P2
+    operation: compute
+    module: ANA-05
+    description: "按获准起点与时距预测并返回受控回测结果"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, metric_ref, model_ref, forecast_origin, frequency, horizon, backtest_ref, interval_level]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        forecast_origin:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+        frequency: {type: string, enum: [day, week, month]}
+        horizon: {type: integer, minimum: 1, maximum: 366}
+        backtest_ref: {type: string, minLength: 1}
+        interval_level: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, model_ref, forecast_dataset_ref, validation_dataset_ref, interval_level, interval_kind, horizon, unit, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        forecast_dataset_ref: {type: string, minLength: 1}
+        validation_dataset_ref: {type: string, minLength: 1}
+        interval_level: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+        interval_kind: {type: string, const: prediction}
+        horizon: {type: integer, minimum: 1}
+        unit: {type: string, minLength: 1}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_stock_demand_history@1
+        metric_ref: daily_demand@1
+        model_ref: baseline_stock@2
+        forecast_origin: "2026-06-09T09:00:00+08:00"
+        frequency: day
+        horizon: 7
+        backtest_ref: backtest_stock_rolling@1
+        interval_level: 0.9
+      result:
+        run_id: run_forecast_01
+        analysis_ref: an_forecast@1
+        method_ref: rolling_forecast@1
+        model_ref: baseline_stock@2
+        forecast_dataset_ref: ds_stock_forecast@1
+        validation_dataset_ref: ds_stock_validation@1
+        interval_level: 0.9
+        interval_kind: prediction
+        horizon: 7
+        unit: item
+        diagnostics_ref: diag_forecast@1
+        limitations: []
+        evidence_refs: [ds_stock_demand_history@1, baseline_stock@2, backtest_stock_rolling@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, FEATURE_LEAKAGE, OUT_OF_SUPPORT, MODEL_NOT_CONVERGED]
+  - name: analytics.segment
+    version: 1
+    phase: P2
+    operation: compute
+    module: ANA-05
+    description: "按已冻结特征与分群规则交付获准画像和稳定性"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, model_ref, unit_key, feature_roles, as_of, candidate_counts]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        unit_key: {type: string, minLength: 1}
+        feature_roles: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: {type: string, minLength: 1}}
+        as_of:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+        candidate_counts: {type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: {type: integer, minimum: 2, maximum: 128}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, model_ref, profile_dataset_ref, selected_count, stability_ref, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        profile_dataset_ref: {type: string, minLength: 1}
+        selected_count: {type: integer, minimum: 2}
+        stability_ref: {type: string, minLength: 1}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_customer_features@1
+        model_ref: rfm_grouping@1
+        unit_key: customer_key
+        feature_roles: [recency_days, frequency, net_amount]
+        as_of: "2026-07-01T00:00:00+08:00"
+        candidate_counts: [3, 4, 5]
+      result:
+        run_id: run_segment_01
+        analysis_ref: an_segment@1
+        method_ref: centroid_groups@1
+        model_ref: rfm_grouping@1
+        profile_dataset_ref: ds_customer_profiles@1
+        selected_count: 4
+        stability_ref: stability_rfm@1
+        diagnostics_ref: diag_segment@1
+        limitations: [AGGREGATES_ONLY]
+        evidence_refs: [ds_customer_features@1, rfm_grouping@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, INVALID_FEATURE, DISCLOSURE_RISK, MODEL_NOT_CONVERGED]
+  - name: analytics.text_topics
+    version: 1
+    phase: P2
+    operation: compute
+    module: ANA-05
+    description: "按获准分类体系统计脱敏反馈的主题和覆盖"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, model_ref, taxonomy_ref, sampling_ref, text_role, multi_label]
+      properties:
+        dataset_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        taxonomy_ref: {type: string, minLength: 1}
+        sampling_ref: {type: string, minLength: 1}
+        text_role: {type: string, minLength: 1}
+        multi_label: {type: boolean}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, analysis_ref, method_ref, model_ref, raw_count, usable_count, topic_dataset_ref, review_ref, diagnostics_ref, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        analysis_ref: {type: string, minLength: 1}
+        method_ref: {type: string, minLength: 1}
+        model_ref: {type: string, minLength: 1}
+        raw_count: {type: integer, minimum: 0}
+        usable_count: {type: integer, minimum: 0}
+        topic_dataset_ref: {type: string, minLength: 1}
+        review_ref: {type: string, minLength: 1}
+        diagnostics_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        dataset_ref: ds_masked_feedback@1
+        model_ref: payment_feedback_classifier@1
+        taxonomy_ref: feedback_topics@1
+        sampling_ref: feedback_sampling@1
+        text_role: masked_text
+        multi_label: true
+      result:
+        run_id: run_text_topics_01
+        analysis_ref: an_text_topics@1
+        method_ref: controlled_topics@1
+        model_ref: payment_feedback_classifier@1
+        raw_count: 120
+        usable_count: 80
+        topic_dataset_ref: ds_topic_totals@1
+        review_ref: review_feedback@1
+        diagnostics_ref: diag_text_topics@1
+        limitations: [SELF_SELECTED_SAMPLE]
+        evidence_refs: [ds_masked_feedback@1, payment_feedback_classifier@1, feedback_topics@1, feedback_sampling@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED, DISCLOSURE_RISK, INVALID_FEATURE, MODEL_NOT_CONVERGED]

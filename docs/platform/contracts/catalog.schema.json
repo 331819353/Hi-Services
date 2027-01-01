@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hi-Services 单个领域的工具契约目录 v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "tools"],
+  "properties": {
+    "service": {
+      "enum": ["data", "semantic", "rule", "processing", "analytics", "visualization",
+        "knowledge", "quality", "monitoring", "decision", "action", "memory"]
+    },
+    "tools": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"$ref": "#/$defs/tool"}
+    }
+  },
+  "$defs": {
+    "objectSchema": {
+      "type": "object",
+      "required": ["type", "properties", "additionalProperties"],
+      "properties": {
+        "type": {"const": "object"},
+        "properties": {"type": "object"},
+        "required": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "additionalProperties": {"const": false}
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "phase", "operation", "module", "description",
+        "inputSchema", "outputSchema", "example", "errors"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"},
+        "version": {"type": "integer", "minimum": 1},
+        "phase": {"enum": ["P0", "P1", "P2"]},
+        "operation": {"enum": ["read", "compute", "write", "execute"]},
+        "module": {"type": "string", "pattern": "^[A-Z]+-[0-9]{2}$"},
+        "description": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "inputSchema": {"$ref": "#/$defs/objectSchema"},
+        "outputSchema": {"$ref": "#/$defs/objectSchema"},
+        "example": {
+          "type": "object", "additionalProperties": false,
+          "required": ["arguments", "result"],
+          "properties": {"arguments": {"type": "object"}, "result": {"type": "object"}}
+        },
+        "errors": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,353 @@
+service: decision
+tools:
+  - name: decision.simulate
+    version: 1
+    phase: P2
+    operation: compute
+    module: DEC-03
+    description: "对同一问题的非空候选批次逐项推演"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [problem_ref, scenarios]
+      properties:
+        problem_ref: {type: string, minLength: 1}
+        scenarios:
+          type: array
+          minItems: 1
+          maxItems: 256
+          items:
+            type: object
+            additionalProperties: false
+            required: [request_key, allocation_steps]
+            properties:
+              request_key: {type: string, minLength: 1}
+              allocation_steps:
+                type: object
+                additionalProperties: false
+                minProperties: 1
+                maxProperties: 64
+                patternProperties: {"^[A-Za-z][A-Za-z0-9_]{0,31}$": {type: integer}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, problem_ref, metric_ref, effect, unit, uncertainty_kind, items, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        problem_ref: {type: string, minLength: 1}
+        metric_ref: {type: string, minLength: 1}
+        effect: {type: string, enum: [incremental_vs_no_campaign, incremental_vs_control, estimated_level]}
+        unit: {type: string, minLength: 1}
+        uncertainty_kind: {type: string, enum: [specified_scenarios_only, calibrated_distribution]}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 256
+          items:
+            type: object
+            additionalProperties: false
+            required: [request_key, item_status]
+            properties:
+              request_key: {type: string, minLength: 1}
+              item_status: {type: string, enum: [COMPUTED, REJECTED]}
+              scenario_ref: {type: string, minLength: 1}
+              estimates:
+                type: object
+                additionalProperties: false
+                minProperties: 1
+                maxProperties: 64
+                patternProperties: {"^[A-Za-z][A-Za-z0-9_]{0,31}$": {type: number}}
+              reason_code: {type: string, enum: [OUT_OF_SUPPORT, INCOMPATIBLE_ALLOCATION, UNAVAILABLE_INPUT, NUMERIC_FAILURE]}
+            oneOf:
+              - properties: {item_status: {const: COMPUTED}}
+                required: [item_status, scenario_ref, estimates]
+                not: {anyOf: [{required: [reason_code]}]}
+              - properties: {item_status: {const: REJECTED}}
+                required: [item_status, reason_code]
+                not: {anyOf: [{required: [scenario_ref]}, {required: [estimates]}]}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+    example:
+      arguments:
+        problem_ref: budget_aug_plan@1
+        scenarios:
+          - request_key: equal_cut
+            allocation_steps: {S: 4, F: 4}
+          - request_key: rebalance
+            allocation_steps: {S: 5, F: 3}
+      result:
+        run_id: run_budget_aug_01
+        problem_ref: budget_aug_plan@1
+        metric_ref: new_paying_customer_count@1
+        effect: incremental_vs_no_campaign
+        unit: person
+        uncertainty_kind: specified_scenarios_only
+        items:
+          - request_key: equal_cut
+            item_status: COMPUTED
+            scenario_ref: sc_budget_aug_s4_f4@1
+            estimates: {stress: 956, base: 1220, upside: 1286}
+          - request_key: rebalance
+            item_status: COMPUTED
+            scenario_ref: sc_budget_aug_s5_f3@1
+            estimates: {stress: 930, base: 1250, upside: 1330}
+        limitations: [ADDITIVE_CHANNEL_RESPONSE_ASSUMED, NO_PROBABILITY_MODEL]
+        evidence_refs: [facts_budget_aug_plan@1, an_response_aug@1, an_demand_aug@1, acq_budget@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, PROBLEM_VERSION_MISMATCH, DUPLICATE_REQUEST_KEY, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED]
+  - name: decision.optimize
+    version: 1
+    phase: P2
+    operation: compute
+    module: DEC-04
+    description: "在已绑定变量、政策和响应范围内生成候选并交付证明"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [problem_ref, solver_ref]
+      properties:
+        problem_ref: {type: string, minLength: 1}
+        solver_ref: {type: string, minLength: 1}
+        max_candidates: {type: integer, minimum: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, problem_ref, decision_ref, solver_ref, status, proof_ref, stop_reason, objective_unit, candidate_refs, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        problem_ref: {type: string, minLength: 1}
+        decision_ref: {type: string, minLength: 1}
+        solver_ref: {type: string, minLength: 1}
+        status: {type: string, enum: [OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN, UNBOUNDED]}
+        proof_ref: {type: string, minLength: 1}
+        stop_reason: {type: string, minLength: 1}
+        objective_unit: {type: string, minLength: 1}
+        candidate_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        candidate_dataset_ref: {type: string, minLength: 1}
+        best_value: {type: number}
+        bound: {type: number}
+        conflicting_constraints: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {status: {const: OPTIMAL}, candidate_refs: {minItems: 1}}
+          required: [status, best_value, bound]
+          not: {anyOf: [{required: [conflicting_constraints]}]}
+        - properties: {status: {const: FEASIBLE}, candidate_refs: {minItems: 1}}
+          required: [status, best_value]
+          not: {anyOf: [{required: [conflicting_constraints]}]}
+        - properties: {status: {const: INFEASIBLE}, candidate_refs: {maxItems: 0}}
+          required: [status, conflicting_constraints]
+          not: {anyOf: [{required: [best_value]}, {required: [bound]}]}
+        - properties: {status: {const: UNKNOWN}, candidate_refs: {maxItems: 0}}
+          required: [status]
+          not: {anyOf: [{required: [best_value]}, {required: [conflicting_constraints]}]}
+        - properties: {status: {const: UNBOUNDED}, candidate_refs: {maxItems: 0}}
+          required: [status]
+          not: {anyOf: [{required: [best_value]}, {required: [bound]}, {required: [conflicting_constraints]}]}
+    example:
+      arguments: {problem_ref: budget_aug_plan@1, solver_ref: bounded_enumeration@1, max_candidates: 25}
+      result:
+        run_id: run_budget_aug_01
+        problem_ref: budget_aug_plan@1
+        decision_ref: dec_budget_aug_search@1
+        solver_ref: bounded_enumeration@1
+        status: OPTIMAL
+        proof_ref: proof_budget_aug@1
+        stop_reason: ENUMERATION_COMPLETE
+        objective_unit: person
+        candidate_refs: [sc_budget_aug_s5_f3@1]
+        candidate_dataset_ref: ds_budget_aug_candidates@1
+        best_value: 1250
+        bound: 1250
+        limitations: []
+        evidence_refs: [ds_budget_aug_candidates@1, acq_budget@1, facts_budget_aug_plan@1, an_response_aug@1, an_demand_aug@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, PROBLEM_VERSION_MISMATCH, MISSING_CONSTRAINT, SOLVER_INCOMPATIBLE, MODEL_NOT_APPROVED, RESOURCE_LIMIT_EXCEEDED]
+  - name: decision.evaluate_roi
+    version: 1
+    phase: P2
+    operation: compute
+    module: DEC-05
+    description: "按同一基线和成本边界核对净贡献及成本回报率"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [problem_ref, scenario_ref, cost_basis_ref, environment, comparator]
+      properties:
+        problem_ref: {type: string, minLength: 1}
+        scenario_ref: {type: string, minLength: 1}
+        cost_basis_ref: {type: string, minLength: 1}
+        environment: {type: string, minLength: 1}
+        comparator: {type: string, enum: [approved_reference, alternative]}
+        comparator_scenario_ref: {type: string, minLength: 1}
+      oneOf:
+        - properties: {comparator: {const: approved_reference}}
+          required: [comparator]
+          not: {anyOf: [{required: [comparator_scenario_ref]}]}
+        - properties: {comparator: {const: alternative}}
+          required: [comparator, comparator_scenario_ref]
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, problem_ref, scenario_ref, assessment_ref, currency, amount_scale, incremental_cost_minor, contribution_before_cost_minor, net_contribution_minor, roi, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        problem_ref: {type: string, minLength: 1}
+        scenario_ref: {type: string, minLength: 1}
+        assessment_ref: {type: string, minLength: 1}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        amount_scale: {type: integer, minimum: 0}
+        incremental_cost_minor: {type: integer}
+        contribution_before_cost_minor: {type: integer}
+        net_contribution_minor: {type: integer}
+        roi: {type: [number, "null"]}
+        undefined_reason: {type: string, enum: [ZERO_COST_DELTA, NEGATIVE_COST_DELTA]}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {incremental_cost_minor: {minimum: 1}, roi: {type: number}}
+          not: {anyOf: [{required: [undefined_reason]}]}
+        - properties: {incremental_cost_minor: {const: 0}, roi: {type: "null"}, undefined_reason: {const: ZERO_COST_DELTA}}
+          required: [undefined_reason]
+        - properties: {incremental_cost_minor: {maximum: -1}, roi: {type: "null"}, undefined_reason: {const: NEGATIVE_COST_DELTA}}
+          required: [undefined_reason]
+    example:
+      arguments:
+        problem_ref: budget_aug_plan@1
+        scenario_ref: sc_budget_aug_s5_f3@1
+        cost_basis_ref: acquisition_margin_30d@1
+        environment: base
+        comparator: approved_reference
+      result:
+        run_id: run_budget_aug_01
+        problem_ref: budget_aug_plan@1
+        scenario_ref: sc_budget_aug_s5_f3@1
+        assessment_ref: assess_roi_s5f3@1
+        currency: CNY
+        amount_scale: 2
+        incremental_cost_minor: 8000000
+        contribution_before_cost_minor: 12500000
+        net_contribution_minor: 4500000
+        roi: 0.5625
+        limitations: [FULL_SPEND_AND_CONSTANT_MARGIN_ASSUMED]
+        evidence_refs: [sc_budget_aug_s5_f3@1, acquisition_margin_30d@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, PROBLEM_VERSION_MISMATCH, COST_BASIS_MISMATCH, INCOMPATIBLE_COMPARATOR, MISSING_FINANCIAL_INPUT]
+  - name: decision.evaluate_risk
+    version: 1
+    phase: P2
+    operation: compute
+    module: DEC-05
+    description: "区分已设情景范围与有校准依据的风险概率"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [problem_ref, scenario_ref, risk_profile_ref]
+      properties:
+        problem_ref: {type: string, minLength: 1}
+        scenario_ref: {type: string, minLength: 1}
+        risk_profile_ref: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, problem_ref, assessment_ref, scenario_ref, risk_profile_ref, measure_unit, scenario_min, scenario_max, stress_margins, basis, violation_probability, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        problem_ref: {type: string, minLength: 1}
+        assessment_ref: {type: string, minLength: 1}
+        scenario_ref: {type: string, minLength: 1}
+        risk_profile_ref: {type: string, minLength: 1}
+        measure_unit: {type: string, minLength: 1}
+        scenario_min: {type: number}
+        scenario_max: {type: number}
+        stress_margins:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            type: object
+            additionalProperties: false
+            required: [constraint_id, margin, unit]
+            properties: {constraint_id: {type: string, minLength: 1}, margin: {type: number}, unit: {type: string, minLength: 1}}
+        basis: {type: string, enum: [specified_scenarios_only, calibrated_distribution]}
+        violation_probability: {type: [number, "null"], minimum: 0, maximum: 1}
+        calibration_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {basis: {const: specified_scenarios_only}, violation_probability: {type: "null"}}
+          not: {anyOf: [{required: [calibration_ref]}]}
+        - properties: {basis: {const: calibrated_distribution}, violation_probability: {type: number}}
+          required: [calibration_ref]
+    example:
+      arguments: {problem_ref: budget_aug_plan@1, scenario_ref: sc_budget_aug_s5_f3@1, risk_profile_ref: acquisition_pressure@1}
+      result:
+        run_id: run_budget_aug_01
+        problem_ref: budget_aug_plan@1
+        assessment_ref: assess_risk_s5f3@1
+        scenario_ref: sc_budget_aug_s5_f3@1
+        risk_profile_ref: acquisition_pressure@1
+        measure_unit: person
+        scenario_min: 930
+        scenario_max: 1330
+        stress_margins:
+          - constraint_id: stress_min
+            margin: 30
+            unit: person
+        basis: specified_scenarios_only
+        violation_probability: null
+        limitations: [NO_PROBABILITY_MODEL]
+        evidence_refs: [sc_budget_aug_s5_f3@1, acquisition_pressure@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, PROBLEM_VERSION_MISMATCH, MISSING_RISK_MODEL, OUT_OF_SUPPORT]
+  - name: decision.compare_strategies
+    version: 1
+    phase: P2
+    operation: compute
+    module: DEC-05
+    description: "对齐候选、财务及风险证据后给出可解释的条件建议"
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [problem_ref, scenario_refs, assessment_refs]
+      properties:
+        problem_ref: {type: string, minLength: 1}
+        scenario_refs: {type: array, minItems: 2, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        assessment_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        search_decision_ref: {type: string, minLength: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [run_id, problem_ref, decision_ref, comparison_ref, status, selected_scenario_refs, ranking_scope, limitations, evidence_refs]
+      properties:
+        run_id: {type: string, minLength: 1}
+        problem_ref: {type: string, minLength: 1}
+        decision_ref: {type: string, minLength: 1}
+        comparison_ref: {type: string, minLength: 1}
+        status: {type: string, enum: [RECOMMENDED, TIED, INCOMPARABLE, NO_FEASIBLE_PLAN, NEEDS_REVIEW]}
+        selected_scenario_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+        ranking_scope: {type: string, enum: [supplied_set, verified_domain]}
+        proof_ref: {type: string, minLength: 1}
+        limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
+        evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
+      oneOf:
+        - properties: {status: {const: RECOMMENDED}, selected_scenario_refs: {minItems: 1, maxItems: 1}}
+        - properties: {status: {const: TIED}, selected_scenario_refs: {minItems: 2}}
+        - properties: {status: {enum: [INCOMPARABLE, NO_FEASIBLE_PLAN, NEEDS_REVIEW]}, selected_scenario_refs: {maxItems: 0}}
+      if: {properties: {ranking_scope: {const: verified_domain}}, required: [ranking_scope]}
+      then: {required: [proof_ref]}
+    example:
+      arguments:
+        problem_ref: budget_aug_plan@1
+        scenario_refs: [sc_budget_aug_s5_f3@1, sc_budget_aug_s4_f4@1]
+        assessment_refs: [assess_roi_s5f3@1, assess_risk_s5f3@1, assess_roi_s4f4@1, assess_risk_s4f4@1]
+        search_decision_ref: dec_budget_aug_search@1
+      result:
+        run_id: run_budget_aug_01
+        problem_ref: budget_aug_plan@1
+        decision_ref: dec_budget_aug@1
+        comparison_ref: cmp_budget_aug@1
+        status: RECOMMENDED
+        selected_scenario_refs: [sc_budget_aug_s5_f3@1]
+        ranking_scope: verified_domain
+        proof_ref: proof_budget_aug@1
+        limitations: [SUBJECT_TO_SEPARATE_APPROVAL]
+        evidence_refs: [sc_budget_aug_s5_f3@1, sc_budget_aug_s4_f4@1, assess_roi_s5f3@1, assess_risk_s5f3@1, assess_roi_s4f4@1, assess_risk_s4f4@1, eval_budget_aug_01, ds_budget_aug_candidates@1, dec_budget_aug_search@1]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, QUALITY_BLOCKED, PROBLEM_VERSION_MISMATCH, INCOMPATIBLE_COMPARATOR, INCOMPLETE_ASSESSMENT, DUPLICATE_CANDIDATE]

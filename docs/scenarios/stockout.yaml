@@ -1,0 +1,1243 @@
+# 设计样例。下列标识和返回均为模拟，不包含凭据，不能用于发起真实动作。
+scenario: stockout@1
+title: 门店日末缺货预警、调查建单和独立明细复核
+environment: fixture_only
+profiles:
+  setup:
+    run_id: run_stock_setup
+    template_ref: inventory-admin@1
+    purpose: monitor_registration
+    limit: 演练注册、激活和订阅，不能发起补货
+  review:
+    run_id: run_stock_08
+    template_ref: inventory-review@1
+    purpose: operations_review
+    limit: 只读与计算，禁止外发
+  monitor:
+    run_id: run_stock_mon_08
+    template_ref: stock-monitor@1
+    purpose: operations_review
+    limit: 登记观测和事故，仅产生候选
+  ticket:
+    run_id: run_stock_ticket_01
+    template_ref: stock-investigation@1
+    purpose: operations_review
+    limit: 只向批准的队列建一张调查工单
+  audit:
+    run_id: run_stock_audit_01
+    template_ref: inventory-reconciliation@1
+    purpose: operations_review
+    limit: 隔离验证，不覆盖主结果，不产生通知
+steps:
+
+  - id: S01
+    at: '2026-05-28T09:00:00+08:00'
+    profile: setup
+    needs: []
+    tool: monitoring.create_monitor
+    version: 1
+    arguments:
+      definition_ref: def_stock_day@1
+      expected_monitor_ref: null
+      first_business_date: '2026-06-01'
+      approval_ref: apr_stock_monitor_register_01
+      idempotency_key: idem_stock_monitor_register_01
+    result:
+      monitor_ref: mon_stock_day@1
+      state: IN_REVIEW
+      first_business_date: '2026-06-01'
+    expect: 登记后待审，不得启动窗口。
+
+  - id: S02
+    at: '2026-05-29T09:00:00+08:00'
+    profile: setup
+    needs:
+      - S01
+    internal: ActivateRelease
+    inputs:
+      monitor_ref: mon_stock_day@1
+      definition_ref: def_stock_day@1
+      review_ref: review_mon_stock_01
+    outputs:
+      release_ref: release_stock_monitor@1
+      state: ACTIVE
+      valid_from: '2026-06-01T00:00:00+08:00'
+    expect: 仅对生效窗口启用，旧窗口不触发补发。
+
+  - id: S03
+    at: '2026-06-01T00:00:00+08:00'
+    profile: setup
+    needs:
+      - S02
+    tool: monitoring.subscribe_event
+    version: 1
+    arguments:
+      monitor_ref: mon_stock_day@1
+      expected_subscription_ref: null
+      event_types:
+        - OPENED
+      route_ref: route_stock_ticket@1
+      audience_ref: aud_stock_ops@1
+      template_ref: stock_ticket@1
+      valid_from: '2026-06-01T00:00:00+08:00'
+      valid_until: '2026-07-01T00:00:00+08:00'
+      approval_ref: sub_auth_stock@1
+      idempotency_key: idem_stock_sub_01
+    result:
+      subscription_ref: sub_stock_ops@1
+      monitor_ref: mon_stock_day@1
+      event_types:
+        - OPENED
+      state: ACTIVE
+      valid_from: '2026-06-01T00:00:00+08:00'
+      valid_until: '2026-07-01T00:00:00+08:00'
+    expect: 只建立候选匹配，订阅不批准具体正文或操作。
+
+  - id: S04
+    at: '2026-06-09T08:48:00+08:00'
+    profile: review
+    needs: []
+    tool: semantic.search_metrics
+    version: 1
+    arguments:
+      query: 缺货率
+      business_date: '2026-06-08'
+      domain_ref: supply.inventory
+    result:
+      release: inventory@2026.06.1
+      candidates:
+        - metric_ref: stockout_rate@1
+          label: 日末缺货率
+          summary: 营业在售的门店商品对中日末可用量为零的占比
+          matched_by: alias
+    expect: 将候选与已确认试点、可用量、日末口径对照。
+
+  - id: S05
+    at: '2026-06-09T08:49:00+08:00'
+    profile: review
+    needs:
+      - S04
+    tool: semantic.get_metric_definition
+    version: 1
+    arguments:
+      metric_ref: stockout_rate@1
+    result:
+      metric_ref: stockout_rate@1
+      release: inventory@2026.06.1
+      definition: 在售门店商品对中日末权威可用量为零的对数除以应有对数
+      owner_ref: inventory_operations
+      grain:
+        - business_date
+        - store_id
+        - sku_id
+      measure_kind: rate
+      aggregation: ratio_of_components
+      unit: ratio
+      time_role: day_close
+      time_zone: Asia/Shanghai
+      dimension_refs:
+        - business_date@1
+        - store_group@1
+      numerator_ref: stockout_pairs@1
+      denominator_ref: eligible_pairs@1
+      limitations:
+        - NO_SUM_ACROSS_DATES
+        - MISSING_IS_NOT_ZERO
+    expect: 日末状态不可跨日直接累加。已确认两个日期同版。
+
+  - id: S06
+    at: '2026-06-09T08:50:00+08:00'
+    profile: review
+    needs:
+      - S05
+    tool: semantic.generate_query
+    version: 1
+    arguments:
+      metric_refs:
+        - stockout_rate@1
+      group_by:
+        - business_date@1
+        - store_group@1
+      business_dates:
+        - '2026-06-01'
+        - '2026-06-08'
+      time_zone: Asia/Shanghai
+      as_of: '2026-06-09T08:50:00+08:00'
+    result:
+      query_ref: q_stock_groups_08
+      release: inventory@2026.06.1
+      mapping_ref: stock_daily_mapping@1
+      grain:
+        - business_date
+        - store_group
+      units:
+        stockout_pairs: pair
+        eligible_pairs: pair
+      required_batch: stock_close_20260609
+      snapshot_group_ref: sg_stock_08
+      reason_codes:
+        - DAY_CLOSE_REQUIRED
+        - RATIO_COMPONENTS_AVAILABLE
+      limitations:
+        - NO_SUM_ACROSS_DATES
+      estimated_scan_bytes: 16384
+      expires_at: '2026-06-09T09:05:00+08:00'
+    expect: 在已绑定的试点范围内使用认证日组视图，返回可加分子和分母。
+
+  - id: S07
+    at: '2026-06-09T08:54:45+08:00'
+    profile: review
+    needs:
+      - S06
+    tool: data.query
+    version: 1
+    arguments:
+      query_ref: q_stock_groups_08
+      limits:
+        max_scan_bytes: 1048576
+        timeout_seconds: 60
+    result:
+      run_id: run_stock_08
+      query_ref: q_stock_groups_08
+      execution_id: exec_stock_08
+      dataset_ref: ds_stock_by_group@1
+      snapshot_ref: snap_stock_08
+      actual_batch: stock_close_20260609
+      grain:
+        - business_date
+        - store_group
+      columns:
+        - business_date
+        - store_group
+        - stockout_pairs
+        - eligible_pairs
+      row_count: 4
+      complete: true
+      state: READY
+      quality_refs: []
+      scanned_bytes: 16384
+      expires_at: '2026-06-10T08:50:00+08:00'
+    expect: 同一批次的 4 行完整接收。尚无质量许可。
+
+  - id: S08
+    at: '2026-06-09T08:55:00+08:00'
+    profile: review
+    needs:
+      - S07
+    tool: quality.check_readiness
+    version: 1
+    arguments:
+      snapshot_ref: snap_stock_08
+      requirement_ref: stock_source@1
+      business_dates:
+        - '2026-06-01'
+        - '2026-06-08'
+      time_zone: Asia/Shanghai
+    result:
+      quality_ref: qr_stock_source_08
+      snapshot_ref: snap_stock_08
+      requirement_ref: stock_source@1
+      metric_ref: stockout_rate@1
+      checked_at: '2026-06-09T08:55:00+08:00'
+      valid_until: '2026-06-10T08:00:00+08:00'
+      scope:
+        business_dates:
+          - '2026-06-01'
+          - '2026-06-08'
+        time_zone: Asia/Shanghai
+        store_groups:
+          - urban
+          - county
+        population_ref: pilot_stores@1
+      status: PASS
+      checks:
+        - item: source_watermark
+          required_until: '2026-06-09T00:00:00+08:00'
+          observed_until: '2026-06-09T00:00:00+08:00'
+          status: PASS
+        - item: partition_coverage
+          expected_count: 2
+          observed_count: 2
+          missing: []
+          status: PASS
+        - item: publication_coverage
+          expected_count: 4
+          observed_count: 4
+          missing: []
+          status: PASS
+        - item: closure
+          evidence_ref: stock_closure_08
+          status: PASS
+      evidence_refs:
+        - stock_closure_08
+        - stock_manifest_08
+    expect: 分别核对日期分区、组日发布单元、截止水位与日末闭合。
+
+  - id: S09
+    at: '2026-06-09T08:56:00+08:00'
+    profile: review
+    needs:
+      - S08
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_by_group@1
+      requirement_ref: stock_pairs@1
+      expected_grain:
+        - business_date
+        - store_group
+      control_refs:
+        - ctrl_store_sku_08
+    result:
+      quality_ref: qr_stock_keys_08
+      dataset_ref: ds_stock_by_group@1
+      snapshot_refs:
+        - snap_stock_08
+      requirement_ref: stock_pairs@1
+      checked_at: '2026-06-09T08:56:00+08:00'
+      valid_until: '2026-06-10T08:00:00+08:00'
+      scope_ref: pilot_stores@1
+      status: PASS
+      checks:
+        - item: grouped_rows
+          expected: 4
+          observed: 4
+          unit: row
+          status: PASS
+        - item: grouped_duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: missing_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: conflicting_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: invalid_quantities
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+      evidence_refs:
+        - qr_stock_source_08
+        - ctrl_store_sku_08
+    expect: 四个分组键与应有 200 个组合日相符。控制依据独立于汇总表。
+
+  - id: S10
+    at: '2026-06-09T08:56:10+08:00'
+    profile: review
+    needs:
+      - S09
+    tool: data.get_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_by_group@1
+    result:
+      dataset_ref: ds_stock_by_group@1
+      state: READY
+      grain:
+        - business_date
+        - store_group
+      columns:
+        - business_date
+        - store_group
+        - stockout_pairs
+        - eligible_pairs
+      row_count: 4
+      scope_ref: pilot_stores@1
+      snapshot_refs:
+        - snap_stock_08
+      quality_refs:
+        - qr_stock_source_08
+        - qr_stock_keys_08
+      expires_at: '2026-06-10T08:50:00+08:00'
+    expect: 核对可用版本、两项质量依据和两列计量。读取时另验当次权限。
+
+  - id: S11
+    at: '2026-06-09T08:57:00+08:00'
+    profile: review
+    needs:
+      - S10
+    tool: analytics.trend
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_by_group@1
+      metric_ref: stockout_rate@1
+      baseline_date: '2026-06-01'
+      current_date: '2026-06-08'
+      time_zone: Asia/Shanghai
+    result:
+      run_id: run_stock_08
+      analysis_ref: calc_stock_08
+      baseline: 0.04
+      current: 0.08
+      delta_pp: 4
+      relative_change: 1
+      limitations: []
+      evidence_refs:
+        - ds_stock_by_group@1
+    expect: 由同日总分子除以总分母计算，不取两个店组比率的均值。
+
+  - id: S12
+    at: '2026-06-09T08:58:00+08:00'
+    profile: review
+    needs:
+      - S11
+    tool: quality.validate_calculation
+    version: 1
+    arguments:
+      analysis_ref: calc_stock_08
+      requirement_ref: stock_calc@1
+      method_ref: rate_difference@1
+      basis_refs:
+        - ds_stock_by_group@1
+        - ctrl_store_sku_08
+    result:
+      quality_ref: qr_stock_calc_08
+      target:
+        analysis_ref: calc_stock_08
+        dataset_ref: ds_stock_by_group@1
+        snapshot_ref: snap_stock_08
+        metric_ref: stockout_rate@1
+      scope:
+        time_zone: Asia/Shanghai
+        business_dates:
+          - '2026-06-01'
+          - '2026-06-08'
+        purpose: operations_review
+        claim: two_day_rate_difference
+        population_ref: pilot_stores@1
+      requirement_ref: stock_calc@1
+      method_ref: rate_difference@1
+      checked_at: '2026-06-09T08:58:00+08:00'
+      valid_until: '2026-06-10T08:00:00+08:00'
+      status: PASS
+      checks:
+        - item: baseline_numerator
+          expected: 4
+          observed: 4
+          unit: pair
+          status: PASS
+        - item: baseline_denominator
+          expected: 100
+          observed: 100
+          unit: pair
+          status: PASS
+        - item: current_numerator
+          expected: 8
+          observed: 8
+          unit: pair
+          status: PASS
+        - item: current_denominator
+          expected: 100
+          observed: 100
+          unit: pair
+          status: PASS
+        - item: baseline
+          expected: 0.04
+          observed: 0.04
+          unit: ratio
+          status: PASS
+        - item: current
+          expected: 0.08
+          observed: 0.08
+          unit: ratio
+          status: PASS
+        - item: delta_pp
+          expected: 4
+          observed: 4
+          unit: pp
+          status: PASS
+        - item: relative_change
+          expected: 1
+          observed: 1
+          unit: ratio
+          status: PASS
+      evidence_refs:
+        - qr_stock_source_08
+        - qr_stock_keys_08
+        - ctrl_store_sku_08
+    expect: 独立复算 8 项，不能仅凭显示值 8% 判断门槛。
+
+  - id: S13
+    at: '2026-06-09T08:59:00+08:00'
+    profile: monitor
+    needs:
+      - S02
+      - S12
+    internal: CheckUse
+    inputs:
+      target_ref: calc_stock_08
+      scope_ref: pilot_stores@1
+      purpose: operations_review
+      predecessors:
+        - qr_stock_source_08
+        - qr_stock_keys_08
+    outputs:
+      target_ref: calc_stock_08
+      use: monitoring_evaluation
+      required_checks:
+        - stock_calc@1
+      quality_refs:
+        - qr_stock_calc_08
+      missing: []
+      decision: ALLOW
+      reason_code: REQUIRED_CHECKS_PASS
+      checked_at: '2026-06-09T08:59:00+08:00'
+      valid_until: '2026-06-09T09:15:00+08:00'
+    expect: 许可只覆盖此次分级所需的质量核对，不能用于建立工单。
+
+  - id: S14
+    at: '2026-06-09T09:00:00+08:00'
+    profile: monitor
+    needs:
+      - S13
+    tool: rule.get
+    version: 1
+    arguments:
+      rule_id: stockout_high
+      scenario: stockout_warning
+      business_at: '2026-06-09T09:00:00+08:00'
+    result:
+      rule_ref: stockout_high@1
+      state: ACTIVE
+      owner_ref: inventory_operations
+      input_contract_ref: stockout_period_pair@1
+      effective_from: '2026-06-01T00:00:00+08:00'
+      summary: 两期分母各至少 100 对，当期缺货率达到 8% 且上升至少 3 个百分点时预警
+      required_fields:
+        - baseline_count
+        - current_count
+        - current
+        - delta_pp
+    expect: 核对正式政策的输入字段和生效时点。
+
+  - id: S15
+    at: '2026-06-09T09:00:00+08:00'
+    profile: monitor
+    needs:
+      - S13
+      - S14
+    internal: BindFacts
+    inputs:
+      contract_ref: stockout_period_pair@1
+      analysis_ref: calc_stock_08
+      quality_refs:
+        - qr_stock_source_08
+        - qr_stock_keys_08
+        - qr_stock_calc_08
+    outputs:
+      facts_ref: facts_stock_0608@1
+      subject_ref: pilot_stores@1
+      baseline_count: 100
+      current_count: 100
+      current: 0.08
+      delta_pp: 4
+    expect: 计数分别来自两期合格分母。严禁把 100% 的相对变化代入百分点字段。
+
+  - id: S16
+    at: '2026-06-09T09:00:00+08:00'
+    profile: monitor
+    needs:
+      - S15
+    tool: rule.evaluate
+    version: 1
+    arguments:
+      rule_ref: stockout_high@1
+      facts_ref: facts_stock_0608@1
+      subject_ref: pilot_stores@1
+      scenario: stockout_warning
+      business_at: '2026-06-09T09:00:00+08:00'
+      mode: OFFICIAL
+    result:
+      evaluation_ref: eval_stock_0608_01
+      rule_ref: stockout_high@1
+      facts_ref: facts_stock_0608@1
+      subject_ref: pilot_stores@1
+      mode: OFFICIAL
+      status: DECIDED
+      outcome: WARNING
+      matched_clauses:
+        - Z03
+      overridden_clauses: []
+      reason_codes:
+        - HIGH_AND_RISING
+      eligible_for_execution_review: false
+      evidence_refs:
+        - calc_stock_08
+        - qr_stock_source_08
+        - qr_stock_keys_08
+        - qr_stock_calc_08
+    expect: 命中预警。不能以此直接判为允许下单。
+
+  - id: S17
+    at: '2026-06-09T09:00:01+08:00'
+    profile: monitor
+    needs:
+      - S16
+    internal: AdvanceIncident
+    inputs:
+      monitor_ref: mon_stock_day@1
+      evaluation_ref: eval_stock_0608_01
+      observation_ref: obs_stock_0608@1
+      previous_incident: null
+    outputs:
+      alert_ref: alert_stock_0608@1
+      domain_event: OPENED
+      event:
+        producer: monitoring
+        event_id: evt_stock_0608_open_01
+        event_type: alert.opened
+        event_version: 1
+        aggregate_id: alert_stock_0608
+        revision: 1
+        occurred_at: '2026-06-09T09:00:00+08:00'
+        recorded_at: '2026-06-09T09:00:01+08:00'
+        payload_ref: alert_stock_0608@1
+        cause_ref: obs_stock_0608@1
+        trace_id: trace_stock_08
+    expect: 观测、事故和待投事件同事务。重投使用原事件身份。
+
+  - id: S18
+    at: '2026-06-09T09:00:10+08:00'
+    profile: monitor
+    needs:
+      - S03
+      - S17
+    internal: MatchSubscription
+    inputs:
+      event_id: evt_stock_0608_open_01
+      subscription_ref: sub_stock_ops@1
+    outputs:
+      route_ref: route_stock_ticket@1
+      target_ref: queue_stock_review
+      audience_ref: aud_stock_ops@1
+      template_ref: stock_ticket@1
+    expect: 当前订阅有效且未静默，移交获准的独立建单流程。
+
+  - id: S19
+    at: '2026-06-09T09:00:40+08:00'
+    profile: ticket
+    needs:
+      - S18
+      - S12
+    internal: renderBody
+    inputs:
+      template_ref: stock_ticket@1
+      alert_ref: alert_stock_0608@1
+      analysis_ref: calc_stock_08
+      audience_ref: aud_stock_ops@1
+    outputs:
+      artifact_ref: ticket_stock_0608@1
+      claim_manifest_ref: claims_stock_ticket@1
+      content: 试点门店日末缺货排查。6 月 8 日营业在售的门店与 SKU 组合中有 8/100 对缺货，缺货率为 8.0%。6 月 1 日为 4/100 对，缺货率为 4.0%。增加 4.0 个百分点，相对增加 100.0%。已触发缺货预警。请核对在售清单、库存同步与可售数量，确认缺货原因。本工单仅请求排查，未发起补货。
+    expect: 正文明确为调查，禁止自动下采购单。
+
+  - id: S20
+    at: '2026-06-09T09:01:00+08:00'
+    profile: ticket
+    needs:
+      - S19
+    tool: quality.verify_evidence
+    version: 1
+    arguments:
+      artifact_ref: ticket_stock_0608@1
+      requirement_ref: stock_ticket_review@1
+      audience_ref: aud_stock_ops@1
+      claim_manifest_ref: claims_stock_ticket@1
+      evidence_refs:
+        - calc_stock_08
+        - qr_stock_calc_08
+        - eval_stock_0608_01
+        - alert_stock_0608@1
+    result:
+      quality_ref: qr_stock_ticket_08
+      artifact_ref: ticket_stock_0608@1
+      requirement_ref: stock_ticket_review@1
+      audience_ref: aud_stock_ops@1
+      claim_manifest_ref: claims_stock_ticket@1
+      checked_at: '2026-06-09T09:01:00+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      status: PASS
+      checks:
+        - item: numeric_binding
+          location_ref: ticket_summary
+          claim_id: stock_change
+          status: PASS
+          reason_code: VALUES_AND_UNITS_MATCH
+        - item: coverage
+          location_ref: ticket_body
+          status: PASS
+          reason_code: ALL_CLAIMS_COVERED
+        - item: claim_strength
+          location_ref: ticket_request
+          status: PASS
+          reason_code: INVESTIGATION_ONLY
+        - item: audience
+          location_ref: queue_stock_review
+          status: PASS
+          reason_code: APPROVED_SCOPE
+      evidence_refs:
+        - calc_stock_08
+        - qr_stock_calc_08
+        - eval_stock_0608_01
+        - alert_stock_0608@1
+    expect: 冻结正文与目标队列可见范围后再送审。
+
+  - id: S21
+    at: '2026-06-09T09:02:00+08:00'
+    profile: ticket
+    needs:
+      - S20
+    internal: CheckApproval
+    inputs:
+      approval_ref: apr_stock_ticket_01
+      artifact_ref: ticket_stock_0608@1
+      quality_ref: qr_stock_ticket_08
+      target_ref: queue_stock_review
+      audience_ref: aud_stock_ops@1
+      intent_ref: int_stock_ticket@1
+    outputs:
+      claim_ref: claim_apr_stock_ticket_01
+      action: action.create_ticket
+      max_effects: 1
+    expect: 审批还绑定责任人、项目、优先级、期限和精确请求。提交前实时核验。
+
+  - id: S22
+    at: '2026-06-09T09:05:00+08:00'
+    profile: ticket
+    needs:
+      - S21
+    tool: action.create_ticket
+    version: 1
+    arguments:
+      intent_ref: int_stock_ticket@1
+      approval_ref: apr_stock_ticket_01
+      idempotency_key: idem_stock_ticket_0608
+      artifact_ref: ticket_stock_0608@1
+      event_id: evt_stock_0608_open_01
+      project_ref: stock_operations
+      target_ref: queue_stock_review
+      audience_ref: aud_stock_ops@1
+      assignee_ref: duty_stock_ops
+      priority: HIGH
+      due_at: '2026-06-09T12:00:00+08:00'
+    result:
+      operation_id: op_stock_ticket_01
+      intent_ref: int_stock_ticket@1
+      status: SUCCEEDED
+      effect: TICKET_CREATED
+      target_ref: queue_stock_review
+      artifact_ref: ticket_stock_0608@1
+      ticket_ref: ticket_stock_0608_01
+      receipt_ref: rcpt_stock_ticket_created_01
+      confirmed_at: '2026-06-09T09:05:00+08:00'
+      pending_targets: []
+    expect: 09:02 核准后登记，09:03 仅受理，09:05 才证实目标工单存在。不能承诺补货或解决。
+
+  - id: S23
+    at: '2026-06-09T09:05:10+08:00'
+    profile: ticket
+    needs:
+      - S22
+    tool: action.get_task_status
+    version: 1
+    arguments:
+      idempotency_key: idem_stock_ticket_0608
+    result:
+      operation_id: op_stock_ticket_01
+      intent_ref: int_stock_ticket@1
+      status: SUCCEEDED
+      effect: TICKET_CREATED
+      target_ref: queue_stock_review
+      artifact_ref: ticket_stock_0608@1
+      ticket_ref: ticket_stock_0608_01
+      receipt_ref: rcpt_stock_ticket_created_01
+      confirmed_at: '2026-06-09T09:05:00+08:00'
+      pending_targets: []
+    expect: 模拟首次响应丢失后的只读核对。同一原键不能改成第二次创建。
+
+  - id: S24
+    at: '2026-06-09T09:06:00+08:00'
+    profile: monitor
+    needs:
+      - S17
+    tool: monitoring.get_alerts
+    version: 1
+    arguments:
+      monitor_ref: mon_stock_day@1
+      object_key: pilot_stores@1
+      from_at: '2026-06-09T08:55:00+08:00'
+      to_exclusive: '2026-06-09T09:01:00+08:00'
+      page_size: 20
+    result:
+      items:
+        - monitor_ref: mon_stock_day@1
+          alert_ref: alert_stock_0608@1
+          state: OPEN
+          incident_type: BUSINESS
+          severity: WARNING
+          observed_at: '2026-06-09T09:00:00+08:00'
+          event_ids:
+            - evt_stock_0608_open_01
+          evidence_refs:
+            - calc_stock_08
+            - eval_stock_0608_01
+      next_cursor: null
+    expect: 限定查询区间内只有一个开启事件。查询历史不触发通知。
+
+  - id: S25
+    at: '2026-06-09T09:07:00+08:00'
+    profile: audit
+    needs:
+      - S12
+    internal: CheckUse
+    inputs:
+      snapshot_ref: snap_stock_08
+      scope_ref: pilot_stores@1
+      sources:
+        - ds_store_sku_scope@1
+        - ds_stock_close@1
+    outputs:
+      verified_inputs:
+        - qr_scope_keys_08
+        - qr_close_keys_08
+      control_ref: ctrl_store_sku_08
+      expected_pair_days: 200
+    expect: 独立核验路径。两份明细已获授权和逐项检查，有效键、数量与权威清单一致。
+
+  - id: S26
+    at: '2026-06-09T09:08:00+08:00'
+    profile: audit
+    needs:
+      - S25
+    tool: processing.join
+    version: 1
+    arguments:
+      left_ref: ds_store_sku_scope@1
+      right_ref: ds_stock_close@1
+      kind: left
+      keys:
+        - left: business_date
+          right: business_date
+        - left: store_id
+          right: store_id
+        - left: sku_id
+          right: sku_id
+      cardinality: one_to_one
+      unmatched: reject
+      left_columns:
+        - business_date
+        - store_id
+        - sku_id
+        - store_group
+      right_columns:
+        - available_qty
+      output_grain:
+        - business_date
+        - store_id
+        - sku_id
+    result:
+      dataset_ref: ds_stock_matched@1
+      transform_ref: tr_stock_match@1
+      snapshot_refs:
+        - snap_stock_08
+      grain:
+        - business_date
+        - store_id
+        - sku_id
+      columns:
+        - business_date
+        - store_id
+        - sku_id
+        - store_group
+        - available_qty
+      row_count: 200
+      unmatched_left_rows: 0
+      unreferenced_right_rows: 0
+      controls_ref: ctrl_stock_match@1
+      state: READY
+      quality_refs: []
+    expect: 以资格清单为左侧，必须一对一全匹配。
+
+  - id: S27
+    at: '2026-06-09T09:08:30+08:00'
+    profile: audit
+    needs:
+      - S26
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_matched@1
+      requirement_ref: stock_matched_keys@1
+      expected_grain:
+        - business_date
+        - store_id
+        - sku_id
+      control_refs:
+        - ctrl_stock_match@1
+        - ctrl_store_sku_08
+    result:
+      quality_ref: qr_s26_stock_08
+      dataset_ref: ds_stock_matched@1
+      snapshot_refs:
+        - snap_stock_08
+      requirement_ref: stock_matched_keys@1
+      checked_at: '2026-06-09T09:08:30+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      scope_ref: pilot_stores@1
+      status: PASS
+      checks:
+        - item: pair_days
+          expected: 200
+          observed: 200
+          unit: row
+          status: PASS
+        - item: duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: missing_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: conflicting_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: invalid_quantities
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+      evidence_refs:
+        - ctrl_stock_match@1
+        - ctrl_store_sku_08
+        - qr_stock_source_08
+    expect: 核对新数据集、原始控制数与未匹配范围。首次检查不可沿用上一步的记录。
+
+  - id: S28
+    at: '2026-06-09T09:09:00+08:00'
+    profile: audit
+    needs:
+      - S27
+    tool: processing.transform
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_matched@1
+      output_grain:
+        - business_date
+        - store_id
+        - sku_id
+      steps:
+        - op: derive
+          formula_ref: zero_available_indicator@1
+          alias: is_stockout
+          inputs:
+            - available_qty
+    result:
+      dataset_ref: ds_stock_flags@1
+      transform_ref: tr_stock_flags@1
+      snapshot_refs:
+        - snap_stock_08
+      grain:
+        - business_date
+        - store_id
+        - sku_id
+      columns:
+        - business_date
+        - store_id
+        - sku_id
+        - store_group
+        - available_qty
+        - is_stockout
+      state: READY
+      quality_refs: []
+      input_rows: 200
+      row_count: 200
+      excluded_rows: 0
+      quarantined_rows: 0
+      collapsed_rows: 0
+      controls_ref: ctrl_stock_flags@1
+    expect: 只有明确零库存才派生指示值 1，空、负或缺行不得通过。
+
+  - id: S29
+    at: '2026-06-09T09:09:30+08:00'
+    profile: audit
+    needs:
+      - S28
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_flags@1
+      requirement_ref: stock_flags_keys@1
+      expected_grain:
+        - business_date
+        - store_id
+        - sku_id
+      control_refs:
+        - ctrl_stock_flags@1
+        - ctrl_store_sku_08
+    result:
+      quality_ref: qr_s28_stock_08
+      dataset_ref: ds_stock_flags@1
+      snapshot_refs:
+        - snap_stock_08
+      requirement_ref: stock_flags_keys@1
+      checked_at: '2026-06-09T09:09:30+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      scope_ref: pilot_stores@1
+      status: PASS
+      checks:
+        - item: pair_days
+          expected: 200
+          observed: 200
+          unit: row
+          status: PASS
+        - item: duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: missing_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: conflicting_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: invalid_quantities
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+      evidence_refs:
+        - ctrl_stock_flags@1
+        - ctrl_store_sku_08
+        - qr_stock_source_08
+    expect: 核对新数据集、原始控制数与未匹配范围。首次检查不可沿用上一步的记录。
+
+  - id: S30
+    at: '2026-06-09T09:10:00+08:00'
+    profile: audit
+    needs:
+      - S29
+    tool: processing.aggregate
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_flags@1
+      group_by:
+        - business_date
+        - store_group
+      empty_group: verified_zero
+      population_ref: calendar_store_group@1
+      proof_ref: ctrl_store_sku_08
+      measures:
+        - fn: sum
+          field: is_stockout
+          alias: stockout_pairs
+          unit: pair
+          null_policy: reject
+        - fn: count_rows
+          alias: eligible_pairs
+          unit: pair
+    result:
+      dataset_ref: ds_stock_rebuilt@1
+      transform_ref: tr_stock_groups@1
+      snapshot_refs:
+        - snap_stock_08
+      grain:
+        - business_date
+        - store_group
+      columns:
+        - business_date
+        - store_group
+        - stockout_pairs
+        - eligible_pairs
+      state: READY
+      quality_refs: []
+      input_rows: 200
+      row_count: 4
+      controls_ref: ctrl_stock_groups@1
+    expect: 四个输出分组。已证空组才允许构造零计数。
+
+  - id: S31
+    at: '2026-06-09T09:10:30+08:00'
+    profile: audit
+    needs:
+      - S30
+    tool: quality.validate_dataset
+    version: 1
+    arguments:
+      dataset_ref: ds_stock_rebuilt@1
+      requirement_ref: stock_pairs@1
+      expected_grain:
+        - business_date
+        - store_group
+      control_refs:
+        - ctrl_stock_groups@1
+        - ctrl_store_sku_08
+    result:
+      quality_ref: qr_s30_stock_08
+      dataset_ref: ds_stock_rebuilt@1
+      snapshot_refs:
+        - snap_stock_08
+      requirement_ref: stock_pairs@1
+      checked_at: '2026-06-09T09:10:30+08:00'
+      valid_until: '2026-06-09T10:00:00+08:00'
+      scope_ref: pilot_stores@1
+      status: PASS
+      checks:
+        - item: grouped_rows
+          expected: 4
+          observed: 4
+          unit: row
+          status: PASS
+        - item: duplicate_keys
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+        - item: missing_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: conflicting_store_sku_days
+          expected: 0
+          observed: 0
+          unit: pair_day
+          status: PASS
+        - item: invalid_quantities
+          expected: 0
+          observed: 0
+          unit: row
+          status: PASS
+      evidence_refs:
+        - ctrl_stock_groups@1
+        - ctrl_store_sku_08
+        - qr_stock_source_08
+    expect: 核对新数据集、原始控制数与未匹配范围。首次检查不可沿用上一步的记录。
+
+  - id: S32
+    at: '2026-06-09T09:11:00+08:00'
+    profile: audit
+    needs:
+      - S10
+      - S31
+    tool: quality.reconcile_metrics
+    version: 1
+    arguments:
+      baseline_ref: ds_stock_by_group@1
+      comparison_refs:
+        - ds_stock_rebuilt@1
+      metric_ref: stockout_rate@1
+      requirement_ref: stock_exact_by_group@1
+      alignment_ref: stock_scope_align_08
+      keys:
+        - business_date
+        - store_group
+      detail: partitions
+    result:
+      quality_ref: qr_stock_reconciled_08
+      baseline_ref: ds_stock_by_group@1
+      comparison_refs:
+        - ds_stock_rebuilt@1
+      metric_ref: stockout_rate@1
+      requirement_ref: stock_exact_by_group@1
+      alignment_ref: stock_scope_align_08
+      checked_at: '2026-06-09T09:11:00+08:00'
+      status: PASS
+      checks:
+        - item: compared_keys
+          expected: 4
+          observed: 4
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: missing_keys
+          expected: 0
+          observed: 0
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: extra_keys
+          expected: 0
+          observed: 0
+          unit: row
+          tolerance: 0
+          status: PASS
+        - item: different_cells
+          expected: 0
+          observed: 0
+          unit: cell
+          tolerance: 0
+          status: PASS
+        - item: d01_urban_stockout
+          expected: 2
+          observed: 2
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d01_urban_eligible
+          expected: 60
+          observed: 60
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d01_county_stockout
+          expected: 2
+          observed: 2
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d01_county_eligible
+          expected: 40
+          observed: 40
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d08_urban_stockout
+          expected: 5
+          observed: 5
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d08_urban_eligible
+          expected: 60
+          observed: 60
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d08_county_stockout
+          expected: 3
+          observed: 3
+          unit: pair
+          tolerance: 0
+          status: PASS
+        - item: d08_county_eligible
+          expected: 40
+          observed: 40
+          unit: pair
+          tolerance: 0
+          status: PASS
+      evidence_refs:
+        - ds_stock_by_group@1
+        - ds_stock_rebuilt@1
+        - qr_stock_keys_08
+        - qr_s30_stock_08
+        - ctrl_store_sku_08
+        - stock_scope_align_08
+    expect: 验收方按键逐项核对。两条生产路径保留独立版本，原事故和工单不重开。

@@ -1,0 +1,377 @@
+service: knowledge
+tools:
+  - name: knowledge.search
+    version: 1
+    phase: P1
+    operation: read
+    module: KNOW-03
+    description: 在指定可知时点和获准来源内检索文档、方法或已审核案例
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [query, kind, known_at]
+      properties:
+        query: &term {type: string, minLength: 1, maxLength: 256, pattern: '\S'}
+        kind: &kind {type: string, enum: [document, methodology, case]}
+        known_at: &time {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+        domain_ref: &ref {type: string, minLength: 1, maxLength: 192, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:@-]*$'}
+        object_ref: *ref
+        window: &window
+          type: object
+          additionalProperties: false
+          required: [start, end_exclusive, time_zone]
+          properties:
+            start: *time
+            end_exclusive: *time
+            time_zone: {type: string, minLength: 1, maxLength: 80}
+        source_refs: &refs {type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: *ref}
+        limit: &limit {type: integer, minimum: 1, maximum: 50}
+        cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [hits, coverage, limitations]
+      properties:
+        hits:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [document_ref, source_ref, kind, title, summary, reasons, known_from]
+            properties:
+              document_ref: *ref
+              source_ref: *ref
+              kind: *kind
+              title: *term
+              summary: &note {type: string, minLength: 1, maxLength: 600, pattern: '\S'}
+              reasons:
+                type: array
+                minItems: 1
+                uniqueItems: true
+                items: {type: string, enum: [exact_id, object, keyword, semantic, authority, window]}
+              known_from: *time
+              citation_ref: *ref
+        coverage: &coverage
+          type: object
+          additionalProperties: false
+          required: [sources, through]
+          properties:
+            sources: {type: array, maxItems: 50, uniqueItems: true, items: *ref}
+            through: {type: [string, "null"], format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+            gaps: {type: array, maxItems: 50, items: *note}
+        next_cursor: *cursor
+        limitations: &limits {type: array, maxItems: 50, items: *note}
+    example:
+      arguments:
+        query: 支付页灰度配置
+        kind: document
+        object_ref: checkout_page
+        known_at: "2026-06-09T09:00:00+08:00"
+        source_refs: [release_register]
+        limit: 5
+      result:
+        hits:
+          - document_ref: doc_pay_release@1
+            source_ref: release_register
+            kind: document
+            title: 支付页发布台账
+            summary: A 渠道移动端 20% 配置
+            reasons: [object, keyword, authority]
+            known_from: "2026-06-08T10:10:00+08:00"
+            citation_ref: cit_pay_release_1_row7
+        coverage: {sources: [release_register], through: "2026-06-09T09:00:00+08:00"}
+        limitations: [仅检索发布台账，尚未核实实际触达]
+    errors: [ACCESS_DENIED, SCOPE_UNRESOLVED, INDEX_NOT_READY, CURSOR_INVALID]
+  - name: knowledge.retrieve_document
+    version: 1
+    phase: P1
+    operation: read
+    module: KNOW-04
+    description: 取指定版本的获准片段和必要上下文，保持原始定位与证据类型
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [document_ref, known_at, context_chars]
+      properties:
+        document_ref: *ref
+        section_ref: *ref
+        citation_ref: *ref
+        known_at: *time
+        context_chars: {type: integer, minimum: 0, maximum: 2000}
+      oneOf:
+        - required: [section_ref]
+        - required: [citation_ref]
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [document_ref, source_ref, known_from, passages, limitations]
+      properties:
+        document_ref: *ref
+        source_ref: *ref
+        known_from: *time
+        valid_from: *time
+        valid_to_exclusive: *time
+        passages:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [citation_ref, locator, quote, context, evidence_kind, truncated]
+            properties:
+              citation_ref: *ref
+              locator: *term
+              quote: {type: string, minLength: 1, maxLength: 4000}
+              context: {type: string, maxLength: 2000}
+              evidence_kind: &evidence {type: string, enum: [plan, configuration, observation, claim, method, case]}
+              truncated: {type: boolean}
+        limitations: *limits
+    example:
+      arguments:
+        document_ref: doc_pay_release@1
+        citation_ref: cit_pay_release_1_row7
+        known_at: "2026-06-09T09:00:00+08:00"
+        context_chars: 100
+      result:
+        document_ref: doc_pay_release@1
+        source_ref: release_register
+        known_from: "2026-06-08T10:10:00+08:00"
+        valid_from: "2026-06-08T10:00:00+08:00"
+        passages:
+          - citation_ref: cit_pay_release_1_row7
+            locator: 支付页配置表第 7 行
+            quote: 渠道 A，移动端，灰度 20%
+            context: 列头为渠道、终端、配置覆盖，非用户曝光
+            evidence_kind: configuration
+            truncated: false
+        limitations: [不可据此计算曝光人数]
+    errors: [REFERENCE_UNAVAILABLE, CITATION_MISMATCH, CONTEXT_INCOMPLETE, SOURCE_UNVERIFIABLE]
+  - name: knowledge.get_business_context
+    version: 1
+    phase: P1
+    operation: read
+    module: KNOW-05
+    description: 汇集一个对象在业务时点的有据陈述，保留来源分歧和缺项
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [object_ref, business_at, known_at, fact_kinds]
+      properties:
+        object_ref: *ref
+        business_at: *time
+        known_at: *time
+        fact_kinds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: *ref}
+        scope_ref: *ref
+        cursor: *cursor
+        limit: *limit
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [object_ref, facts, conflicts, coverage, limitations]
+      properties:
+        object_ref: *ref
+        facts:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [fact_ref, fact_kind, evidence_kind, statement, scope_ref, citation_refs, known_from]
+            properties:
+              fact_ref: *ref
+              fact_kind: *ref
+              evidence_kind: *evidence
+              statement: *note
+              scope_ref: *ref
+              citation_refs: *refs
+              known_from: *time
+              conflict_group: *ref
+        conflicts: &conflicts
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [group, citation_refs, field, resolution]
+            properties:
+              group: *ref
+              citation_refs: {type: array, minItems: 2, maxItems: 50, uniqueItems: true, items: *ref}
+              field: *ref
+              resolution: {type: string, enum: [pending_owner_review, resolved]}
+              resolution_ref: *ref
+            if: {properties: {resolution: {const: resolved}}}
+            then: {required: [resolution_ref]}
+            else: {not: {required: [resolution_ref]}}
+        coverage: *coverage
+        limitations: *limits
+        next_cursor: *cursor
+    example:
+      arguments:
+        object_ref: inventory_pilot
+        business_at: "2026-06-08T23:59:00+08:00"
+        known_at: "2026-06-09T09:00:00+08:00"
+        fact_kinds: [inventory_hold]
+      result:
+        object_ref: inventory_pilot
+        facts:
+          - fact_ref: fact_stock_hold_08@1
+            fact_kind: inventory_hold
+            evidence_kind: configuration
+            statement: 城市组部分门店登记了临时锁库配置
+            scope_ref: urban_hold_subset@1
+            citation_refs: [cit_stock_ops_08_row3]
+            known_from: "2026-06-08T21:05:00+08:00"
+        conflicts: []
+        coverage: {sources: [stock_change_log], through: "2026-06-09T09:00:00+08:00"}
+        limitations: [配置记录不能证明缺货由锁库造成]
+    errors: [ACCESS_DENIED, SCOPE_UNRESOLVED, CONTEXT_INCOMPLETE, CURSOR_INVALID]
+  - name: knowledge.get_event_history
+    version: 1
+    phase: P1
+    operation: read
+    module: KNOW-05
+    description: 按业务窗口和知识可见时点回看事件修订，区分计划、配置和实际行为
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [object_ref, event_types, window, known_at, include_planned]
+      properties:
+        object_ref: *ref
+        event_types: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: *ref}
+        window: *window
+        known_at: *time
+        include_planned: {type: boolean}
+        cursor: *cursor
+        limit: *limit
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [events, conflicts, coverage, limitations]
+      properties:
+        events:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [source_event_ref, event_kind, known_from, scope, document_ref, citation_ref]
+            properties:
+              source_event_ref: *ref
+              event_kind: {type: string, enum: [plan, configuration, observation, cancellation]}
+              effective_from: *time
+              effective_to_exclusive: *time
+              occurred_at: *time
+              effective_date: {type: string, format: date}
+              time_zone: {type: string, minLength: 1, maxLength: 80}
+              known_from: *time
+              scope:
+                type: object
+                additionalProperties: false
+                properties:
+                  scope_ref: *ref
+                  channel: *ref
+                  client: *ref
+                  configured_fraction: {type: number, minimum: 0, maximum: 1}
+                anyOf:
+                  - required: [scope_ref]
+                  - required: [channel, client]
+              document_ref: *ref
+              citation_ref: *ref
+              conflict_group: *ref
+            oneOf:
+              - required: [effective_from]
+                not: {anyOf: [{required: [occurred_at]}, {required: [effective_date]}, {required: [time_zone]}]}
+              - required: [occurred_at]
+                not: {anyOf: [{required: [effective_from]}, {required: [effective_to_exclusive]}, {required: [effective_date]}, {required: [time_zone]}]}
+              - required: [effective_date, time_zone]
+                not: {anyOf: [{required: [effective_from]}, {required: [effective_to_exclusive]}, {required: [occurred_at]}]}
+        conflicts: *conflicts
+        coverage: *coverage
+        limitations: *limits
+        next_cursor: *cursor
+    example:
+      arguments:
+        object_ref: checkout_page
+        event_types: [release]
+        window:
+          start: "2026-06-08T00:00:00+08:00"
+          end_exclusive: "2026-06-09T00:00:00+08:00"
+          time_zone: Asia/Shanghai
+        known_at: "2026-06-09T09:00:00+08:00"
+        include_planned: false
+      result:
+        events:
+          - source_event_ref: pay_rollout_0608@1
+            event_kind: configuration
+            effective_from: "2026-06-08T10:00:00+08:00"
+            known_from: "2026-06-08T10:10:00+08:00"
+            scope: {channel: A, client: mobile, configured_fraction: 0.20}
+            document_ref: doc_pay_release@1
+            citation_ref: cit_pay_release_1_row7
+            conflict_group: pay_coverage_0608
+        conflicts:
+          - group: pay_coverage_0608
+            citation_refs: [cit_pay_release_1_row7, cit_pay_digest_1_p2]
+            field: rollout_scope
+            resolution: pending_owner_review
+        coverage:
+          sources: [release_register, daily_brief]
+          through: "2026-06-09T09:00:00+08:00"
+        limitations:
+          - 配置记录不含真实曝光
+          - 简报与发布台账对覆盖范围的陈述不一致
+    errors: [ACCESS_DENIED, WINDOW_MISMATCH, SCOPE_UNRESOLVED, CURSOR_INVALID]
+  - name: knowledge.publish_case
+    version: 1
+    phase: P2
+    operation: write
+    module: KNOW-06
+    description: 在获准范围内登记已审核案例，分别报告持久化与可检索状态
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [case_ref, approval_ref, content_digest, audience_ref, valid_from, valid_to_exclusive, idempotency_key]
+      properties:
+        case_ref: *ref
+        approval_ref: *ref
+        content_digest: &digest {type: string, pattern: '^[a-f0-9]{64}$'}
+        audience_ref: *ref
+        valid_from: *time
+        valid_to_exclusive: *time
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [case_ref, document_ref, publication_ref, content_digest, audience_ref, valid_from, valid_to_exclusive, index_state, provenance_ref]
+      properties:
+        case_ref: *ref
+        document_ref: *ref
+        publication_ref: *ref
+        content_digest: *digest
+        audience_ref: *ref
+        valid_from: *time
+        valid_to_exclusive: *time
+        index_state: {type: string, enum: [PENDING, SEARCHABLE, QUARANTINED]}
+        provenance_ref: *ref
+    example:
+      arguments:
+        case_ref: case_budget_aug@1
+        approval_ref: apr_budget_case_01
+        content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+        audience_ref: aud_campaign_review@1
+        valid_from: "2026-09-10T09:00:00+08:00"
+        valid_to_exclusive: "2026-12-01T00:00:00+08:00"
+        idempotency_key: publish_budget_case_01
+      result:
+        case_ref: case_budget_aug@1
+        document_ref: doc_budget_review@1
+        publication_ref: publication_budget_01
+        content_digest: 3d708097cb068312ea19de929690b406a4eb1d113caa90937789643ca1c53b48
+        audience_ref: aud_campaign_review@1
+        valid_from: "2026-09-10T09:00:00+08:00"
+        valid_to_exclusive: "2026-12-01T00:00:00+08:00"
+        index_state: PENDING
+        provenance_ref: prov_budget_review@1
+    errors: [ACCESS_DENIED, CANDIDATE_INVALID, APPROVAL_MISMATCH, REFERENCE_EXPIRED, IDEMPOTENCY_CONFLICT]

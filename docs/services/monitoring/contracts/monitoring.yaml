@@ -1,0 +1,419 @@
+service: monitoring
+tools:
+  - name: monitoring.create_monitor
+    version: 1
+    phase: P1
+    operation: write
+    module: MON-01
+    description: 登记获准的观测定义和业务窗口切换点，不自动激活或发送
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [definition_ref, expected_monitor_ref, first_business_date, approval_ref, idempotency_key]
+      properties:
+        definition_ref: &ref {type: string, minLength: 1, maxLength: 256, pattern: '^\S+$'}
+        expected_monitor_ref: &nullable_ref {type: [string, "null"], minLength: 1, maxLength: 256, pattern: '^\S+$'}
+        first_business_date: &date {type: string, format: date}
+        approval_ref: *ref
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, state, first_business_date]
+      properties:
+        run_id: *ref
+        monitor_ref: *ref
+        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED]}
+        first_business_date: *date
+    example:
+      arguments:
+        definition_ref: def_stock_day@1
+        expected_monitor_ref: null
+        first_business_date: "2026-06-01"
+        approval_ref: apr_stock_monitor_register_01
+        idempotency_key: idem_stock_monitor_register_01
+      result:
+        monitor_ref: mon_stock_day@1
+        state: IN_REVIEW
+        first_business_date: "2026-06-01"
+    errors: [ACCESS_DENIED, APPROVAL_INVALID, INVALID_DEFINITION, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, BUDGET_EXCEEDED]
+
+  - name: monitoring.subscribe_event
+    version: 1
+    phase: P1
+    operation: write
+    module: MON-05
+    description: 绑定精确监控版本、获准事件和目标模板，独立登记订阅
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, expected_subscription_ref, event_types, route_ref, audience_ref, template_ref, valid_from, valid_until, approval_ref, idempotency_key]
+      properties:
+        monitor_ref: *ref
+        expected_subscription_ref: *nullable_ref
+        event_types: &events
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, enum: [OPENED, ACKNOWLEDGED, ESCALATED, REMINDED, RESOLVED, CLOSED, CORRECTED, RETRACTED]}
+        route_ref: *ref
+        audience_ref: *ref
+        template_ref: *ref
+        valid_from: &instant {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'}
+        valid_until: *instant
+        approval_ref: *ref
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [subscription_ref, monitor_ref, event_types, state, valid_from, valid_until]
+      properties:
+        run_id: *ref
+        subscription_ref: *ref
+        monitor_ref: *ref
+        event_types: *events
+        state: {type: string, enum: [IN_REVIEW, APPROVED, ACTIVE]}
+        valid_from: *instant
+        valid_until: *instant
+    example:
+      arguments:
+        monitor_ref: mon_stock_day@1
+        expected_subscription_ref: null
+        event_types: [OPENED]
+        route_ref: route_stock_ticket@1
+        audience_ref: aud_stock_ops@1
+        template_ref: stock_ticket@1
+        valid_from: "2026-06-01T00:00:00+08:00"
+        valid_until: "2026-07-01T00:00:00+08:00"
+        approval_ref: sub_auth_stock@1
+        idempotency_key: idem_stock_sub_01
+      result:
+        subscription_ref: sub_stock_ops@1
+        monitor_ref: mon_stock_day@1
+        event_types: [OPENED]
+        state: ACTIVE
+        valid_from: "2026-06-01T00:00:00+08:00"
+        valid_until: "2026-07-01T00:00:00+08:00"
+    errors: [ACCESS_DENIED, APPROVAL_INVALID, INVALID_DEFINITION, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REFERENCE_EXPIRED]
+
+  - name: monitoring.disable_monitor
+    version: 1
+    phase: P1
+    operation: write
+    module: MON-01
+    description: 按预期生效状态停用指定版本，列出仍需交接和对账的事项
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, expected_state, reason, handoff_ref, approval_ref, idempotency_key]
+      properties:
+        monitor_ref: *ref
+        expected_state: {type: string, const: ACTIVE}
+        reason: {type: string, minLength: 1, maxLength: 512}
+        handoff_ref: *ref
+        approval_ref: *ref
+        idempotency_key: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, state, disabled_at, open_incidents, pending_operations]
+      properties:
+        run_id: *ref
+        monitor_ref: *ref
+        state: {type: string, enum: [RETIRED, REVOKED]}
+        disabled_at: *instant
+        open_incidents: &count {type: integer, minimum: 0}
+        pending_operations: *count
+    example:
+      arguments:
+        monitor_ref: mon_stock_day@1
+        expected_state: ACTIVE
+        reason: 试点观察期结束并移交未结事项
+        handoff_ref: handoff_stock_0701
+        approval_ref: apr_stock_retire_01
+        idempotency_key: idem_stock_retire_01
+      result:
+        monitor_ref: mon_stock_day@1
+        state: RETIRED
+        disabled_at: "2026-07-01T00:00:00+08:00"
+        open_incidents: 0
+        pending_operations: 0
+    errors: [ACCESS_DENIED, APPROVAL_INVALID, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT]
+
+  - name: monitoring.detect_anomaly
+    version: 1
+    phase: P1
+    operation: compute
+    module: MON-03
+    description: 使用获准的历史序列和检测参数计算偏离及参考带，不生成事故
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, metric_ref, detector_ref, object_key, history_end_exclusive, current_date, time_zone]
+      properties:
+        dataset_ref: *ref
+        metric_ref: *ref
+        detector_ref: *ref
+        object_key: *ref
+        history_end_exclusive: *date
+        current_date: *date
+        time_zone: *ref
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [detection_ref, status, usable_points, evidence_refs]
+      properties:
+        run_id: *ref
+        detection_ref: *ref
+        status: {type: string, enum: [ASSESSED, INSUFFICIENT_HISTORY, ZERO_SCALE]}
+        usable_points: *count
+        score: {type: number}
+        direction: {type: string, enum: [LOW, HIGH, WITHIN_BAND]}
+        band:
+          type: object
+          additionalProperties: false
+          required: [lower, upper, unit]
+          properties:
+            lower: {type: number}
+            upper: {type: number}
+            unit: {type: string, enum: [ratio, pp, count, fen]}
+        evidence_refs: &evidence {type: array, items: *ref, minItems: 1, maxItems: 128, uniqueItems: true}
+      if: {properties: {status: {const: ASSESSED}}}
+      then: {required: [score, direction, band], properties: {usable_points: {minimum: 1}}}
+      else: {properties: {score: false, direction: false, band: false}}
+    example:
+      arguments:
+        dataset_ref: ds_paid_eight_mondays@1
+        metric_ref: paid_conversion@3
+        detector_ref: comparable_weekdays@1
+        object_key: all_valid_visitors
+        history_end_exclusive: "2026-06-08"
+        current_date: "2026-06-08"
+        time_zone: Asia/Shanghai
+      result:
+        detection_ref: det_paid_0608_01
+        status: ASSESSED
+        usable_points: 8
+        score: -8.9932101263546
+        direction: LOW
+        band: {lower: 0.0933283, upper: 0.1066717, unit: ratio}
+        evidence_refs: [ds_paid_eight_mondays@1, qr_paid_history_01]
+    errors: [ACCESS_DENIED, QUALITY_BLOCKED, REFERENCE_EXPIRED, SERIES_INCOMPATIBLE, BUDGET_EXCEEDED]
+
+  - name: monitoring.get_alerts
+    version: 1
+    phase: P1
+    operation: read
+    module: MON-04
+    description: 按当前权限查询指定对象与范围内可见的事故修订和事件
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, object_key, from_at, to_exclusive]
+      properties:
+        monitor_ref: *ref
+        object_key: *ref
+        from_at: *instant
+        to_exclusive: *instant
+        state: &alert_state {type: string, enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED, RETRACTED]}
+        cursor: *ref
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        run_id: *ref
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [monitor_ref, alert_ref, state, incident_type, observed_at, event_ids]
+            properties:
+              monitor_ref: *ref
+              alert_ref: *ref
+              state: *alert_state
+              incident_type: {type: string, enum: [BUSINESS, DATA_QUALITY]}
+              severity: {type: string, enum: [WARNING, CRITICAL]}
+              observed_at: *instant
+              event_ids: {type: array, items: *ref, maxItems: 100, uniqueItems: true}
+              evidence_refs: *evidence
+            if: {properties: {incident_type: {const: DATA_QUALITY}}}
+            then: {properties: {severity: false}}
+            else:
+              if: {properties: {state: {enum: [OPEN, ACKNOWLEDGED]}}}
+              then: {required: [severity]}
+        next_cursor: *nullable_ref
+    example:
+      arguments:
+        monitor_ref: mon_stock_day@1
+        object_key: pilot_stores@1
+        from_at: "2026-06-09T08:55:00+08:00"
+        to_exclusive: "2026-06-09T09:01:00+08:00"
+        page_size: 20
+      result:
+        items:
+          - monitor_ref: mon_stock_day@1
+            alert_ref: alert_stock_0608@1
+            state: OPEN
+            incident_type: BUSINESS
+            severity: WARNING
+            observed_at: "2026-06-09T09:00:00+08:00"
+            event_ids: [evt_stock_0608_open_01]
+            evidence_refs: [calc_stock_08, eval_stock_0608_01]
+        next_cursor: null
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, VERSION_CONFLICT]
+
+  - name: monitoring.get_metric_status
+    version: 1
+    phase: P1
+    operation: read
+    module: MON-02
+    description: 查询指定业务窗在给定可知时点的完整性、业务等级和关联事故
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, object_key, business_date]
+      properties:
+        monitor_ref: *ref
+        object_key: *ref
+        business_date: *date
+        as_of: *instant
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [monitor_ref, business_date, time_zone, window_status]
+      properties:
+        run_id: *ref
+        monitor_ref: *ref
+        business_date: *date
+        time_zone: *ref
+        observation_ref: *ref
+        window_status: {type: string, enum: [NOT_RUN, WAITING_DATA, QUALITY_BLOCKED, INCOMPARABLE, INSUFFICIENT_BASE, EVALUATION_FAILED, EVALUATED]}
+        metric_ref: *ref
+        snapshot_ref: *ref
+        baseline: {type: [number, "null"]}
+        current: {type: [number, "null"]}
+        delta_pp: {type: [number, "null"]}
+        relative_change: {type: [number, "null"]}
+        evaluation_ref: *ref
+        severity: {type: [string, "null"], enum: [WARNING, CRITICAL, WATCH, NORMAL, null]}
+        reason_code: *ref
+        alert_ref: *ref
+        alert_state: *alert_state
+        event_id: *ref
+        quality_alert_ref: *ref
+        evidence_refs: *evidence
+      dependentRequired:
+        alert_ref: [alert_state]
+        alert_state: [alert_ref]
+        event_id: [alert_ref, alert_state]
+      if: {properties: {window_status: {const: EVALUATED}}}
+      then:
+        required: [observation_ref, metric_ref, evaluation_ref, severity, evidence_refs]
+        properties: {severity: {type: string}}
+      else:
+        required: [reason_code]
+        properties:
+          current: {type: "null"}
+          delta_pp: {type: "null"}
+          relative_change: {type: "null"}
+          severity: {type: "null"}
+          event_id: false
+    example:
+      arguments:
+        monitor_ref: mon_paid_day@1
+        object_key: all_valid_visitors
+        business_date: "2026-06-08"
+        as_of: "2026-06-09T08:20:00+08:00"
+      result:
+        monitor_ref: mon_paid_day@1
+        business_date: "2026-06-08"
+        time_zone: Asia/Shanghai
+        observation_ref: obs_paid_0608@1
+        snapshot_ref: snap_paid_41
+        window_status: QUALITY_BLOCKED
+        reason_code: PARTITION_MISSING
+        current: null
+        delta_pp: null
+        relative_change: null
+        severity: null
+        quality_alert_ref: alert_paid_source_0608@1
+        evidence_refs: [qr_paid_source_41]
+    errors: [ACCESS_DENIED, REFERENCE_EXPIRED, VERSION_CONFLICT]
+
+  - name: monitoring.detect_change_point
+    version: 1
+    phase: P2
+    operation: compute
+    module: MON-03
+    description: 在可比序列上评估持续变化，返回候选分段而不推断原因
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [dataset_ref, metric_ref, object_key, method_ref, start_date, end_exclusive, time_zone, min_segment_days, penalty]
+      properties:
+        dataset_ref: *ref
+        metric_ref: *ref
+        object_key: *ref
+        method_ref: *ref
+        start_date: *date
+        end_exclusive: *date
+        time_zone: *ref
+        min_segment_days: {type: integer, minimum: 1}
+        penalty: {type: number, minimum: 0}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [detection_ref, status, usable_points, evidence_refs]
+      properties:
+        run_id: *ref
+        detection_ref: *ref
+        status: {type: string, enum: [CANDIDATE, NO_CHANGE, INSUFFICIENT_HISTORY]}
+        usable_points: *count
+        change_date: *date
+        before_level: {type: number}
+        after_level: {type: number}
+        before_days: {type: integer, minimum: 1}
+        after_days: {type: integer, minimum: 1}
+        level_difference: {type: number}
+        limitations: {type: array, uniqueItems: true, maxItems: 32, items: *ref}
+        unit: {type: string, enum: [ratio, pp, count, fen]}
+        loss_reduction: {type: number, minimum: 0}
+        evidence_refs: *evidence
+      if: {properties: {status: {const: CANDIDATE}}}
+      then:
+        required: [change_date, before_level, after_level, before_days, after_days, level_difference, unit, loss_reduction, limitations]
+        properties: {usable_points: {minimum: 2}, loss_reduction: {exclusiveMinimum: 0}}
+      else:
+        properties: {change_date: false, before_level: false, after_level: false, before_days: false, after_days: false, level_difference: false, unit: false}
+        if: {properties: {status: {const: INSUFFICIENT_HISTORY}}}
+        then: {properties: {loss_reduction: false}}
+    example:
+      arguments:
+        dataset_ref: ds_paid_residual_16d@1
+        metric_ref: paid_conversion@3
+        object_key: all_valid_visitors
+        method_ref: single_break_sse@1
+        start_date: "2026-06-01"
+        end_exclusive: "2026-06-17"
+        time_zone: Asia/Shanghai
+        min_segment_days: 7
+        penalty: 4
+      result:
+        detection_ref: det_paid_break_01
+        status: CANDIDATE
+        usable_points: 16
+        change_date: "2026-06-09"
+        before_level: 0
+        after_level: -1.5
+        before_days: 8
+        after_days: 8
+        level_difference: -1.5
+        limitations: [CANDIDATE_ONLY, NOT_CAUSAL]
+        unit: pp
+        loss_reduction: 9
+        evidence_refs: [ds_paid_residual_16d@1, qr_paid_residual_01]
+    errors: [ACCESS_DENIED, QUALITY_BLOCKED, REFERENCE_EXPIRED, SERIES_INCOMPATIBLE, BUDGET_EXCEEDED]
