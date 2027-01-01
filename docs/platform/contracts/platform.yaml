@@ -37,7 +37,7 @@ events:
         revision: &revision {type: integer, minimum: 1}
         reason_code: &code {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
         wait_id: *ref
-    consumers: [action, monitoring, memory]
+    consumers: [ACT-02, MON-05, CP05]
 
   - type: platform.definition.activated
     version: 1
@@ -60,7 +60,7 @@ events:
         effective_from: &clock {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'}
         effective_to: *clock
         reason_code: *code
-    consumers: &allDomains [data, semantic, rule, processing, analytics, visualization, knowledge, quality, monitoring, decision, action, memory]
+    consumers: [DATA-01, SEMANTIC-01, RUL-02, PROCESSING-01, ANA-01, VIS-01, KNOW-01, QUALITY-01, MON-01, DEC-01, ACT-01, CP02]
 
   - type: platform.definition.retired
     version: 1
@@ -68,7 +68,7 @@ events:
     description: 定义版本进入 RETIRED。不再给新任务绑定，在途运行按兼容范围核实
     ordering_key: definition_key
     payload: *definitionPayload
-    consumers: *allDomains
+    consumers: [DATA-01, SEMANTIC-01, RUL-02, PROCESSING-01, ANA-01, VIS-01, KNOW-01, QUALITY-01, MON-01, DEC-01, ACT-01, CP02, CP03]
 
   - type: platform.definition.revoked
     version: 1
@@ -76,7 +76,7 @@ events:
     description: 定义版本进入 REVOKED。相关消费和执行立即停止
     ordering_key: definition_key
     payload: *definitionPayload
-    consumers: *allDomains
+    consumers: [DATA-01, SEMANTIC-01, RUL-02, PROCESSING-01, ANA-01, VIS-01, KNOW-01, QUALITY-01, MON-01, DEC-01, ACT-01, QUALITY-06, MEM-06, CP02, CP03, CP06]
 
   - type: platform.grant.revoked
     version: 1
@@ -94,7 +94,7 @@ events:
         scope_ref: *ref
         revoked_at: *clock
         reason_code: *code
-    consumers: *allDomains
+    consumers: [DATA-05, SEMANTIC-06, RUL-04, PROCESSING-05, ANA-06, VIS-06, KNOW-06, QUALITY-06, MON-05, DEC-06, ACT-06, MEM-01, MEM-06, CP06, CP07, CP08]
 
   - type: platform.resource.invalidated
     version: 1
@@ -112,7 +112,7 @@ events:
         invalidation_rev: *revision
         root_event_id: *ref
         reason_code: *code
-    consumers: *allDomains
+    consumers: [DATA-05, SEMANTIC-05, RUL-03, PROCESSING-05, ANA-06, VIS-06, KNOW-06, QUALITY-06, MON-06, DEC-06, ACT-06, MEM-06, CP03, CP08]
 
   - type: platform.erasure.requested
     version: 1
@@ -129,7 +129,7 @@ events:
         target_refs: &refs {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: *ref}
         scope_ref: *ref
         respond_by: *clock
-    consumers: *allDomains
+    consumers: [DATA-05, SEMANTIC-01, RUL-04, PROCESSING-05, ANA-06, VIS-06, KNOW-06, QUALITY-06, MON-06, DEC-06, ACT-06, MEM-06, CP07, CP08]
 
 tools:
   - name: platform.list_refs
@@ -171,7 +171,7 @@ tools:
               name: *ref
               version: *revision
               owner_service: *service
-              activation_state: {enum: [ACTIVE, RETIRED]}
+              activation_state: {const: ACTIVE}
               title: {type: string, minLength: 1, maxLength: 256}
               effective_from: *clock
               effective_to: *clock

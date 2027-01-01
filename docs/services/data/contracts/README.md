@@ -63,7 +63,7 @@ P0 v1 · 算 · [DATA-03 读取执行与快照](../capabilities/query-executor.m
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 关键输入 | 已绑定时间窗和参数的 `query_ref`、可收紧的预算。`query_ref` 是 `result` 类引用，只能来自 `semantic.generate_query` 的输出 |
-| 输出和使用边界 | 精确结果版本、实际结构与范围、快照和执行记录。变更已绑定的时间范围需要新的计划 |
+| 输出和使用边界 | 精确结果版本、实际结构与范围、快照和执行记录。变更已绑定的时间范围需要新的计划。计划绑定[控制量用途的取数模板](#source-controls)时，另返回源表控制总量 `controls_ref` 与 `controls` |
 | 入口及依赖 | [DATA-03](../capabilities/query-executor.md) → 02、05、06。入口先经 `CheckUse` 核对来源的使用许可 |
 | Skill 与直调 | [`metric-query`](../../../skills/README.md#S01) 或获准的已绑定计划 |
 | 交付要求 | 完整正式结果引用、实际快照、执行身份和结构。`quality_refs` 可暂为空。`async_capable`，期限内未完成或终态未知时返回[挂起结果](#async) |
@@ -208,12 +208,39 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 | `data.list_sources` | `sync` | `domain_ref` 为 `definition`，类别 `semantic.domain` | 无 |
 | `data.search_tables` | `sync` | `source_ref` 为 `definition`，类别 `data.source` | 无 |
 | `data.get_schema` | `sync` | `object_ref` 为 `definition`，类别 `data.object` | `SCHEMA_CHANGED` |
-| `data.query` | `async_capable` | `query_ref` 为 `result`，来源 `semantic.generate_query` | `PLAN_EXPIRED`、`SCHEMA_CHANGED`、`SNAPSHOT_UNAVAILABLE`、`SNAPSHOT_MISMATCH`、`GRAIN_UNSUPPORTED`、`UNSAFE_JOIN` |
+| `data.query` | `async_capable` | `query_ref` 为 `result`，来源 `semantic.generate_query`。输出可选 `controls_ref`，见[源表控制总量](#source-controls) | `PLAN_EXPIRED`、`SCHEMA_CHANGED`、`SNAPSHOT_UNAVAILABLE`、`SNAPSHOT_MISMATCH`、`GRAIN_UNSUPPORTED`、`UNSAFE_JOIN` |
 | `data.get_dataset` | `sync` | `dataset_ref` 为 `result`，来源是 `data.query`、`data.read_file` 和六个加工工具 | 无 |
 | `data.get_lineage` | `sync` | `dataset_ref` 为 `result`。`asset_ref` 为 `definition`，类别 `data.asset` | `LINEAGE_UNAVAILABLE` |
 | `data.read_file` | `async_capable` | `file_ref`、`parse_profile_ref` 为 `definition`，类别 `data.file`、`data.parse_profile` | `FILE_FORMAT_INVALID`、`SCHEMA_CHANGED` |
 
 `definition` 类引用的获准版本用 [`platform.list_refs`](../../../platform/contracts/README.md#platform-tools) 按类别发现。来源和物理对象也可以用 `data.list_sources`、`data.search_tables` 按条件检索，这两个工具返回的 `source_ref`、`object_ref`、`asset_ref` 同样是登记定义，不是运行时结果。本服务登记的类别还有 `data.query_template` 与 `data.dataset_space`，分别供 `semantic.generate_query` 和 `processing.create_dataset` 使用。分页统一用 `limit` 与 `cursor`。
+
+<a id="source-controls"></a>
+
+### 源表控制总量
+
+质量复核要求独立控制量优先取源表控制总量、独立计算或已批准基准。加工工具输出的 `controls_ref` 与被检结果出自同一条变换路径，只能证明变换前后守恒。`data.query` 提供加工之外的另一条路径。
+
+| 项目 | 约定 |
+| --- | --- |
+| 怎样取得 | 数仓负责人把控制量取数登记为[取数模板](../capabilities/query-planner.md#planning)，模板用途为 `control_total`，固定源资产、范围键和每个控制量的名称与单位。调用方用 `platform.list_refs` 选模板，经 `semantic.generate_query` 绑定参数得到 `query_ref`，再调用 `data.query` |
+| 返回什么 | 除常规输出外返回 `controls_ref` 和 `controls`。`controls` 每项是名称 `name`、单位 `unit`、值 `value` 的通用三元组，金额用最小货币单位并带 `currency`，见[决议 P7](../../../architecture/revision-v0.4.md#protocol)。两个字段同时出现或同时缺省。其他模板的计划不返回 |
+| 谁登记 | [DATA-03](../capabilities/query-executor.md#source-controls) 按模板逐项取数并绑定实际快照，[DATA-05](../capabilities/dataset.md#source-controls) 登记到 [`data_control_set`](../data-model.md#table-data-control-set)，来源类别记为 `SOURCE` |
+| 与加工侧的区别 | 源表控制总量直接读源资产，不经过任何变换步骤。加工侧控制量由变换运行产生，来源类别为 `TRANSFORM`，绑定 `transform_ref` |
+| 谁来用 | [`quality.validate_dataset`](../../quality/contracts/README.md#validate_dataset)、[`quality.validate_calculation`](../../quality/contracts/README.md#validate_calculation) 的 `controls_refs`，以及 `processing.aggregate` 按已证实的零输出时的证明。是否算独立由质量服务按[来源独立性](../../quality/capabilities/reconciliation.md#independence)判断 |
+
+例如按模板 `tpl_store_sku_control@1` 取 6 月 8 日试点门店的应有在售对数，`data.query` 在结果里追加：
+
+```json
+{
+  "controls_ref": "ctrl_store_sku_08",
+  "controls": [
+    {"name": "eligible_pairs.count", "unit": "pair", "value": 200}
+  ]
+}
+```
+
+数值是示意，不对应场景算例。
 
 <a id="async"></a>
 
@@ -236,11 +263,34 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 
 | 事件 | 发布模块与排序键 | 何时发布 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `data.dataset.state_changed` | DATA-05，`dataset_ref` | 数据集版本每次状态迁移，载荷含前后状态、目录修订和原因码 | 加工、质量、分析、展示、记忆、CP02、CP06 |
-| `data.plan.invalidated` | DATA-02，`query_ref` | 查询计划因定义变更、结构修订或吊销而失效 | 语义、CP03 |
-| `data.asset.schema_changed` | DATA-01，`asset_ref` | 资产的物理结构或契约版本发生不兼容变化 | 语义、质量、CP06 |
+| `data.dataset.state_changed` | DATA-05，`dataset_ref` | 数据集版本每次状态迁移，载荷含前后状态、目录修订和原因码 | DATA-05、PROCESSING-05、QUALITY-06、ANA-06、VIS-06、CP02、CP03、CP06 |
+| `data.plan.invalidated` | DATA-02，`query_ref` | 查询计划因定义变更、结构修订或吊销而失效 | SEMANTIC-06、CP03 |
+| `data.asset.schema_changed` | DATA-01，`asset_ref` | 资产的物理结构或契约版本发生不兼容变化 | DATA-02、SEMANTIC-05、QUALITY-06、CP06 |
 
-数据服务订阅 `semantic.definition.changed`，据此使依赖旧版本的计划失效。订阅 `processing.package.revoked` 与 `platform.erasure.requested`，据此隔离受影响的版本。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.dataset.state_changed` | DATA-05 | DATA-05 | 上游版本进入 `QUARANTINED`、`EXPIRED` 或已销毁时，把由它派生的数据集版本移入 `QUARANTINED`。其余迁移不处理 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `data.dataset.state_changed` |
+| `data.asset.schema_changed` | DATA-01 | DATA-02 | 按绑定的资产反查，把受影响的查询计划置为 `INVALIDATED` | 事件标识。排序键 `asset_ref` | 重试，超限入隔离转人工 | `data.plan.invalidated` |
+| `memory.feedback.confirmed` | MEM-04 | DATA-01 | `feedback_kind` 为 `source` 时，把 `target_ref` 指向的来源或资产标为待更正并通知资产负责人 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | 无 |
+| `processing.package.revoked` | PROCESSING-06 | DATA-05 | 把由该包产出、落在撤销范围内的已提交数据集版本移入 `QUARANTINED` | 事件标识。排序键 `package_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `data.dataset.state_changed` |
+| `quality.attestation.revoked` | QUALITY-06 | DATA-05 | 终止凭该结论放行的活跃读取租约，分页读取停在上一个完整页面 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `semantic.definition.changed` | SEMANTIC-01 | DATA-02 | 按计划保存的语义对象版本反查 `changed_refs`，把引用旧版本的查询计划置为 `INVALIDATED` | 事件标识。排序键 `scope_id` | 重试，超限入隔离转人工 | `data.plan.invalidated` |
+| `platform.definition.activated` | CP01 | DATA-01 | `owner_service` 为本服务时，把来源、资产、取数模板与解析契约的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | DATA-01 | `owner_service` 为本服务时，把来源、资产、取数模板与解析契约的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | DATA-01 | `owner_service` 为本服务或本域引用了该版本时，来源或资产下线，取数模板与解析契约停止绑定，转交 DATA-02 使引用它的计划失效 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `data.plan.invalidated` |
+| `platform.grant.revoked` | CP02 | DATA-05 | 终止该授权名下的读取租约与结果页游标，按授权范围登记的数据集版本停止复用 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.resource.invalidated` | CP06 | DATA-05 | 按本域依赖清单找出由 `resource_ref` 派生的对象：数据集版本移入 `QUARANTINED`，终止读取租约。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `data.dataset.state_changed` |
+| `platform.erasure.requested` | CP06 | DATA-05 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置数据集版本及副本、结果页、快照清单和域内血缘边 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `data.dataset.state_changed` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="internal"></a>
 
@@ -275,7 +325,7 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 | `DiscardDataset` | 数据负责人 | 废弃隔离中的版本 |
 | `ArchiveDataset` | 数据负责人 | 归档到期或不再使用的版本 |
 | `RegisterQueryTemplate`、`RegisterParseProfile` | 数仓负责人 | 提交取数模板或解析契约的新版本并送审。激活与退役在 CP01 登记 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DATA-05 实现，不由人直接调用。按 `erasure_ref` 处置本域的数据集版本及副本、结果页、快照清单和域内血缘边。受保留义务约束的对象回报 `RETAINED`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DATA-05 实现，不由人直接调用。按 `erasure_ref` 处置本域的数据集版本及副本、结果页、快照清单和域内血缘边。受保留义务约束的对象回报 `RETAINED`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [DATA-05 的本域执行](../capabilities/dataset.md#erasure) |
 
 <a id="skills"></a>
 

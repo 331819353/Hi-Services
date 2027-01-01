@@ -14,7 +14,7 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用入口及输入 | `RegisterPublication(candidate, review, audience, interval)`、`WithdrawEdition`。后者有三个入口：订阅 `memory.case.withdrawn` 与许可撤销事件、到期计时器、管理接口 |
+| 调用入口及输入 | `RegisterPublication(candidate, review, audience, interval)`、`WithdrawEdition`。后者有三个入口：订阅 `memory.case.withdrawn` 与 `platform.grant.revoked`、到期计时器、管理接口 |
 | 产物 | 共享版本、受限来源关系、索引状态，以及事件 `knowledge.case.published`、`knowledge.case.withdrawn` |
 | 复用边界 | 复用受审候选，单独核验分享许可。拒绝将个人记忆或未复核文案直接入库 |
 | 核对记录 | [`know_publication`](../data-model.md#table-know-publication) · [`know_edition`](../data-model.md#table-know-edition) · [`know_access_change`](../data-model.md#table-know-access-change) |
@@ -52,7 +52,7 @@
 
 | `WithdrawEdition` 的入口 | 触发 | 说明 |
 | --- | --- | --- |
-| 事件 | `memory.case.withdrawn`、CP02 许可撤销 | 按事件标识去重。记忆服务不调用本模块，也不等待本模块的结果 |
+| 事件 | `memory.case.withdrawn`、`platform.grant.revoked`、`platform.resource.invalidated` | 按事件标识去重。记忆服务不调用本模块，也不等待本模块的结果 |
 | 计时器 | 到达 `valid_until` | 状态记为 `EXPIRED` |
 | 管理接口 | 资料治理人或案例负责人提交 | 带版本、原因、影响范围和预期代次 |
 
@@ -63,6 +63,19 @@
 3. 若撤回的是受限底稿，只有已获独立传播授权、内容仍有可核实的独立出处且通过复核的衍生稿才能继续使用。不能判断时先停用。若证据表明结论有误，即使许可仍在也须更正内容并重新审批。
 
 模拟 C23 登记后发生撤回，再投递原建索引成功事件。预期仍只有一个发布版本，可见条目为零，清理清单可回查。
+
+<a id="erasure"></a>
+
+## 删除与撤回的本域执行
+
+删除与撤回由平台治理流程受理，本服务不自行受理。KNOW-06 实现本域的 `ApplyErasure`，入口是事件 `platform.erasure.requested`，按 `erasure_ref` 与目标对象幂等，重复到达返回原处置结果。
+
+| 事项 | 约定 |
+| --- | --- |
+| 删什么 | 文档版本正文、KNOW-02 的分片与索引、摘要、KNOW-04 的引用副本，以及 KNOW-05 中来自目标的事实与事件修订。先停读，再清理 |
+| 保留什么 | 发布登记头与 `know_access_change` 的停读记录。来源系统中的原件不归本域删除，由来源负责人处置 |
+| 怎样回报 | 逐项向 CP06 的[处置项](../../../platform/capabilities/lineage.md#erasure)回报 `DONE`、`RETAINED` 或 `PENDING`。`RETAINED` 给出合法保留依据与隔离方式，`PENDING` 给出预计完成时间。处置事实经 `AppendAudit` 留证 |
+| 下游派生 | 案例文档停读后发布 `knowledge.case.withdrawn`。一般资料的版本交 KNOW-01 停读并发布 `knowledge.edition.withdrawn`。引用它们的产物与评测样本由 VIS-06、CP08 订阅后处置。跨域的派生对象由 CP06 沿依赖边展开处置项，本模块不直接通知下游服务 |
 
 ## 验收方法
 

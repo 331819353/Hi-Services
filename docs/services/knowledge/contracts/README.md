@@ -92,7 +92,7 @@ P2 v1 · 写 · [KNOW-06 案例发布与撤回](../capabilities/publication.md) 
 | 接口 | 提供方与调用方 | 说明 |
 | --- | --- | --- |
 | `GetCaseCandidate` | 记忆服务 MEM-06 提供，KNOW-06 调用 | 只读。发布前和每次切换可查状态前读取候选状态、正文摘要、受众、截止和派生许可 |
-| `ApplyErasure` | KNOW-06 提供，平台治理流程调用 | 处置本域的文档版本、索引、摘要和引用副本，向平台回报 |
+| `ApplyErasure` | KNOW-06 提供，平台治理流程调用 | 处置本域的文档版本、索引、摘要和引用副本，向平台回报。见 [KNOW-06 的本域执行](../capabilities/publication.md#erasure) |
 
 依赖方向只有一个：知识服务依赖记忆服务。记忆服务不调用本服务。案例撤回经事件 `memory.case.withdrawn` 到达，本服务处理后经 CP06 的失效进度回报。
 
@@ -115,12 +115,30 @@ P2 v1 · 写 · [KNOW-06 案例发布与撤回](../capabilities/publication.md) 
 
 | 事件 | 何时发布 | 已知订阅方 |
 | --- | --- | --- |
-| `knowledge.case.published` | `publish_case` 登记成功 | 记忆服务把候选回写为 `PUBLISHED`。CP06 |
-| `knowledge.case.withdrawn` | 已发布案例被撤回、到期或因许可撤销停用 | 记忆服务把候选回写为 `UNPUBLISHED`。VIS-06、CP06、CP08 |
-| `knowledge.edition.withdrawn` | 一般文档版本因来源撤权或人工处置停用 | VIS-06、CP06 |
-| `knowledge.conflict.resolved` | 冲突组被全部或部分裁决 | CP06、引用该冲突组的报告所属流程 |
+| `knowledge.case.published` | `publish_case` 登记成功 | MEM-06 |
+| `knowledge.case.withdrawn` | 已发布案例被撤回、到期或因许可撤销停用 | MEM-06、VIS-06、CP06、CP08 |
+| `knowledge.edition.withdrawn` | 一般文档版本因来源撤权或人工处置停用 | VIS-06、CP06、CP08 |
+| `knowledge.conflict.resolved` | 冲突组被全部或部分裁决 | QUALITY-05、CP06 |
 
-本服务订阅 `memory.case.withdrawn` 和 CP02 的许可撤销事件。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `memory.case.withdrawn` | MEM-06 | KNOW-06 | 调用 `WithdrawEdition` 停读由该候选发布的文档版本，沿依赖清理索引、摘要与引用副本 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `knowledge.case.withdrawn` |
+| `platform.definition.activated` | CP01 | KNOW-01 | `owner_service` 为本服务时，把知识来源的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | KNOW-01 | `owner_service` 为本服务时，把知识来源的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | KNOW-01 | `owner_service` 为本服务或本域引用了该版本时，停止该来源的同步，按撤销范围停读其文档版本 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `knowledge.edition.withdrawn` |
+| `platform.grant.revoked` | CP02 | KNOW-06 | 写入 `know_access_change`，停读以该许可为依据发布的文档版本 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `knowledge.case.withdrawn` |
+| `platform.resource.invalidated` | CP06 | KNOW-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：文档版本停读。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `knowledge.case.withdrawn` |
+| `platform.erasure.requested` | CP06 | KNOW-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置文档版本、索引、摘要和引用副本 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `knowledge.case.withdrawn`、`knowledge.edition.withdrawn` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="transitions"></a>
 
@@ -131,7 +149,7 @@ P2 v1 · 写 · [KNOW-06 案例发布与撤回](../capabilities/publication.md) 
 | 发布：无 → `PENDING` | 公开工具 `knowledge.publish_case` |
 | 发布：`PENDING` → `SEARCHABLE` 或 `QUARANTINED` | 事件：KNOW-02 建索引任务完成或失败。切换前重核候选与撤销状态 |
 | 发布：`QUARANTINED` → `PENDING` | 管理接口触发重建，按原文档身份恢复 |
-| 发布：任一 → `WITHDRAWN` | 事件 `memory.case.withdrawn`、CP02 许可撤销。管理接口 `WithdrawEdition`。内部接口 `ApplyErasure` |
+| 发布：任一 → `WITHDRAWN` | 事件 `memory.case.withdrawn`、`platform.grant.revoked`、`platform.resource.invalidated`。管理接口 `WithdrawEdition`。内部接口 `ApplyErasure` |
 | 发布：任一 → `EXPIRED` | 计时器：到达 `valid_until` |
 | 冲突：无 → `PENDING_OWNER_REVIEW` | 事件：KNOW-05 在同步批次中检出相交范围的不一致说法 |
 | 冲突：→ `PARTIALLY_RESOLVED`、`RESOLVED` | 管理接口 `ResolveConflict`。裁决覆盖全部相交范围时为 `RESOLVED`，否则为 `PARTIALLY_RESOLVED` 并列出 `open_scope_refs` |

@@ -2,7 +2,7 @@
 
 [文档首页](../README.md)　　[总体架构](../architecture/README.md) · [平台](../platform/README.md) · [服务](../services/README.md) · [专家组合](../agents/README.md) · [场景](../scenarios/README.md) · [建设计划](../roadmap/README.md)
 
-**工程对应**　[方法包目录](../engineering/skills.md#layout)和[依赖清单](../engineering/skills.md#manifest)说明任务如何独立交付。[包与操作对照](../engineering/skills.md#catalog)区分表中明列的工具关系与建议补充的检查分支。
+**工程对应**　24 个包的版本和引用写法见 [Skill 登记表](#registry)。[方法包目录](../engineering/skills.md#layout)和[依赖清单](../engineering/skills.md#manifest)说明任务如何独立交付。[包与操作对照](../engineering/skills.md#catalog)区分表中明列的工具关系与建议补充的检查分支。
 
 **修订依据**　本页已按 [v0.4 修订决议](../architecture/revision-v0.4.md)修订。工具分为 `autonomous` 与 `managed` 两种[执行模式](../agents/README.md#modes)，方法的前置与核验要求以 `manifest.yaml` 为唯一来源，质量门只在服务端消费入口强制。与决议冲突的表述以决议为准。
 
@@ -64,6 +64,56 @@
 | “把上一次结果改成 PPT” | [`visualization.export`](../services/visualization/contracts/README.md#export) | 先确认源版本和下载权限。增删结论要复核，新发给别人要走审批 |
 | “判断这个人是否能领券” | 明确事实和场景时 [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) | 多政策验证才使用 [S06](#S06)，获准资格不能替代实际发券授权 |
 | “把这次纠正记下来” | [`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) | 反馈保留原结论、出处和适用范围，需要成为团队案例时才进入 [S24](#S24) |
+
+<a id="registry"></a>
+
+## Skill 登记表
+
+下表是 CP01 登记的 24 个 Skill 包，登记类别为 [`platform.skill`](../platform/capabilities/registry.md#kinds)。场景、专家模板和具名流程里的 `skill_refs` 都要能在这里解析。未在此登记的标识不能通过场景校验，也不能写入流程或模板。
+
+| 编号 | 机器名 | `package_version` | 引用写法 | 阶段 | 所需工具主版本范围 | 登记类别 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [S01](#S01) | `metric-query` | `1.0.0` | `metric-query@1` | P0 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.resolve_dimension`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset` 均为 1 | `platform.skill` |
+| [S02](#S02) | `dataset-preparation` | `1.0.0` | `dataset-preparation@1` | P0 | `processing.transform`、`processing.aggregate` 为 1。P1 分支的 `processing.join`、`processing.pivot` 为 1 | `platform.skill` |
+| [S03](#S03) | `metric-analysis` | `1.1.0` | `metric-analysis@1` | P0 | `analytics.trend` 1–2，日比率用 1，月金额用 2，后者属 P1。`quality.validate_calculation` 为 1 | `platform.skill` |
+| [S04](#S04) | `report-generation` | `1.0.0` | `report-generation@1` | P0 | `visualization.create_table`、`visualization.create_chart`、`visualization.render_report` 为 1。P1 分支的 `visualization.create_dashboard` 为 1 | `platform.skill` |
+| [S05](#S05) | `report-review` | `1.0.0` | `report-review@1` | P0 | `quality.validate_calculation`、`quality.verify_evidence` 为 1 | `platform.skill` |
+| [S06](#S06) | `rule-validation` | `1.0.0` | `rule-validation@1` | P1 | `rule.get`、`rule.validate`、`rule.evaluate`、`rule.match` 为 1 | `platform.skill` |
+| [S07](#S07) | `attribution-analysis` | `1.0.0` | `attribution-analysis@1` | P1 | `semantic.get_metric_relationship`、`analytics.attribution`、`quality.validate_calculation` 为 1 | `platform.skill` |
+| [S08](#S08) | `funnel-analysis` | `1.0.0` | `funnel-analysis@1` | P1 | `analytics.funnel` 为 1 | `platform.skill` |
+| [S09](#S09) | `retention-analysis` | `1.0.0` | `retention-analysis@1` | P1 | `analytics.retention` 为 1 | `platform.skill` |
+| [S10](#S10) | `relationship-analysis` | `1.0.0` | `relationship-analysis@1` | P1 | `analytics.correlation`、`analytics.regression` 为 1 | `platform.skill` |
+| [S11](#S11) | `experiment-evaluation` | `1.0.0` | `experiment-evaluation@1` | P1 | `analytics.hypothesis_test` 为 1 | `platform.skill` |
+| [S12](#S12) | `knowledge-lookup` | `1.0.0` | `knowledge-lookup@1` | P1 | `knowledge.search`、`knowledge.retrieve_document`、`knowledge.get_business_context`、`knowledge.get_event_history` 为 1 | `platform.skill` |
+| [S13](#S13) | `metric-reconciliation` | `1.0.0` | `metric-reconciliation@1` | P1 | `data.get_lineage`、`quality.reconcile_metrics` 为 1 | `platform.skill` |
+| [S14](#S14) | `monitor-setup` | `1.0.0` | `monitor-setup@1` | P1 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` 为 1，都经托管流程 | `platform.skill` |
+| [S15](#S15) | `alert-triage` | `1.0.0` | `alert-triage@1` | P1 | `monitoring.get_alerts`、`monitoring.get_metric_status`、`monitoring.detect_anomaly` 为 1。P2 分支的 `monitoring.detect_change_point` 为 1 | `platform.skill` |
+| [S16](#S16) | `report-delivery` | `1.0.0` | `report-delivery@1` | P1 | `action.send_message`、`action.publish_report` 为 1，经托管流程。`action.get_task_status` 为 1 | `platform.skill` |
+| [S17](#S17) | `causal-evaluation` | `1.0.0` | `causal-evaluation@1` | P2 | `analytics.causal_inference` 为 1 | `platform.skill` |
+| [S18](#S18) | `demand-forecasting` | `1.0.0` | `demand-forecasting@1` | P2 | `analytics.forecast` 为 1 | `platform.skill` |
+| [S19](#S19) | `user-segmentation` | `1.0.0` | `user-segmentation@1` | P2 | `analytics.segment` 为 1 | `platform.skill` |
+| [S20](#S20) | `text-analysis` | `1.0.0` | `text-analysis@1` | P2 | `analytics.text_topics` 为 1 | `platform.skill` |
+| [S21](#S21) | `scenario-analysis` | `1.0.0` | `scenario-analysis@1` | P2 | `decision.simulate`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies` 为 1 | `platform.skill` |
+| [S22](#S22) | `strategy-optimization` | `1.0.0` | `strategy-optimization@1` | P2 | `rule.evaluate`、`decision.optimize` 为 1 | `platform.skill` |
+| [S23](#S23) | `outcome-review` | `1.0.0` | `outcome-review@1` | P2 | `action.get_task_status`、`memory.track_outcome` 为 1。`analytics.trend` 1–2 | `platform.skill` |
+| [S24](#S24) | `case-curation` | `1.0.0` | `case-curation@1` | P2 | `memory.save_verified_case`、`knowledge.publish_case` 为 1，都经托管流程 | `platform.skill` |
+
+**版本从哪里来**　`package_version` 的唯一位置是各包 `manifest.yaml`，本表只是它的登记投影，规则见[版本与发布](../engineering/skills.md#release)。初版统一为 `1.0.0`。S03 因加入月金额分支已到 `1.1.0`，见[依赖清单](../engineering/skills.md#manifest)。工具范围取自[包与操作对照](../engineering/skills.md#catalog)，含建议补列的检查分支，阶段以首次计划交付为准。
+
+**两种引用写法**
+
+| 写法 | 例子 | 用在哪里 | 含义 |
+| --- | --- | --- | --- |
+| 主版本引用 `机器名@主版本` | `metric-query@1` | 场景的 `skill_refs`、[专家模板登记](../agents/README.md#templates)、[具名流程登记表](../engineering/workflow.md#registry)、[追踪表](../roadmap/traceability.md#workflows) | 主版本取自 `package_version` 的第一段。表示“该主版本下当前生效的那一个包版本” |
+| 精确引用 `机器名@包版本` | `metric-analysis@1.1.0` | 已发布的 `workflow.yaml`、流程片段节点的 `skill_ref`、发布清单和反向索引 | 发布时冻结的包版本，不随新版本漂移 |
+
+**`@1` 怎样解析到包版本**
+
+1. 调用方不解析。`platform.skill` 不是工具入参，不经 `platform.list_refs` 向模型暴露。
+2. CP01 的 `ResolveRelease` 按环境、用途和业务时点查[生效绑定](../platform/capabilities/registry.md#registry)，在主版本 1 下取唯一 `ACTIVE` 且对该用途获准的包版本。例如 `metric-analysis@1` 现在解析到 `1.1.0`。
+3. 同一主版本同一作用域只有一个生效版本，不按“取最大号”猜。没有唯一生效版本就不绑定，任务不开放。
+4. 运行开始时把解析结果写入 `release_ref` 并锁定。在途运行不随升级换版。
+5. 流程与模板发布时，编译器把主版本引用解析成精确引用写进发布清单。PATCH 和 MINOR 升级后重新解析并回放，引用写法不变。MAJOR 升级发布 `@2`，引用方逐个改写并迁移。
 
 <a id="portable"></a>
 
@@ -145,7 +195,7 @@ skills/metric-analysis/
 | **文本分析** [S20](#S20) | `text-analysis` | 抽样核验主题与代表性，披露脱敏和选择偏差。 |
 | **情景比较** [S21](#S21) | `scenario-analysis`<br>`strategy-comparison` | 以共同基线设置情景，统一成本、收益和风险口径，解释排序对假设的敏感性。 |
 | **策略优化** [S22](#S22) | `strategy-optimization` | 区分硬约束和偏好，复核可行性。无解时返回冲突约束并停止。 |
-| **措施复盘** [S23](#S23) | `outcome-review` | 先确认执行回执和观察期，区分预测、实绩和可归因增量。同窗使用核验事实，仅跨期可比时调用趋势工具。 |
+| **措施复盘** [S23](#S23) | `outcome-review` | 先确认执行回执和观察期，区分预测、实绩和可归因增量。同窗实绩用趋势工具 v2 的单期汇总取得，跨期可比时才做两期比较。 |
 | **案例整理与发布** [S24](#S24) | `case-curation`<br>`case-publication` | 核验事实、脱敏、确定可复用范围，先交付候选。团队审核通过后由获权步骤发布。登记候选与发布都经托管流程。 |
 
 <a id="retired"></a>

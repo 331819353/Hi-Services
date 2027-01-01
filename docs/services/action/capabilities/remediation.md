@@ -35,7 +35,7 @@
 
 审批撤销、订阅停用、资产下架或人员离岗须能定位未发的意图、已发的链接和在途动作。平台工作流取消只表示原请求停止继续推进，不能证明目标系统已经取消。
 
-**每一步的入口。** 提案由事件触发，来源是 CP02 的批准与授权撤销事件、`visualization.artifact.withdrawn`、监控的停订事件和 CP06 的失效通知。`ReviewRemedy` 按影响清单登记提案并发布 `action.remedy.proposed`。取消未提交的操作经 `platform.cancel_task` 或撤销事件。补救负责人经管理接口 `DecideRemedy` 批准、驳回或转人工。批准后由具名补救流程的受信步骤经 `RegisterIntent` 登记带 `remedy_of` 或 `correction_of` 关系的新意图，再取得新批准并调用相应执行工具。本模块不自行提交任何外部动作。已发出的文件可能存在副本，不向业务方承诺全部追回。
+**每一步的入口。** 提案由事件触发，来源是授权撤销 `platform.grant.revoked`、`visualization.artifact.withdrawn`、监控的停订与停用事件、事故的更正与撤回、质量结论撤销、建议与判定失效，以及 CP06 的失效通知 `platform.resource.invalidated`，逐条见[订阅的事件](../contracts/README.md#subscriptions)。批准被撤销不是目录事件，由 ACT-03 登记操作前的 `CheckApproval` 拦截。`ReviewRemedy` 按影响清单登记提案并发布 `action.remedy.proposed`。取消未提交的操作经 `platform.cancel_task` 或撤销事件。补救负责人经管理接口 `DecideRemedy` 批准、驳回或转人工。批准后由具名补救流程的受信步骤经 `RegisterIntent` 登记带 `remedy_of` 或 `correction_of` 关系的新意图，再取得新批准并调用相应执行工具。本模块不自行提交任何外部动作。已发出的文件可能存在副本，不向业务方承诺全部追回。
 
 ### 更正一个已经送达的结论
 
@@ -61,6 +61,19 @@
 ### 不同目标的补偿能力
 
 撤销共享链接可能阻止后续访问，但不能删除已下载文件。共享文档恢复必须基于当前版本做差异检查，防止覆盖他人后续编辑。重复工单可按受控流程合并或关闭。预算恢复还需核对已产生费用、现行限额和未完成承诺，简单写回原值可能超支。目标不支持安全回退时交人工处置，保留影响和剩余风险。
+
+<a id="erasure"></a>
+
+## 删除与撤回的本域执行
+
+删除与撤回由平台治理流程受理，本服务不自行受理。ACT-06 实现本域的 `ApplyErasure`，入口是事件 `platform.erasure.requested`，按 `erasure_ref` 与目标对象幂等，重复到达返回原处置结果。
+
+| 事项 | 约定 |
+| --- | --- |
+| 删什么 | 意图正文与载荷清单中涉及目标对象的内容、本域保存的正文与附件副本、受控证据链接。先停读，再清理 |
+| 保留什么 | 操作、分项、回执与对账结论的最小事实，即操作标识、目标、时刻和内容摘要。不可逆动作的防重账按业务保留要求保留，回报 `RETAINED` 并写明依据 |
+| 怎样回报 | 逐项向 CP06 的[处置项](../../../platform/capabilities/lineage.md#erasure)回报 `DONE`、`RETAINED` 或 `PENDING`。`RETAINED` 给出合法保留依据与隔离方式，`PENDING` 给出预计完成时间。处置事实经 `AppendAudit` 留证 |
+| 下游派生 | 外部已送达的副本不随之删除。需要撤回或更正时登记补救提案并发布 `action.remedy.proposed`，补救取得新批准并结案前该项回报 `PENDING`。不得把本地链接停用记作远端删除。跨域的派生对象由 CP06 沿依赖边展开处置项，本模块不直接通知下游服务 |
 
 ## 验收方法
 

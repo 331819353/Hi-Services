@@ -109,8 +109,8 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 | `scorecard_ref` | `definition` | 同一张版本表中的评分卡，类别 `rule.scorecard` |
 | `facts_ref` | `result` | [RUL-03](../capabilities/fact-binding.md#owner) 登记的事实包。`rule.match`、`rule.evaluate`、`rule.calculate_score` 接受内联 `fact_bindings` 并在输出返回引用。`rule.validate` 只接受已登记的引用 |
 | `subject_ref` | `context` | 事实包内的主体键，服务端按事实包范围和授权核对 |
-| `subject_set_ref` | `result` | 数据或加工服务登记的主体集合数据集版本 |
-| `original_evaluation_ref` | `result` | 此前 `rule.evaluate` 返回的 `evaluation_ref`，字段名表示它在重放中的角色 |
+| `subject_set_ref` | `result` | 数据或加工服务登记的主体集合数据集版本。来源工具输出的字段是 `dataset_ref`，YAML 里写作 `data.query#dataset_ref` 等 |
+| `original_evaluation_ref` | `result` | 此前 `rule.evaluate` 返回的 `evaluation_ref`，字段名表示它在重放中的角色。重放类自引用在 YAML 里写作 `rule.evaluate#evaluation_ref` |
 
 <a id="inline-facts"></a>
 
@@ -156,7 +156,7 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 | `SubmitForReview` | 政策作者 | 连同 `rule.validate` 的验证报告送审，内容状态进入 `IN_REVIEW`。批准由企业审批系统给出，通过后为 `APPROVED` |
 | `ScheduleRelease`、`RevokeRelease` | 政策负责人 | 请求 CP01 按生效日历激活、停用或撤销。生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 由 CP01 持有，本域只追加日历修订并发布 `rule.definition.changed` |
 | `ReplayEvaluation` | 受信复核人 | 按原判定重现或做带新版本的差异报告，不触发交付 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 RUL-04 实现，不由人直接调用。按 `erasure_ref` 处置本域的事实包、判定、约束集和验证报告中涉及的对象。受影响判定发布 `rule.evaluation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 RUL-04 实现，不由人直接调用。按 `erasure_ref` 处置本域的事实包、判定、约束集和验证报告中涉及的对象。受影响判定发布 `rule.evaluation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [RUL-04 的本域执行](../capabilities/evaluation.md#erasure) |
 
 托管流程等待人工补充事实或政策负责人裁决冲突时，用 `platform.resolve_task` 提交结论。它不能用来提供批准。
 
@@ -166,10 +166,28 @@ P2 v1 · 算 · [RUL-05 评分与约束交付](../capabilities/scoring.md) · [�
 
 | 事件 | 发布模块 | 排序键 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `rule.definition.changed` | RUL-02 | `rule_id` | 监控、决策、交付 |
-| `rule.evaluation.invalidated` | RUL-04 | `evaluation_ref` | 监控、决策、交付 |
+| `rule.definition.changed` | RUL-02 | `rule_id` | MON-03、DEC-02 |
+| `rule.evaluation.invalidated` | RUL-04 | `evaluation_ref` | MON-06、DEC-02、ACT-06、CP06 |
 
-规则服务不订阅监控服务的事件。载荷结构见 [YAML 的 `events`](rule.yaml)。
+规则服务不订阅监控服务的事件，订阅的事件及处理见[订阅的事件](#subscriptions)。载荷结构见 [YAML 的 `events`](rule.yaml)。
+
+<a id="subscriptions"></a>
+
+## 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.record.invalidated` | ANA-06 | RUL-03 | 把绑定该 `analysis_ref` 的事实包置为失效，转交 RUL-04 处理依赖它的正式判定 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `rule.evaluation.invalidated` |
+| `platform.definition.activated` | CP01 | RUL-02 | `owner_service` 为本服务时，把政策与评分卡的新版本加入本域的可选版本索引，生效状态仍读自 CP01，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `rule.definition.changed` |
+| `platform.definition.retired` | CP01 | RUL-02 | `owner_service` 为本服务时，把政策与评分卡的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `rule.definition.changed` |
+| `platform.definition.revoked` | CP01 | RUL-02 | `owner_service` 为本服务或本域引用了该版本时，修订生效日历，转交 RUL-04 使依据该版本的判定失效 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `rule.definition.changed`、`rule.evaluation.invalidated` |
+| `platform.grant.revoked` | CP02 | RUL-04 | 把依据该授权取得事实的正式判定与约束集置为失效 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `rule.evaluation.invalidated` |
+| `platform.resource.invalidated` | CP06 | RUL-03 | 按本域依赖清单找出由 `resource_ref` 派生的对象：事实包置为失效，转交 RUL-04。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `rule.evaluation.invalidated` |
+| `platform.erasure.requested` | CP06 | RUL-04 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置事实包、判定、约束集和验证报告 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `rule.evaluation.invalidated` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 ## 业务调用与返回示例
 

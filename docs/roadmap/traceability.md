@@ -4,9 +4,9 @@
 
 > **工程规格 v0.2**　场景团队可从一个工具找到对应的领域模块、建设工作与验收入口。共 76 个领域工具、77 组领域契约，另有 5 个平台工具，覆盖原 24 个 Skill、45 个业务用例和 v0.4 新增的 8 个机制验收项。全部 80 个模块另有到工作包和阶段的映射。下表是追踪关系，结果仍待真实系统验收。
 
-[服务目录](../services/README.md) · [工作包 W00–W20](README.md#packages) · [平台工具](#platform) · [候选工具](#candidates) · [模块映射](#module-map) · [Skill 编号](../skills/README.md#skills) · [业务验收编号](acceptance.md) · [三条联调样例](../scenarios/README.md)
+[服务目录](../services/README.md) · [工作包 W00–W20](README.md#packages) · [平台工具](#platform) · [具名流程](#workflows) · [候选工具](#candidates) · [模块映射](#module-map) · [Skill 编号](../skills/README.md#skills) · [业务验收编号](acceptance.md) · [三条联调样例](../scenarios/README.md)
 
-**读法**　每行仅标首建工作包。W00、W01 和 W20 负责需求校准、基准和综合验收，不单独占用工具。W02 及其后续部分 W02b、W02c 首建 5 个平台工具，W02d 不占用工具。任务列中的 S 编号按[Skill 业务契约](../skills/README.md#skills)直接列出的工具分支标注，另有受控的直接调用、宿主检查和正式流程。单独授权的目录探查可以辅助取数或加工，不会因此成为该 Skill 的默认工具。关联业务用例可验证正常行为或应拒绝的边界，不能据此提前开放后续阶段的能力。例如 R06 用来验证只读任务不能发送。C06 对 v1 验证拒绝月度金额，对 v2 追加相容报文。S23 是 P2 的可选使用方，只有跨期且可比才按指标类型选对应版本。同窗预算与实投不用趋势工具。S13 可消费授权文件解析的结果，文件读取本身在流程中单独授权。
+**读法**　每行仅标首建工作包。W00、W01 和 W20 负责需求校准、基准和综合验收，不单独占用工具。W02 及其后续部分 W02b、W02c 首建 5 个平台工具，W02d 不占用工具。任务列中的 S 编号按[Skill 业务契约](../skills/README.md#skills)直接列出的工具分支标注，编号与 [Skill 登记表](../skills/README.md#registry)一一对应，机器引用写作 `机器名@主版本`，例如 S01 即 `metric-query@1`，另有受控的直接调用、宿主检查和正式流程。单独授权的目录探查可以辅助取数或加工，不会因此成为该 Skill 的默认工具。关联业务用例可验证正常行为或应拒绝的边界，不能据此提前开放后续阶段的能力。例如 R06 用来验证只读任务不能发送。C06 对 v1 验证拒绝月度金额，对 v2 追加相容报文。S23 是 P2 的可选使用方，只有跨期且可比才按指标类型选对应版本。同窗预算与实投不用趋势工具。S13 可消费授权文件解析的结果，文件读取本身在流程中单独授权。
 
 **操作模式**　按[修订决议 M1](../architecture/revision-v0.4.md#modes) 标注。`autonomous` 表示获准宿主可以直接调用。`managed` 表示只能由托管任务中的受信步骤调用，不向宿主的工具发现暴露。全部执行工具，以及 `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor`、`knowledge.publish_case`、`processing.create_dataset` 和 `memory.save_verified_case` 为 `managed`，共 12 组。其余 65 组领域契约和 5 个平台工具为 `autonomous`。托管模式工具的“任务或入口”列所写的 Skill，指该 Skill 说明何时提交对应的具名流程，不表示宿主直接调用。
 
@@ -211,13 +211,35 @@
 
 | 名称与版本 | 首发及操作 | 操作模式 | 主模块 | 首建包 | 任务或入口 | 业务验收 | 场景步骤 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="platform.list_refs-v1"></a>`platform.list_refs@1` | P0 读 | autonomous | [CP01](../platform/capabilities/registry.md) | [W02](README.md#W02) | 直接 | [K01](acceptance.md#K01) | [单项](../platform/contracts/platform.yaml) |
-| <a id="platform.get_task-v1"></a>`platform.get_task@1` | P0 读 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02b](README.md#W02b) | 直接 | [K02](acceptance.md#K02)、[K08](acceptance.md#K08) | [单项](../platform/contracts/platform.yaml) |
-| <a id="platform.cancel_task-v1"></a>`platform.cancel_task@1` | P0 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02b](README.md#W02b) | 直接 | [K02](acceptance.md#K02) | [单项](../platform/contracts/platform.yaml) |
-| <a id="platform.submit_task-v1"></a>`platform.submit_task@1` | P1 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02c](README.md#W02c) | 直接 | [K08](acceptance.md#K08) | [单项](../platform/contracts/platform.yaml) |
-| <a id="platform.resolve_task-v1"></a>`platform.resolve_task@1` | P1 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02c](README.md#W02c) | 直接 | [K08](acceptance.md#K08) | [单项](../platform/contracts/platform.yaml) |
+| <a id="platform.list_refs-v1"></a>`platform.list_refs@1` | P0 读 | autonomous | [CP01](../platform/capabilities/registry.md) | [W02](README.md#W02) | 直接 | [K01](acceptance.md#K01) | [单项](../platform/contracts/platform.yaml)，三份场景未调用 |
+| <a id="platform.get_task-v1"></a>`platform.get_task@1` | P0 读 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02b](README.md#W02b) | 直接 | [K02](acceptance.md#K02)、[K08](acceptance.md#K08) | [库存 S07a、S20b](../scenarios/stockout.yaml)、[支付 P18a](../scenarios/payment.yaml)、[投放 C03a、C11b](../scenarios/campaign.yaml) |
+| <a id="platform.cancel_task-v1"></a>`platform.cancel_task@1` | P0 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02b](README.md#W02b) | 直接 | [K02](acceptance.md#K02)、[K07](acceptance.md#K07) | [单项](../platform/contracts/platform.yaml)，三份场景未调用 |
+| <a id="platform.submit_task-v1"></a>`platform.submit_task@1` | P1 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02c](README.md#W02c) | 直接，提交[登记的具名流程](#workflows) | [K07](acceptance.md#K07)、[K08](acceptance.md#K08) | [库存 S00、S18a](../scenarios/stockout.yaml)、[支付 P00、P21a](../scenarios/payment.yaml)、[投放 C11a、C19a、C21a](../scenarios/campaign.yaml) |
+| <a id="platform.resolve_task-v1"></a>`platform.resolve_task@1` | P1 写 | autonomous | [CP03](../platform/capabilities/orchestration.md) | [W02c](README.md#W02c) | 直接 | [K07](acceptance.md#K07)、[K08](acceptance.md#K08) | [投放 C11c](../scenarios/campaign.yaml) |
 
-`platform.get_task` 与 `platform.cancel_task` 属于 P0，在 M1 随首个 `async_capable` 工具启用挂起路径时交付。M0 只交付 `platform.list_refs`。
+`platform.get_task` 与 `platform.cancel_task` 属于 P0，在 M1 随首个 `async_capable` 工具启用挂起路径时交付。M0 只交付 `platform.list_refs`。三份场景共 13 次平台工具调用，其中 `platform.submit_task` 7 次、`platform.get_task` 5 次、`platform.resolve_task` 1 次。`platform.list_refs` 与 `platform.cancel_task` 没有场景步骤，按契约 `example` 单项联调。三个写工具必带 `idempotency_key`，所以都挂 K07。
+
+<a id="workflows"></a>
+
+## 具名流程到场景、工作包和阶段
+
+具名流程的权威清单是[具名流程登记表](../engineering/workflow.md#registry)，共 11 个，登记类别 `platform.workflow`。下表只追踪它们落到哪条场景、由哪个工作包首建、在哪个阶段放行。Skill 列用[Skill 登记表](../skills/README.md#registry)的主版本引用。全部流程都依赖 [W02c](README.md#W02c) 交付的多步流程与 `platform.submit_task`。
+
+| 具名流程 | `skill_refs` | 场景步骤 | 首建包 | 依赖包 | 阶段与里程碑 | 验收 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `paid-daily-review@1` | `metric-query@1`、`metric-analysis@1` | [支付 P00–P13](../scenarios/payment.yaml)，运行 `review` | [W02c](README.md#W02c) | [W05](README.md#W05)、[W07](README.md#W07) | P1，M2 | [K08](acceptance.md#K08) |
+| `paid-daily-evaluation@1` | `alert-triage@1` | [支付 P03–P16](../scenarios/payment.yaml)，运行 `monitor` | [W10](README.md#W10) | [W09](README.md#W09)、[W02c](README.md#W02c) | P1，M2 | [B10](acceptance.md#B10) |
+| `approved-report-delivery@1` | `report-delivery@1` | [支付 P21a–P23](../scenarios/payment.yaml)，运行 `delivery` | [W14](README.md#W14) | [W08](README.md#W08)、[W02c](README.md#W02c) | P1，M2 | [K08](acceptance.md#K08)、[B11](acceptance.md#B11) |
+| `east-new-customer-review@1` | `metric-query@1`、`metric-analysis@1`、`attribution-analysis@1`、`report-generation@1`、`report-review@1` | 未进场景，见[月报](../engineering/workflow.md#month) | [W12](README.md#W12) | [W08](README.md#W08)、[W02c](README.md#W02c) | P1，M2 | [K08](acceptance.md#K08)、[B02](acceptance.md#B02)、[B14](acceptance.md#B14) |
+| `stock-monitor-setup@1` | `monitor-setup@1` | [库存 S00–S03](../scenarios/stockout.yaml)，运行 `setup` | [W10](README.md#W10) | [W02c](README.md#W02c) | P1，M2 | [K08](acceptance.md#K08)、[B09](acceptance.md#B09) |
+| `stock-daily-evaluation@1` | `alert-triage@1` | [库存 S13–S18、S24](../scenarios/stockout.yaml)，运行 `monitor` | [W10](README.md#W10) | [W09](README.md#W09)、[W02c](README.md#W02c) | P1，M2 | [B10](acceptance.md#B10) |
+| `stock-investigation-ticket@1` | `alert-triage@1` | [库存 S18a–S23](../scenarios/stockout.yaml)，运行 `ticket` | [W14](README.md#W14) | [W10](README.md#W10)、[W02c](README.md#W02c) | P1，M2 | [K08](acceptance.md#K08)、[B12](acceptance.md#B12) |
+| `budget-joint-planning@1` | `demand-forecasting@1`、`rule-validation@1`、`scenario-analysis@1`、`strategy-optimization@1`、`report-generation@1`、`report-review@1` | 未进场景，见[联合规划](../engineering/workflow.md#joint) | [W20](README.md#W20) | [W15](README.md#W15)、[W16](README.md#W16) | P2，M3 | [K08](acceptance.md#K08)、[D11](acceptance.md#D11) |
+| `budget-limit-apply@1` | 无 | [投放 C11a–C16](../scenarios/campaign.yaml)，运行 `execute` | [W17](README.md#W17) | [W16](README.md#W16)、[W14](README.md#W14) | P2，M3 | [K08](acceptance.md#K08)、[D11](acceptance.md#D11) |
+| `case-candidate-curation@1` | `case-curation@1` | [投放 C19a–C21](../scenarios/campaign.yaml)，运行 `curate` | [W19](README.md#W19) | [W18](README.md#W18) | P2，M3 | [K08](acceptance.md#K08)、[D08](acceptance.md#D08) |
+| `case-publication@1` | `case-curation@1` | [投放 C21a–C23](../scenarios/campaign.yaml)，运行 `publish` | [W19](README.md#W19) | [W13](README.md#W13) | P2，M3 | [K08](acceptance.md#K08)、[D08](acceptance.md#D08) |
+
+两个日常判定流程由日历触发，不经 `platform.submit_task`，所以不挂 K08。`paid-daily-review@1` 的流程骨架随 W02c 首建，取数与比较步骤复用 W05、W07 的 P0 交付。三份场景用到其中 9 个流程，另 2 个没有场景步骤，按所列验收单项联调。
 
 <a id="candidates"></a>
 

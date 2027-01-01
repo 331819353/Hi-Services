@@ -24,7 +24,7 @@ events:
         valid_from: {type: string, format: date-time}
         valid_to_exclusive: {type: string, format: date-time}
         revision: {type: integer, minimum: 1}
-    consumers: [MEM-06, CP06]
+    consumers: [MEM-06]
   - type: knowledge.case.withdrawn
     version: 1
     module: KNOW-06
@@ -74,7 +74,7 @@ events:
         resolution_ref: {type: string, minLength: 1}
         revision: {type: integer, minimum: 1}
         known_from: {type: string, format: date-time}
-    consumers: [CP06, QUALITY-05]
+    consumers: [QUALITY-05, CP06]
 tools:
   - name: knowledge.search
     version: 1

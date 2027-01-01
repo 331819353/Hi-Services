@@ -113,7 +113,7 @@ P2 v1 · 写 · [MEM-05 措施复盘](../capabilities/outcome.md) · [工作包�
 | `PLATFORM` | 经平台操作执行 | 至少一项，至多 20 项 | 四种目标都可以。输出为 `PENDING`、`FAILED`、`PARTIAL` 或 `CONFIRMED` |
 | `OFF_PLATFORM_MANUAL` | 在平台外由人工执行 | 必须为空，另必填 `manual_evidence_refs` | 四种目标都可以。输出 `execution: MANUAL_REPORTED`，表示没有平台回执 |
 
-标识复盘对象时优先用 `choice_ref`，它是业务方登记的选择。只有建议、尚无选择时用 `decision_ref`。工单排查这类非决策措施用 `measure_ref`。`confirmed_scope_ref` 来自此前 `execution` 目标的输出，调用人不能手填实际范围。一项选择拆成多个操作时，把它们全部列入 `operation_ids`，服务端经交付服务的只读接口逐项核对归属。
+标识复盘对象时优先用 `choice_ref`，它是业务方登记的选择。只有建议、尚无选择时用 `decision_ref`。工单排查这类非决策措施用 `measure_ref`。`confirmed_scope_ref` 是 `result` 类引用，调用人不能手填实际范围。单个操作时取 [`action.get_task_status`](../../action/contracts/README.md#get_task_status) 返回的已确认生效范围。多个操作要归并时，先登记 `execution` 目标，取它输出的 `confirmed_scope_ref`。经平台执行的观察、效果和财务目标必填它。平台外人工执行时可缺省，范围由服务端从 `manual_evidence_refs` 核对后登记并在输出返回。未提交和决定不执行时不得携带。一项选择拆成多个操作时，把它们全部列入 `operation_ids`，服务端经交付服务的只读接口逐项核对归属。
 
 <a id="save_verified_case"></a>
 
@@ -141,7 +141,7 @@ P2 v1 · 写 · [MEM-06 候选与撤回](../capabilities/case-governance.md) · 
 | --- | --- | --- | --- |
 | `ResolveRetention` | MEM-01 提供。本服务的写入与读取入口调用 | 主体、项目、用途、来源集合、期望期限 | 可保存字段、`permit_ref`、实际截止，或拒绝原因 |
 | `GetCaseCandidate` | MEM-06 提供，只读。KNOW-06 在 `knowledge.publish_case` 中调用 | `case_ref`、期望的正文摘要 | 候选状态、正文引用、受众、截止、派生许可是否仍有效 |
-| `ApplyErasure` | MEM-06 提供。平台治理流程调用 | 平台受理的请求号、主体或对象范围、失效代次 | 本域逐项处置结果，含已止用、待清理、已清理、隔离保留及依据 |
+| `ApplyErasure` | MEM-06 提供。平台治理流程调用 | 平台受理的请求号、主体或对象范围、失效代次 | 本域逐项处置结果，含已止用、待清理、已清理、隔离保留及依据。见 [MEM-06 的本域执行](../capabilities/case-governance.md#deletion) |
 
 知识服务依赖记忆服务，方向只有这一个。记忆服务不调用知识服务、展示服务和 CP08。案例的发布与撤下经事件回写，撤回经事件传播。
 
@@ -171,10 +171,32 @@ P2 v1 · 写 · [MEM-06 候选与撤回](../capabilities/case-governance.md) · 
 
 | 事件 | 何时发布 | 已知订阅方与后续 |
 | --- | --- | --- |
-| `memory.feedback.confirmed` | 责任人经 `RecordAssessment` 确认一条异议成立 | 按 `feedback_kind` 由语义、数据、加工、分析或展示服务修订原对象。CP06 登记影响 |
-| `memory.case.withdrawn` | 候选经 `WithdrawCase`、`ApplyErasure`、许可撤销事件或到期计时器进入 `WITHDRAWN` 或 `EXPIRED` | KNOW-06 停用已发布文档，VIS-06 停用引用它的产物，CP08 处置评测样本。三方经 CP06 的失效进度回报 |
+| `memory.feedback.confirmed` | 责任人经 `RecordAssessment` 确认一条异议成立 | SEMANTIC-01、DATA-01、PROCESSING-01、ANA-06、VIS-06、CP06、CP08 |
+| `memory.case.withdrawn` | 候选经 `WithdrawCase`、`ApplyErasure`、`platform.grant.revoked` 或到期计时器进入 `WITHDRAWN` 或 `EXPIRED` | KNOW-06、VIS-06、CP06、CP08 |
 
-本服务订阅 `knowledge.case.published` 与 `knowledge.case.withdrawn`，只用来回写候选状态。还订阅 CP02 的许可撤销事件。
+本服务订阅 `knowledge.case.published` 与 `knowledge.case.withdrawn` 只用来回写候选状态。全部订阅及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.record.invalidated` | ANA-06 | MEM-06 | 来源集合命中该分析记录的案例候选暂停复用，无替代依据的撤回 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `memory.case.withdrawn` |
+| `decision.recommendation.invalidated` | DEC-06 | MEM-05 | 把以该建议为对象的复盘记录标为依据失效，不再给出增量结论 | 事件标识。排序键 `decision_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `decision.choice.recorded` | DEC-06 | MEM-05 | 登记或替换措施复盘的跟踪对象。被替代的选择其复盘记录标为已替代 | 事件标识。排序键 `choice_scope_key` | 重试，超限入隔离转人工 | 无 |
+| `knowledge.case.published` | KNOW-06 | MEM-06 | 把候选回写为 `PUBLISHED`，保存 `publication_ref` | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工 | 无 |
+| `knowledge.case.withdrawn` | KNOW-06 | MEM-06 | 把候选的发布状态回写为 `UNPUBLISHED`。不因此再次撤回候选 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | MEM-06 | 事实复核引用该结论的案例候选暂停复用，无替代依据的撤回 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `memory.case.withdrawn` |
+| `platform.definition.revoked` | CP01 | MEM-06 | 复用范围引用该受众版本或来源引用该方法版本的案例候选暂停复用 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `memory.case.withdrawn` |
+| `platform.grant.revoked` | CP02 | MEM-01 | 提高 `mem_grant_binding` 的失效代次，切断该许可名下记录的读取与后续写入 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.grant.revoked` | CP02 | MEM-06 | 派生许可被撤销的案例候选进入 `WITHDRAWN` | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `memory.case.withdrawn` |
+| `platform.resource.invalidated` | CP06 | MEM-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：案例候选暂停复用或撤回。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `memory.case.withdrawn` |
+| `platform.erasure.requested` | CP06 | MEM-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置上下文、偏好、历史索引、反馈、复盘与案例候选 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `memory.case.withdrawn` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="transitions"></a>
 
@@ -193,9 +215,9 @@ P2 v1 · 写 · [MEM-06 候选与撤回](../capabilities/case-governance.md) · 
 | 候选：→ `PUBLISHED` | 事件 `knowledge.case.published` |
 | 候选：`PUBLISHED` → `UNPUBLISHED` | 事件 `knowledge.case.withdrawn`，原因不是候选撤回 |
 | 候选：→ `REJECTED` | 管理接口 `RejectCase` |
-| 候选：→ `WITHDRAWN` | 管理接口 `WithdrawCase`。内部接口 `ApplyErasure`。事件：CP02 许可撤销 |
+| 候选：→ `WITHDRAWN` | 管理接口 `WithdrawCase`。内部接口 `ApplyErasure`。事件：`platform.grant.revoked`、`platform.definition.revoked`、`platform.resource.invalidated`、`analytics.record.invalidated`、`quality.attestation.revoked` |
 | 候选：→ `EXPIRED` | 计时器：到达 `expires_at` |
-| 记忆记录：到期或撤销 | 计时器、`ApplyErasure`、许可撤销事件。读取入口每次回查，不等清理完成 |
+| 记忆记录：到期或撤销 | 计时器、`ApplyErasure`、`platform.grant.revoked`。读取入口每次回查，不等清理完成 |
 | 复盘：新修订 | 公开工具 `memory.track_outcome` 带预期前版。冲突裁定经管理接口 `ResolveOutcomeConflict` |
 
 查询反馈或候选的当前状态有两条路。提交人按原幂等键重提同一请求，得到当前 `state`。处理人用管理接口。

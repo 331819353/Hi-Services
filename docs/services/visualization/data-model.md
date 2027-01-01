@@ -52,6 +52,6 @@
 | <a id="table-visualization-view"></a>`visualization_view`<br>[VIS-04](capabilities/composition.md) | 主键 `definition_ref, batch_ref, selection_digest, scope_digest`，`artifact_ref` 唯一 | 刷新批次、筛选及权限投影共同确定版本。每个范围的默认视图另记在 `visualization_head`，按定义、范围和选择唯一并检查修订号。该指针只由 VIS-06 在收到 `action.operation.settled` 且效果为 `REPORT_PUBLISHED` 时更新 |
 | <a id="table-visualization-access-event"></a>`visualization_access_event`<br>[VIS-06](capabilities/artifact-access.md) | 主键 `artifact_ref, event_seq`，来源事件的处置按 `producer, event_id, artifact_ref, scope_digest, effect_type` 唯一 | 追加质量引用、撤销和访问决议。按对象和生效时间查，授权以平台当前决议为准 |
 
-本服务订阅 `memory.case.withdrawn`、`knowledge.case.withdrawn`、`knowledge.edition.withdrawn`、`action.operation.settled` 以及质量结论和授权撤销事件。事件接收按 `producer, event_id` 在租户内去重，撤回处置按受影响对象分别去重。处置进度经 CP06 的失效进度回报。接收记录持久化目标、代次、处理进度与完成状态，重放未完成事件时继续遍历。不能在首个对象处理完成时就标记整条事件完成。
+本服务订阅 `memory.case.withdrawn`、`knowledge.case.withdrawn`、`knowledge.edition.withdrawn`、`action.operation.settled` 以及质量结论、授权撤销和上游失效事件，完整清单见[订阅的事件](contracts/README.md#subscriptions)。事件接收按 `producer, event_id` 在租户内去重，撤回处置按受影响对象分别去重。处置进度经 CP06 的失效进度回报。接收记录持久化目标、代次、处理进度与完成状态，重放未完成事件时继续遍历。不能在首个对象处理完成时就标记整条事件完成。
 
 组件、正文和文件各自有独立的产物行。清单可加密存为受控对象，内容摘要用于核验字节，不能单凭相同摘要跨租户或跨人共享。正式报告可以引用同一范围内的多个组件，禁止依赖环。删除按保留期、法定留存与来源政策执行，到期移除受控字节与缓存，审计仅保留获准的摘要和失效信息。

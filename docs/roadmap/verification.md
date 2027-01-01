@@ -16,13 +16,17 @@
 
 | 编号 | 检查 | 方法 | 实测结果 |
 | --- | --- | --- | --- |
-| a | 工具目录 | 一次性脚本 `check_catalog.py`。按[目录结构](../platform/contracts/catalog.schema.json)校验 12 份领域目录和[平台目录](../platform/contracts/platform.yaml)，校验各工具示例、引用声明和错误码归属 | 13 份目录，失败项 0。另输出 45 条“来源工具输出无同名字段”的人工确认提示，脚本不把它们计为失败，本轮没有逐条确认 |
+| a | 工具目录 | 一次性脚本 `check_catalog.py`。按[目录结构](../platform/contracts/catalog.schema.json)校验 12 份领域目录和[平台目录](../platform/contracts/platform.yaml)，校验各工具示例、引用声明和错误码归属 | 13 份目录，失败项 0。脚本已把“来源工具输出无同名字段”和“唯一来源是工具自身”计为失败。角色化字段与重放类引用改写为 `工具名#字段` 后逐项通过，不再有待人工确认的提示 |
 | b | 文档链接 | 一次性脚本 `links.py`。扫描 `docs` 下全部 Markdown 的相对链接和锚点，跳过代码围栏与外部链接 | 167 个 Markdown 文件，断链 0 |
-| c | 场景调用 | 一次性脚本 `check_scn.py`。按名称和版本取契约，用 Draft 2020-12 并开启 `format` 校验每步的 `arguments` 与 `result`。挂起结果按[公共协议](../platform/contracts/protocol.schema.json)的 `PendingResult` 校验，`platform.get_task` 终态的 `result.content` 再按原工具的输出结构校验 | 101 步，其中工具调用 75 次，内部步骤 26 个。75 次调用全部通过，150 个请求与结果对象全部通过。其中领域工具 62 次，平台工具 13 次。3 个挂起结果及其 3 个终态内容通过。覆盖 36 组领域契约和 3 个平台工具，另 41 组领域契约和 2 个平台工具没有场景调用 |
+| c | 场景调用 | 一次性脚本 `check_scn.py`。按名称和版本取契约，用 Draft 2020-12 并开启 `format` 校验每步的 `arguments` 与 `result`。挂起结果按[公共协议](../platform/contracts/protocol.schema.json)的 `PendingResult` 校验，`platform.get_task` 终态的 `result.content` 再按原工具的输出结构校验 | 101 步，其中工具调用 76 次，内部步骤 25 个，共 14 个名称。76 次调用全部通过，152 个请求与结果对象全部通过。其中领域工具 63 次，平台工具 13 次。3 个挂起结果及其 3 个终态内容通过。覆盖 37 组领域契约和 3 个平台工具，另 40 组领域契约和 2 个平台工具没有场景调用。投放步骤 C17 由内部步骤改为 `analytics.trend` v2 的单期汇总调用 |
 | d | 场景结构 | 同一脚本。三份场景对[场景结构](../scenarios/scenario.schema.json) v0.2 校验，并核对 `needs` 只指向先出现的步骤、时间不早于前置。缺货步骤 S13、S17 的 `event` 和支付步骤 P05 对公共协议的 `UseDecision`、`DomainEvent`、`RunWait` 校验 | 结构错误 0，依赖错误 0，时间错误 0。3 个公共对象通过 |
-| e | 模板、Skill、模式与裁剪 | 同一脚本。`template_ref` 对照[模板登记表](../agents/README.md#templates)。`skill_refs` 的机器名对照[任务目录](../skills/README.md#skills)，步骤上的 Skill 须属于该模板登记的 Skill。`managed` 工具须在由 `platform.submit_task` 提交的托管运行内。P0 裁剪集的工具须为 P0 且可直调，入参不得引用只由集外步骤产生的对象 | 16 个 `template_ref` 全部可解析。75 处 `skill_refs` 全部可解析。7 次 `managed` 工具调用都在托管运行内，模式错误 0。支付 P0 裁剪集 12 步，裁剪错误 0 |
+| e | 模板、Skill、模式与裁剪 | 同一脚本。`template_ref` 对照[模板登记表](../agents/README.md#templates)。`skill_refs` 的机器名对照[任务目录](../skills/README.md#skills)，步骤上的 Skill 须属于该模板登记的 Skill。`managed` 工具须在由 `platform.submit_task` 提交的托管运行内。P0 裁剪集的工具须为 P0 且可直调，入参不得引用只由集外步骤产生的对象 | 16 个 `template_ref` 全部可解析。76 处 `skill_refs` 全部可解析。7 次 `managed` 工具调用都在托管运行内，模式错误 0。支付 P0 裁剪集 12 步，裁剪错误 0 |
 | f | 检查脚本的反向验证 | 每次只改场景一处再运行 c 至 e，共 14 种改动，例如改回旧字段名、把执行工具移进自主运行、删掉提交步骤、给 P0 步骤加 `monitor_ref` | 14 种改动都被识别为失败 |
 | g | 场景里的结构反例与错接 | 在修订后的场景请求上改一处，只做输入结构校验 | 9 个结构反例被拒绝，见下。6 组同类引用错接通过结构校验，须由服务拒绝，见下 |
+| h | 事件订阅双向一致 | 一次性脚本 `check_subs.py`。从 13 份目录的 `events[].consumers` 提取订阅关系，与各服务契约页和八个平台能力页的“订阅的事件”表逐条对照，并沿订阅关系计算事件链路深度 | 42 个事件，189 条订阅关系，两侧一致，失败项 0。4 个事件处于回路上，回路只经 CP06。去掉回边后的最长链路深度 11，上限 16 |
+| i | Skill、流程与模板登记 | 一次性脚本 `check_wf.py`。场景的 `skill_refs`、`workflow_ref` 对照 [Skill 登记表](../skills/README.md#registry)与[具名流程登记表](../engineering/workflow.md#registry)，流程的 `template_ref` 与 `skill_refs` 对照[模板登记](../agents/README.md#templates) | Skill 24 项，流程 11 项，模板 29 个。场景 `skill_refs` 76/76、`workflow_ref` 23/23 可解析。流程与模板双向一致，失败 0。`budget-joint-planning@1`、`east-new-customer-review@1` 两个流程没有场景步骤 |
+| j | SQL 算例 | 用 SQLite 逐个执行[语义](../services/semantic/architecture.md#fixture)、[数据](../services/data/architecture.md#fixture)、[加工](../services/processing/architecture.md#fixture)三页的 SQL 代码块。字段由 `_fen` 改名为 `_minor` 后重跑 | 3 个代码块全部执行成功。新客月报 5 月 400 元 4 人、6 月 330 元 3 人。90 天对账 7 位付款人净额合计 69,500 分。七日净额两单合计 17,000 分，即 170 元。与正文一致 |
+| k | Mermaid 图 | 用 Mermaid 11 的解析器在无头浏览器里逐张解析全部 `mermaid` 代码块。只验证语法，没有人工看图 | 25 张，解析失败 0 |
 
 **9 个被拒绝的结构反例**　投放步骤 C15 多传 `decision_ref`。支付步骤 P13 多传 `dataset_ref`。P24 同时传两个定位字段。P18 正式报告加 `diagnostic_ref`。P18 同时传 `claims` 与 `claims_ref`。投放步骤 C06 同时传 `fact_bindings` 与 `facts_ref`。缺货步骤 S09 改回旧名 `control_refs`。C21 去掉 `idempotency_key`。缺货步骤 S22 去掉 `title`。
 
@@ -39,26 +43,27 @@
 
 **本轮没有做的事**
 
-- 没有重跑 v0.3 的错误变体、原报文兼容、组合复用、业务数值复算和 Mermaid 渲染。下文相应数字全部是 v0.3 记录。
-- 没有核对工程设计各页里引用的场景步数、内部步骤数和步骤号。[托管工作流](../engineering/workflow.md#adapters)等页面若仍写 82 步、59 次调用或 23 个内部步骤，应以本节为准另行同步。
+- 没有重跑 v0.3 的错误变体、原报文兼容和组合复用。下文相应数字全部是 v0.3 记录。
+- 业务数值只重跑了 j 项的三个 SQL 算例。转化与监控、政策与研究、预算与复盘等算例没有重跑。
+- Mermaid 图只做了语法解析，没有逐张目检布局和内容。
 - 场景是手写的模拟报文。通过结构校验只说明形状与契约一致，不说明服务会这样返回。
+- 6 组同类引用错接只能由服务端拒绝，本轮没有可运行的服务，没有验证拒绝。
 
-**场景中未能由登记表解析的标识**　检查 e 只核对模板标识和 Skill 机器名。下列内容没有可对照的登记，按占位处理。
+**场景中仍是占位的内容**
 
-| 标识 | 现状 |
+| 内容 | 现状 |
 | --- | --- |
-| Skill 版本，例如 `metric-query@1` | [任务目录](../skills/README.md#skills)只登记机器名，没有版本。场景统一写 `@1` |
-| 具名流程，例如 `stock-monitor-setup@1`、`paid-report-delivery@1`、`budget-limit-apply@1` | 没有 `platform.workflow` 的登记表。场景用到 9 个 `workflow_ref`，其中只有 `paid-daily-review@1` 在其他文档出现过 |
-| 独立控制量，例如 `ctrl_store_sku_08`、`control_daily_visitors_42`、`ctrl_budget_grid@1` | 质量工具的 `controls_refs` 声明来源为加工工具。场景里的独立控制量来自受信发布流程，没有公开生产者 |
-| `memory.track_outcome` 的 `confirmed_scope_ref`、投放步骤 C17 的 `an_budget_aug_observed@1` | 前者的声明来源是工具自身，后者由内部步骤产出，都没有公开生产者 |
+| 独立控制量的取数步骤，例如 `ctrl_store_sku_08`、`control_daily_visitors_42`、`ctrl_budget_grid@1` | 契约已有公开生产者。`data.query` 按控制量用途的取数模板返回 `controls_ref`。三份场景没有展开这一步，引用直接作为质量步骤的输入出现 |
+| 投放步骤 C17 读取的 `ds_budget_aug_observed@1` | C17 已改为 `analytics.trend` v2 的单期汇总调用。它读取的 8 月结算数据集没有在场景里展开取数步骤 |
+| `budget-joint-planning@1`、`east-new-customer-review@1` | 已在流程登记表登记，没有对应的场景步骤 |
 
-**待办**　把三个脚本和反向验证入库，放到 `tools/` 或等价位置，并在提交检查中运行。补上 Skill 版本和具名流程的登记表后，把检查 e 扩到版本与 `workflow_ref`。在此之前，任何改动后都要人工重跑并更新本节。
+**待办**　把上述一次性脚本和反向验证入库，放到 `tools/` 或等价位置，并在提交检查中运行。在此之前，任何改动后都要人工重跑并更新本节。
 
 <a id="engineering"></a>
 
 ## 工程设计与现有规格的静态核对
 
-> **v0.3 记录，v0.4 修订后未重跑。** 本节的模块数、端口数、调用数和变体数都来自修订前。场景现为 101 步、75 次调用、26 个内部步骤，见[修订后的核对](#v04)。
+> **v0.3 记录，v0.4 修订后未重跑。** 本节的模块数、端口数、调用数和变体数都来自修订前。场景现为 101 步、76 次调用、25 个内部步骤，见[修订后的核对](#v04)。
 
 [八份工程设计的评审结论](../engineering/README.md#review)按责任方列出业务风险与投产前提。下表记录文档和样本之间的核对口径。运行时保障需按[工程验收清单](../engineering/README.md#checks)另行验证。
 
@@ -123,7 +128,7 @@
 | 样本计算 | 三份 SQL 在隔离样本上复算。月支付 400、330 元，90 天净额 695 元，七日净额 170 元。预算 25 对中 4 对可行，按 900 人下限选 5 万和 3 万 | [退款边界](../services/data/capabilities/query-planner.md)分别试右端点和支付前时间。[预算切换](../services/action/capabilities/dispatch.md)同时核对两个中间状态。9 万超限，另一顺序仅 846 人 |
 | 文档完整性 | 从[首页](../README.md)检查可达性、锚点、Markdown 表格、代码围栏和结构化示例 | 每一行清单要能回到正确的模块，数据模型、工具主责和业务验收要能按相同编号追踪 |
 
-**证据范围**　修订后实测，模拟场景覆盖 36 组领域契约和 3 个平台工具，余下 41 组领域契约和 2 个平台工具仍需补充端到端运行证据。业务反例写明预期结果，人工审查与样例复算不能替代真实的并发故障注入、授权传播、外部回执和生产数据验证。[试点前的准入条件](../architecture/capability-review.md#readiness)按责任方列出取证要求。
+**证据范围**　修订后实测，模拟场景覆盖 37 组领域契约和 3 个平台工具，余下 40 组领域契约和 2 个平台工具仍需补充端到端运行证据。业务反例写明预期结果，人工审查与样例复算不能替代真实的并发故障注入、授权传播、外部回执和生产数据验证。[试点前的准入条件](../architecture/capability-review.md#readiness)按责任方列出取证要求。
 
 <a id="results"></a>
 

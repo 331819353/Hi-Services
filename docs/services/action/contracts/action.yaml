@@ -44,7 +44,7 @@ events:
         pending_targets: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1}}
         owner_ref: {type: string, minLength: 1}
         escalated_at: {type: string, format: date-time}
-    consumers: [CP03, CP07]
+    consumers: [CP03]
   - type: action.remedy.proposed
     version: 1
     module: ACT-06
@@ -61,7 +61,7 @@ events:
         affected_targets: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1}}
         cause_event_id: {type: string, minLength: 1}
         revision: {type: integer, minimum: 1}
-    consumers: [CP03, CP07]
+    consumers: [CP03]
 tools:
   - name: action.send_message
     version: 1
@@ -118,12 +118,15 @@ tools:
         target_document_ref: *ref
         workflow_instance_ref: *ref
         choice_ref: *ref
+        # 已确认生效范围。ACT-04 记下逐项实际效果，ACT-05 对账结案时登记。只在 SUCCEEDED 与 PARTIAL 出现
+        confirmed_scope_ref: *ref
       allOf:
         - &operation_constraints
           oneOf:
             - required: [command_ref]
               properties:
                 status: {const: PENDING_CLAIM}
+                confirmed_scope_ref: false
                 operation_id: false
                 receipt_ref: {type: "null"}
                 workflow_instance_ref: false
@@ -133,6 +136,7 @@ tools:
             - required: [operation_id]
               properties:
                 status: {enum: [REGISTERED, DISPATCHING]}
+                confirmed_scope_ref: false
                 pending_targets: {minItems: 1}
                 effect: false
                 confirmed_at: false
@@ -143,6 +147,7 @@ tools:
             - required: [operation_id, receipt_ref]
               properties:
                 status: {const: ACCEPTED}
+                confirmed_scope_ref: false
                 receipt_ref: *ref
                 pending_targets: {minItems: 1}
                 effect: false
@@ -151,6 +156,7 @@ tools:
             - required: [operation_id, reason_code, next_step, resubmit_allowed]
               properties:
                 status: {const: UNKNOWN}
+                confirmed_scope_ref: false
                 pending_targets: {minItems: 1}
                 effect: false
                 confirmed_at: false
@@ -170,6 +176,7 @@ tools:
             - required: [operation_id, reason_code, details_ref]
               properties:
                 status: {enum: [FAILED, CANCELLED]}
+                confirmed_scope_ref: false
                 pending_targets: {maxItems: 0}
                 effect: false
                 next_step: {enum: [REVIEW, COMPLETE]}
@@ -495,7 +502,7 @@ tools:
     mode: autonomous
     execution: sync
     module: ACT-05
-    description: 按原操作、原命令或原业务幂等键查询已证实的效果和未决项，不发起任何提交
+    description: 按原操作、原命令或原业务幂等键查询已证实的效果和未决项，不发起任何提交。效果已查明时可返回已确认生效范围 confirmed_scope_ref
     refs:
       operation_id: {class: context, source: ACT-03 操作账本，服务端核对归属与读取权}
       command_ref: {class: context, source: ACT-03 命令登记，服务端核对归属与读取权}

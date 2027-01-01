@@ -23,9 +23,62 @@ P0 v1、P1 v2 · 算 · [ANA-03 描述与路径计算](../capabilities/descripti
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 主要 Skill | [`metric-analysis`](../../../skills/README.md#S03) |
-| 关键输入 → 核心输出 | 两期数据、口径、时区、基准 → 两期值、带单位的差额与相对变化 |
+| 关键输入 → 核心输出 | 两期数据、口径、时区、基准 → 两期值、带单位的差额与相对变化。v2 另有无基期的[单期汇总](#trend-single) |
 | 失败或降级条件 | 版本不兼容则补齐契约，分母缺失不重构整体 |
 | 执行关键输入 → 可复核结果 | 日期或两个窗口、口径、数据集 → 两期值、同类型变化和相对变化 |
+
+<a id="trend-single"></a>
+
+**v2 的单期汇总。** 只有一个业务期、没有可比基期时，`comparison` 传 `NONE`。缺省值 `PERIOD_OVER_PERIOD` 保持两期比较，原有请求不受影响。YAML 的示例保留两期比较。
+
+| 项目 | 单期汇总的约定 |
+| --- | --- |
+| 入参 | 必填 `method_ref`，指[方法目录](../capabilities/method-registry.md)已登记的描述性方法版本。不得带 `baseline_window`。可带 `scope_ref`，指交付回执确认的实际生效范围 |
+| 返回 | 观测值 `current` 或 `current_minor`、`comparison: NONE`、样本范围 `sample`、`analysis_ref`、证据与局限。`sample` 含窗口、落入窗口的行数和采用的 `scope_ref` |
+| 不返回 | 基期值、差额 `delta_pp`、`delta_minor`、`delta_absolute` 和 `relative_change`。`limitations` 至少一项，写明没有基期 |
+| 构成量 | `components` 按方法登记列出分子、分母、分项和同窗同范围的伴随计量。每项是名称、单位、值的三元组，另带角色 `role`，金额用最小货币单位并带 `currency` |
+| 负责模块 | [ANA-03](../capabilities/descriptive.md#single)。ANA-01 解析方法，ANA-02 核对数据集范围、窗口与 `scope_ref` 一致，ANA-06 登记结果 |
+
+8 月获客复盘的请求与结果如下，对应[投放场景](../../../scenarios/campaign.yaml)步骤 C17。
+
+```json
+{
+  "arguments": {
+    "dataset_ref": "ds_budget_aug_observed@1",
+    "metric_ref": "budget_utilization@1",
+    "measure_kind": "rate",
+    "period": "calendar_month",
+    "comparison": "NONE",
+    "method_ref": "same_window_utilization@1",
+    "scope_ref": "scope_budget_aug_sf@1",
+    "current_window": {"start": "2026-08-01", "end_exclusive": "2026-09-01"},
+    "time_zone": "Asia/Shanghai"
+  },
+  "result": {
+    "analysis_ref": "an_budget_aug_observed@1",
+    "method_ref": "same_window_utilization@1",
+    "metric_ref": "budget_utilization@1",
+    "measure_kind": "rate",
+    "comparison": "NONE",
+    "current": 0.975,
+    "unit": "ratio",
+    "sample": {
+      "window": {"start": "2026-08-01", "end_exclusive": "2026-09-01"},
+      "row_count": 2,
+      "scope_ref": "scope_budget_aug_sf@1"
+    },
+    "components": [
+      {"name": "settled_spend", "role": "numerator", "unit": "minor_unit", "value": 7800000, "currency": "CNY"},
+      {"name": "applied_limit", "role": "denominator", "unit": "minor_unit", "value": 8000000, "currency": "CNY"},
+      {"name": "attributed_first_paid_customers", "role": "companion", "unit": "person", "value": 1210}
+    ],
+    "limitations": ["SINGLE_PERIOD_NO_BASELINE", "ATTRIBUTED_COUNT_NOT_INCREMENTAL"],
+    "evidence_refs": ["ds_budget_aug_observed@1", "scope_budget_aug_sf@1", "rcpt_budget_aug_applied_01"]
+  }
+}
+```
+
+场景里的结果另列两个渠道的结算分项和获批额度。
 
 <a id="attribution"></a>
 
@@ -159,7 +212,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 
 ## 跨入口约束与错误处理
 
-**单期复盘的内部入口**　当需要[同一业务月的实际额度使用率](../../decision/architecture.md#review)，受信宿主按已登记的模板调用 [ANA-03](../capabilities/descriptive.md) 的 `summarize`。[ANA-01](../capabilities/method-registry.md) 按模板解析方法，[ANA-02](../capabilities/sample-binding.md) 核对生效回执、结算、观察窗口、账户名单及支付归属的可见版本，[ANA-06](../capabilities/evidence.md) 登记结果。这个流程不开放任意计算入口，也不构造虚假的第二期。
+**单期复盘的入口**　当需要[同一业务月的实际额度使用率](../../decision/architecture.md#review)，调用 [`analytics.trend` v2 的单期汇总](#trend-single)，`comparison` 为 `NONE`，`method_ref` 指已登记的描述性方法。[ANA-01](../capabilities/method-registry.md) 解析方法，[ANA-02](../capabilities/sample-binding.md) 核对生效回执、结算、观察窗口、账户名单及支付归属的可见版本，[ANA-03](../capabilities/descriptive.md#single) 汇总，[ANA-06](../capabilities/evidence.md) 登记结果。方法只能从目录里选，不开放任意计算，也不构造虚假的第二期。原先只有内部接口 `summarize` 能做单期汇总，结果没有公开生产者，现已由这个用法补齐。
 
 以 `scope_budget_aug_sf@1` 为例，`rcpt_budget_aug_applied_01` 只证明 8 月两个渠道的配置生效。再取同范围已结算账单，按分计算 `7,800,000 / 8,000,000 = 0.975`，同时保留原始计量和去重归属的 1,210 人。`an_budget_aug_observed@1` 通过 `qr_budget_observed_01` 后，[`outcome-review`](../../../skills/README.md#S23) 才能引用。若只核实搜索渠道，就只报已核实范围的 `4,900,000 / 5,000,000 = 0.98`。分母未知时停止全量计算。复盘不把归属人数当作增量。
 
@@ -168,7 +221,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 - `method_ref` 指定经评审的方法。研究、路径、模型和分类配置引用分别解析为 `StudyDesign`、步骤与观察窗定义、`ModelSpec` 和主题分类表。各引用的类别和来源见[引用从哪里来](#refs)。引用与显式参数须一致。参数只可在登记允许的范围内选择。声明“按客户”，却绑定到一行一笔支付的数据时，必须先回到样本准备。
 - 区分运算成功、前提通过和获准交付。失败按[平台约定](../../../platform/README.md)返回可披露原因和追踪标识。无权限、失效引用、缺失水位、样本不符、无效方法、资源耗尽需分别处理。仅前置依赖暂时不可用或可核实的瞬时故障允许按原条件重试。
 - 相关变量无方差时系数为空并注明原因。观察未成熟与未识别反事实分别记录。输出确有证据支持的描述，不能把空系数、未知增量和未发生事件统一替换为零。
-- 消费方按版本读取结构化字段。v1 日比率保留原有上海日历和字段。v2 支持日、月窗口和按指标分支互斥的变化类型。有专用明细字段的工具可返回受控数据集引用，结构和单位按[ANA-06 结果与证据](../capabilities/evidence.md)登记，通过授权和质量检查后方可消费。内嵌数组超限时按契约拒绝，不用未声明的引用替代数组。
+- 消费方按版本读取结构化字段。v1 日比率保留原有上海日历和字段。v2 支持日、月窗口和按指标分支互斥的变化类型，另支持无基期的[单期汇总](#trend-single)。有专用明细字段的工具可返回受控数据集引用，结构和单位按[ANA-06 结果与证据](../capabilities/evidence.md)登记，通过授权和质量检查后方可消费。内嵌数组超限时按契约拒绝，不用未声明的引用替代数组。
 - v1 保持[总架构原有报文](../../../platform/contracts/README.md#contracts)，数值关联由运行时校验。`baseline=0` 且 `relative_change=1`、`baseline=null` 且 `delta_pp=10` 均拒绝登记。基期为正且当期非负时相对变化必须为数值。负基期或跨正负金额默认只给原单位差额，若需相对变化另验已批准的专用定义。所有未定义值都附相应原因，不能仅给空的 `limitations`。v2 同时在 Schema 检查部分空值约束。
 - 对齐[语义类型](../../semantic/data-model.md#storage)。`measure_kind=rate` 专指按百分数展示的无量纲比率，传输单位 `unit=ratio`。`amount` 与 `count` 按各自单位比较。`quantity`、`average` 与元/人等复合单位超出 `analytics.trend` v2 支持范围，返回 `MEASURE_TYPE_MISMATCH`，不得通过改名强行兼容。
 - `diagnostics_ref` 对应固定方法和样本的核验清单，按检查项保留执行版本、实际量、适用阈值、通过状态、理由和影响范围。`parameter_table_ref` 按参数名、比较组和模型版本保存估计、标准误及区间，输出中的 `parameters` 为同版数值。`sensitivity_ref` 记录改变假设的范围与结论变化，不能替代识别前提。模型评估和人工抽检同样要固定样本、时间、方法和允许用途。
@@ -189,8 +242,9 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 
 | 字段 | 类别 | 来源与登记 |
 | --- | --- | --- |
-| `dataset_ref`、`cohort_dataset_ref`、`event_dataset_ref`、`control_ref` | `result` | 数据或加工服务的取数、变换工具产生的数据集版本。`control_ref` 是对照单元清单的数据集版本 |
-| `comparison_ref` | `result` | `analytics.trend` 返回的 `analysis_ref`，字段名表示它在分解中的角色 |
+| `dataset_ref`、`cohort_dataset_ref`、`event_dataset_ref`、`control_ref` | `result` | 数据或加工服务的取数、变换工具产生的数据集版本。`control_ref` 是对照单元清单的数据集版本。后三个字段名表示角色，来源工具输出的字段是 `dataset_ref`，YAML 里写作 `工具名#dataset_ref` |
+| `comparison_ref` | `result` | `analytics.trend` 返回的 `analysis_ref`，字段名表示它在分解中的角色，YAML 里写作 `analytics.trend#analysis_ref`。须是两期比较的结果，单期汇总没有差额，不能分解 |
+| `scope_ref`（`analytics.trend` v2 单期汇总） | `result` | `action.get_task_status` 返回的 `confirmed_scope_ref`，多操作归并时取 `memory.track_outcome` 输出的同名字段 |
 | `path_ref`（分解） | `result` | `semantic.get_metric_relationship` 返回的核准分解路径 |
 | `study_ref` | `result` | 内联 `study` 由 [ANA-01](../capabilities/method-registry.md#study) 校验后登记到 [`analysis_study`](../data-model.md#table-analysis-study)，输出返回引用。已有引用时直接传引用，两种写法互斥 |
 | `metric_ref` | `definition` | 语义服务登记的口径版本，类别 `semantic.metric` |
@@ -258,7 +312,7 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 | `RegisterModel` | 模型负责人 | 登记离线训练得到的模型版本、训练批次、评估记录和适用范围。训练在受控环境完成，不经工具触发。发布同样走 CP01 |
 | `RegisterDefinition` | 分析负责人 | 登记步骤路径、同期群、回测方案、分类体系和抽样方案的版本 |
 | `RetireDefinition` | 分析负责人、治理角色 | 请求停用或撤销方法、模型或定义。CP01 改变生效状态后发布事件，[ANA-06](../capabilities/evidence.md) 按依赖索引发布 `analytics.record.invalidated` |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 ANA-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的分析记录、研究设计、模型输入引用和诊断件。受影响记录发布 `analytics.record.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 ANA-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的分析记录、研究设计、模型输入引用和诊断件。受影响记录发布 `analytics.record.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [ANA-06 的本域执行](../capabilities/evidence.md#erasure) |
 
 <a id="events"></a>
 
@@ -266,10 +320,30 @@ P2 v1 · 算 · [ANA-05 模型执行](../capabilities/model-execution.md) · [�
 
 | 事件 | 发布模块 | 排序键 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `analytics.method.changed` | ANA-01 | `definition_id` | 监控、决策、质量、知识 |
-| `analytics.record.invalidated` | ANA-06 | `analysis_ref` | 规则、监控、决策、展示、知识、记忆 |
+| `analytics.method.changed` | ANA-01 | `definition_id` | MON-03、DEC-06、QUALITY-06 |
+| `analytics.record.invalidated` | ANA-06 | `analysis_ref` | RUL-03、MON-06、DEC-06、VIS-06、MEM-06、CP06 |
 
-载荷结构见 [YAML 的 `events`](analytics.yaml)。投递为至少一次，消费方按事件标识去重。
+载荷结构见 [YAML 的 `events`](analytics.yaml)。投递为至少一次，消费方按事件标识去重。本服务订阅的事件及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+## 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.dataset.state_changed` | DATA-05 | ANA-06 | 按 `analysis_dependency` 把依赖该版本的分析记录置为失效 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `analytics.record.invalidated` |
+| `memory.feedback.confirmed` | MEM-04 | ANA-06 | `feedback_kind` 为 `method` 时，登记更正记录并把原分析记录置为失效，标明替代关系 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | `analytics.record.invalidated` |
+| `semantic.definition.changed` | SEMANTIC-01 | ANA-06 | 回滚或撤销时，把依赖被撤版本的分析记录置为失效。新版本激活不使旧记录失效，只标明有新口径 | 事件标识。排序键 `scope_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `analytics.record.invalidated` |
+| `platform.definition.activated` | CP01 | ANA-01 | `owner_service` 为本服务时，把方法、模型与分析定义的新版本加入本域的可选版本索引，生效状态仍读自 CP01，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `analytics.method.changed` |
+| `platform.definition.retired` | CP01 | ANA-01 | `owner_service` 为本服务时，把方法、模型与分析定义的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `analytics.method.changed` |
+| `platform.definition.revoked` | CP01 | ANA-01 | `owner_service` 为本服务或本域引用了该版本时，停止按该方法或模型受理，转交 ANA-06 使依据它的分析记录失效 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `analytics.method.changed`、`analytics.record.invalidated` |
+| `platform.grant.revoked` | CP02 | ANA-06 | 把依据该授权读取样本的分析记录置为失效 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `analytics.record.invalidated` |
+| `platform.resource.invalidated` | CP06 | ANA-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：分析记录置为失效。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `analytics.record.invalidated` |
+| `platform.erasure.requested` | CP06 | ANA-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置分析记录、研究设计、模型输入引用和诊断件 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `analytics.record.invalidated` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 ## 业务调用与返回示例
 

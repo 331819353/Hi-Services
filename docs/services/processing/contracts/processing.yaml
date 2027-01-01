@@ -42,7 +42,7 @@ events:
         dataset_ref: *ref
         controls_ref: *ref
         reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
-    consumers: [quality, CP03, CP06]
+    consumers: [CP03]
   - type: processing.package.revoked
     version: 1
     module: PROCESSING-06
@@ -56,7 +56,7 @@ events:
         package_ref: *ref
         revocation_generation: {type: integer, minimum: 1}
         reason_code: {type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 64}
-    consumers: [data, quality, CP06]
+    consumers: [DATA-05, QUALITY-06, CP01, CP06]
 
 tools:
   - name: processing.transform
@@ -261,7 +261,7 @@ tools:
       spec_ref: {class: definition, source: "processing.spec"}
       metric_ref: {class: definition, source: "semantic.metric"}
       population_ref: {class: definition, source: "semantic.population"}
-      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
+      controls_refs: {class: result, source: "data.query#controls_ref, processing.transform#controls_ref, processing.aggregate#controls_ref, processing.join#controls_ref, processing.pivot#controls_ref, processing.run_python#controls_ref"}
     inputSchema:
       type: object
       additionalProperties: false

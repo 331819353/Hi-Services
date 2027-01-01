@@ -942,35 +942,85 @@ steps:
       receipt_ref: rcpt_budget_aug_applied_01
       confirmed_at: '2026-08-01T00:01:00+08:00'
       details_ref: details_budget_aug_applied@1
+      confirmed_scope_ref: scope_budget_aug_sf@1
       pending_targets: []
-    expect: 新时段的两项配置均生效。限额与实际花费仍是不同事实。
+    expect: 新时段的两项配置均生效，回执带已确认生效范围。限额与实际花费仍是不同事实。
 
   - id: C17
     at: '2026-09-03T09:00:00+08:00'
     profile: review
     needs:
       - C16
-    internal: summarize
-    module: ANA-03
-    inputs:
+    skill_refs:
+      - outcome-review@1
+    tool: analytics.trend
+    version: 2
+    arguments:
+      dataset_ref: ds_budget_aug_observed@1
+      metric_ref: budget_utilization@1
+      measure_kind: rate
+      period: calendar_month
+      comparison: NONE
+      method_ref: same_window_utilization@1
       scope_ref: scope_budget_aug_sf@1
-      period_ref: campaign_aug_sh@1
-      receipt_ref: rcpt_budget_aug_applied_01
-      verified_inputs:
+      current_window:
+        start: '2026-08-01'
+        end_exclusive: '2026-09-01'
+      time_zone: Asia/Shanghai
+    result:
+      analysis_ref: an_budget_aug_observed@1
+      method_ref: same_window_utilization@1
+      metric_ref: budget_utilization@1
+      measure_kind: rate
+      comparison: NONE
+      current: 0.975
+      unit: ratio
+      sample:
+        window:
+          start: '2026-08-01'
+          end_exclusive: '2026-09-01'
+        row_count: 2
+        scope_ref: scope_budget_aug_sf@1
+      components:
+        - name: settled_spend
+          role: numerator
+          unit: minor_unit
+          value: 7800000
+          currency: CNY
+        - name: applied_limit
+          role: denominator
+          unit: minor_unit
+          value: 8000000
+          currency: CNY
+        - name: settled_spend.S
+          role: part
+          unit: minor_unit
+          value: 4900000
+          currency: CNY
+        - name: settled_spend.F
+          role: part
+          unit: minor_unit
+          value: 2900000
+          currency: CNY
+        - name: approved_limit
+          role: companion
+          unit: minor_unit
+          value: 8000000
+          currency: CNY
+        - name: attributed_first_paid_customers
+          role: companion
+          unit: person
+          value: 1210
+      limitations:
+        - SINGLE_PERIOD_NO_BASELINE
+        - ATTRIBUTED_COUNT_NOT_INCREMENTAL
+      evidence_refs:
+        - ds_budget_aug_observed@1
+        - scope_budget_aug_sf@1
+        - rcpt_budget_aug_applied_01
         - qr_spend_aug_01
         - qr_first_paid_aug_01
-      method_ref: same_window_utilization@1
-    outputs:
-      analysis_ref: an_budget_aug_observed@1
-      currency: CNY
-      approved_minor: 8000000
-      applied_minor: 8000000
-      settled_minor:
-        S: 4900000
-        F: 2900000
-      utilization: 0.975
-      attributed_first_paid_customers: 1210
-    expect: 同窗额度和实际值比较，归属人数按全企业去重。未用额度不能直接算成收益。
+    expect: 无基期的单期汇总，不返回差额和变化率。同窗额度和实际值比较，范围取回执确认的生效范围，归属人数按全企业去重。未用额度不能直接算成收益。8 月结算数据集的取数与复核不在本场景展开。
 
   - id: C18
     at: '2026-09-03T09:01:00+08:00'

@@ -33,7 +33,7 @@ P0 v1 · 算 · [QUALITY-03 结构、键和覆盖](../capabilities/dataset-valid
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | 确切 `dataset_ref`、预期结构、主键、粒度、业务范围。独立控制量用 `controls_refs` 传入，取自加工工具输出的 `controls_ref`。`requirement_ref` 可选 |
+| 关键输入 | 确切 `dataset_ref`、预期结构、主键、粒度、业务范围。独立控制量用 `controls_refs` 传入，取自 `data.query` 按控制量模板返回的源表控制总量 `controls_ref`，或加工工具输出的 `controls_ref`。是否独立由服务端按[来源独立性](../capabilities/reconciliation.md#independence)判断。`requirement_ref` 可选 |
 | 输出及独立验收 | 实测行数、键覆盖、冲突、空值、越界、异常分布及受限样本引用 |
 | 调用方 | [`dataset-preparation`](../../../skills/README.md#S02)、[`experiment-evaluation`](../../../skills/README.md#S11)，或已知目标时直调。`async_capable`，全量键核验可返回挂起结果 |
 | 成功调用返回什么 | 目标数据集、粒度与键检查、独立控制量和获准诊断 |
@@ -46,7 +46,7 @@ P0 v1 · 算 · [QUALITY-04 独立复算与对账](../capabilities/reconciliatio
 
 | 调用条件与交付 | 约定 |
 | --- | --- |
-| 关键输入 | `analysis_ref` 或含计算结果的 `dataset_ref` 二选一、方法版本 `method_ref`、独立控制量 `controls_refs`。被检对象实际依赖的输入版本由服务端从它的登记记录取得，不靠调用方申报。`requirement_ref` 可选 |
+| 关键输入 | `analysis_ref` 或含计算结果的 `dataset_ref` 二选一、方法版本 `method_ref`、独立控制量 `controls_refs`，来源同 [`validate_dataset`](#validate_dataset)。被检对象实际依赖的输入版本由服务端从它的登记记录取得，不靠调用方申报。`requirement_ref` 可选 |
 | 输出及独立验收 | 逐项复算、分母、单位、舍入、偏差、样本限制和适用条件。检验结果与重新取数分开 |
 | 调用方 | [`metric-analysis`](../../../skills/README.md#S03)、[`attribution-analysis`](../../../skills/README.md#S07)、[`report-review`](../../../skills/README.md#S05)、策略评估流程 |
 | 成功调用返回什么 | 精确分析记录或计算表的公式、单位、复算结果、容差和限制 |
@@ -237,8 +237,8 @@ evidence_refs: [qr_paid_source_42, qr_paid_keys_42, control_daily_visitors_42]
 | 工具 | `execution` | 引用类输入 | 领域错误码 |
 | --- | --- | --- | --- |
 | `quality.check_readiness` | `sync` | `snapshot_ref` 为 `result`，来源 `data.query`、`data.read_file`。`window_ref` 为 `definition`，类别 `semantic.time_window` | `REQUIREMENT_CONFLICT`、`EVIDENCE_UNAVAILABLE` |
-| `quality.validate_dataset` | `async_capable` | `dataset_ref`、`controls_refs` 为 `result` | 同上 |
-| `quality.validate_calculation` | `sync` | `analysis_ref` 为 `result`，来源是分析服务的各工具。`dataset_ref`、`controls_refs` 为 `result`。`method_ref` 为 `definition`，类别 `analytics.method` | 上两项与 `METHOD_UNAVAILABLE` |
+| `quality.validate_dataset` | `async_capable` | `dataset_ref`、`controls_refs` 为 `result`。`controls_refs` 的来源是 `data.query#controls_ref` 和五个加工计算工具的 `controls_ref` | 同上 |
+| `quality.validate_calculation` | `sync` | `analysis_ref` 为 `result`，来源是分析服务的各工具。`dataset_ref`、`controls_refs` 为 `result`，`controls_refs` 的来源同上一行。`method_ref` 为 `definition`，类别 `analytics.method` | 上两项与 `METHOD_UNAVAILABLE` |
 | `quality.verify_evidence` | `sync` | `artifact_ref`、`claim_manifest_ref`、`evidence_refs` 为 `result`，前两者来自展示服务，后者来自分析和质量工具。`audience_ref` 为 `definition`，类别 `platform.audience` | `REQUIREMENT_CONFLICT`、`ARTIFACT_CHANGED`、`EVIDENCE_UNAVAILABLE` |
 | `quality.reconcile_metrics` | `async_capable` | `dataset_refs` 为 `result`。`metric_ref`、`alignment_ref`、`tolerance_ref` 为 `definition`，类别 `semantic.metric`、`quality.alignment`、`quality.tolerance` | `REQUIREMENT_CONFLICT`、`EVIDENCE_UNAVAILABLE` |
 
@@ -250,10 +250,34 @@ evidence_refs: [qr_paid_source_42, qr_paid_keys_42, control_daily_visitors_42]
 
 | 事件 | 发布模块与排序键 | 何时发布 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `quality.attestation.issued` | QUALITY-06，`quality_ref` | 一条新结论登记后。复用已有记录时不发布 | CP02、CP06、数据、展示、监控 |
-| `quality.attestation.revoked` | QUALITY-06，`quality_ref` | 结论的全部或部分范围被撤销、替代或到期。载荷含目标状态、修订号和原因码 | CP02、CP06、数据、展示、交付、监控、记忆 |
+| `quality.attestation.issued` | QUALITY-06，`quality_ref` | 一条新结论登记后。复用已有记录时不发布 | CP02、CP03、CP06、VIS-06、MON-02 |
+| `quality.attestation.revoked` | QUALITY-06，`quality_ref` | 结论的全部或部分范围被撤销、替代或到期。载荷含目标状态、修订号和原因码 | CP02、CP06、DATA-05、VIS-06、ACT-06、MON-06、MEM-06 |
 
-本服务订阅 `data.dataset.state_changed`、`data.asset.schema_changed`、`semantic.definition.changed`、`processing.package.revoked` 与平台的定义撤销事件，据此撤销依赖它们的结论。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.method.changed` | ANA-01 | QUALITY-06 | 按 `quality_dependency` 撤销依赖该方法版本的复算结论 | 事件标识。排序键 `definition_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `data.dataset.state_changed` | DATA-05 | QUALITY-06 | 目标状态为 `QUARANTINED` 或失效时，撤销以该版本为对象或依赖的质量结论 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `data.asset.schema_changed` | DATA-01 | QUALITY-06 | 撤销依赖旧结构修订的质量结论 | 事件标识。排序键 `asset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `knowledge.conflict.resolved` | KNOW-05 | QUALITY-05 | 把因该冲突组未决而保留限制或阻断的成品证据复核标为需重审，已失去依据的结论交 QUALITY-06 撤销 | 事件标识。排序键 `conflict_group` | 重试，超限入隔离转人工 | `quality.attestation.revoked` |
+| `processing.package.revoked` | PROCESSING-06 | QUALITY-06 | 撤销以这些版本为对象的质量结论 | 事件标识。排序键 `package_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `semantic.definition.changed` | SEMANTIC-01 | QUALITY-06 | 撤销依赖旧定义版本的质量结论 | 事件标识。排序键 `scope_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `platform.definition.activated` | CP01 | QUALITY-01 | `owner_service` 为本服务时，把检查要求、对齐规则与容差的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | QUALITY-01 | `owner_service` 为本服务时，把检查要求、对齐规则与容差的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | QUALITY-01 | `owner_service` 为本服务或本域引用了该版本时，停止选用该检查要求、对齐规则或容差 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.definition.revoked` | CP01 | QUALITY-06 | 撤销依赖该定义版本的质量结论 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `platform.grant.revoked` | CP02 | QUALITY-06 | 撤销以该受众或用途为适用范围的质量结论 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `platform.resource.invalidated` | CP06 | QUALITY-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：质量结论撤销。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `quality.attestation.revoked` |
+| `platform.erasure.requested` | CP06 | QUALITY-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置检查运行、复算明细和质量结论 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `quality.attestation.revoked` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="internal"></a>
 
@@ -277,7 +301,7 @@ evidence_refs: [qr_paid_source_42, qr_paid_keys_42, control_daily_visitors_42]
 | `RecordManualReview` | 指定的复核人 | 登记人工复核结论。生成新记录并把原记录置为 `SUPERSEDED`，不改写原观测 |
 | `CancelCheckRun` | 质量平台值班 | 中止卡住的检查运行，`RUNNING → CANCELLED`，不产生结论 |
 | `RegisterRequirement` | 质量负责人 | 提交检查集、对齐规则或容差的新版本并送审。激活与退役在 CP01 登记 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 QUALITY-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的检查运行、复算明细和质量结论中涉及的对象。受影响结论经 `quality.attestation.revoked` 失效。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 QUALITY-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的检查运行、复算明细和质量结论中涉及的对象。受影响结论经 `quality.attestation.revoked` 失效。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [QUALITY-06 的本域执行](../capabilities/validity.md#erasure) |
 
 状态全集与每条迁移的触发入口见[数据模型](../data-model.md#states)。
 

@@ -104,7 +104,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 | 字段 | 类别 | 来源与登记 |
 | --- | --- | --- |
 | `problem_ref` | `result` | `decision.simulate`、`decision.optimize` 接受内联 `problem`，由 [DEC-01](../capabilities/problem.md#owner) 校验后登记并在输出返回。其余三个工具只接受已登记的引用 |
-| `scenario_ref`、`scenario_refs`、`comparator_scenario_ref` | `result` | `decision.simulate` 与 `decision.optimize` 输出的 `scenario_refs`。`comparator_scenario_ref` 的字段名表示它在比较中的角色 |
+| `scenario_ref`、`scenario_refs`、`comparator_scenario_ref` | `result` | `decision.simulate` 与 `decision.optimize` 输出的 `scenario_refs`。`comparator_scenario_ref` 的字段名表示它在比较中的角色，YAML 里写作 `decision.simulate#scenario_refs, decision.optimize#scenario_refs` |
 | `assessment_refs` | `result` | `decision.evaluate_roi`、`decision.evaluate_risk` 返回的 `assessment_ref` |
 | `search_ref` | `result` | `decision.optimize` 返回的搜索记录 |
 | `solver_ref` | `definition` | [`decision_solver`](../data-model.md#table-decision-solver)，类别 `decision.solver` |
@@ -134,7 +134,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 | `RegisterChoice` | 获权的业务负责人 | 在一条有效建议的可选范围内选定一个 `scenario_ref`，写明理由、目标账户、有效期和预期选择代次，返回 `choice_ref` 并发布 `decision.choice.recorded`。托管流程停在“等待业务选择”时，负责人用 `platform.resolve_task` 提交选择，受信步骤据此调用本接口。没有托管任务时由负责人在管理界面直接调用 |
 | `WithdrawChoice` | 原选择人或其上级 | 撤回尚未执行的选择，保留沿革 |
 | `PublishTemplate`、`PublishSolver`、`PublishCostBasis`、`PublishRiskProfile` | RDE、财务与风险负责人 | 登记问题模板、求解方法、成本口径和风险画像的版本。内容状态归本域，生效状态由 CP01 持有 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DEC-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的问题版本、情景、搜索记录、评价、建议与业务选择中涉及的对象。受影响建议发布 `decision.recommendation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DEC-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的问题版本、情景、搜索记录、评价、建议与业务选择中涉及的对象。受影响建议发布 `decision.recommendation.invalidated`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [DEC-06 的本域执行](../capabilities/decision-record.md#erasure) |
 
 `platform.resolve_task` 只能提交选择和澄清，不能用来提供批准。批准仍由企业审批系统在托管流程内取得。
 
@@ -144,10 +144,31 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 
 | 事件 | 发布模块 | 排序键 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `decision.recommendation.invalidated` | DEC-06 | `decision_ref` | 交付、记忆、展示 |
-| `decision.choice.recorded` | DEC-06 | `choice_scope_key`（账户、业务期和变更单） | 交付、记忆 |
+| `decision.recommendation.invalidated` | DEC-06 | `decision_ref` | ACT-06、MEM-05、VIS-06、CP06 |
+| `decision.choice.recorded` | DEC-06 | `choice_scope_key`（账户、业务期和变更单） | ACT-06、MEM-05 |
 
-决策服务订阅 `rule.definition.changed`、`rule.evaluation.invalidated`、`analytics.method.changed` 和 `analytics.record.invalidated`，据此标记受影响的问题、候选方案和建议。载荷结构见 [YAML 的 `events`](decision.yaml)。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。载荷结构见 [YAML 的 `events`](decision.yaml)。
+
+<a id="subscriptions"></a>
+
+## 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.method.changed` | ANA-01 | DEC-06 | 按 `decision_dependency` 标记引用该方法或模型的情景与建议，不可继续送审的建议置为失效 | 事件标识。排序键 `definition_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `analytics.record.invalidated` | ANA-06 | DEC-06 | 标记引用该分析记录的问题、情景与建议，停止旧执行链 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `rule.definition.changed` | RUL-02 | DEC-02 | 把引用该政策版本的约束投影标为失效，转交 DEC-06 处理依赖它的建议 | 事件标识。排序键 `rule_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `rule.evaluation.invalidated` | RUL-04 | DEC-02 | 把由该判定或约束集投影的约束标为失效，转交 DEC-06 处理依赖它的建议 | 事件标识。排序键 `evaluation_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `platform.definition.activated` | CP01 | DEC-01 | `owner_service` 为本服务时，把求解器、成本口径与风险画像的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | DEC-01 | `owner_service` 为本服务时，把求解器、成本口径与风险画像的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | DEC-01 | `owner_service` 为本服务或本域引用了该版本时，拒绝引用该版本的新问题，转交 DEC-06 使依据它的建议失效 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `platform.grant.revoked` | CP02 | DEC-06 | 把依据该授权或账户形成的建议置为失效，业务选择停止送执行 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `platform.resource.invalidated` | CP06 | DEC-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：建议置为失效。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `decision.recommendation.invalidated` |
+| `platform.erasure.requested` | CP06 | DEC-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置问题版本、情景、搜索记录、评价、建议与业务选择 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `decision.recommendation.invalidated` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 ## 业务调用与返回示例
 

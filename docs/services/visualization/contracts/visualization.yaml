@@ -41,7 +41,7 @@ events:
         operation_id: {type: string, minLength: 1}
         head_revision: {type: integer, minimum: 1}
         promoted_at: {type: string, format: date-time}
-    consumers: [CP06, CP07]
+    consumers: [CP03]
 tools:
   - name: visualization.create_chart
     version: 1
@@ -54,7 +54,7 @@ tools:
     refs:
       template_ref: {class: definition, source: visualization.template}
       audience_ref: {class: definition, source: platform.audience}
-      source_ref: {class: result, source: "data.get_dataset, analytics.trend, analytics.attribution"}
+      source_ref: {class: result, source: "data.get_dataset#dataset_ref, analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -147,8 +147,8 @@ tools:
     refs:
       template_ref: {class: definition, source: visualization.template}
       audience_ref: {class: definition, source: platform.audience}
-      source_ref: {class: result, source: "data.get_dataset, analytics.trend, analytics.attribution"}
-      totals_source_ref: {class: result, source: "analytics.trend, analytics.attribution"}
+      source_ref: {class: result, source: "data.get_dataset#dataset_ref, analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
+      totals_source_ref: {class: result, source: "analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
     inputSchema:
       type: object
       additionalProperties: false

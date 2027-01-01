@@ -220,9 +220,29 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 
 | 事件 | 发布模块与排序键 | 何时发布 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `semantic.definition.changed` | SEMANTIC-01，`scope_id` | 一个作用域的发布包激活、回滚或撤销并在 CP01 登记成功后。载荷含激活代次、变更类型、新旧发布包和受影响的对象版本 | 数据服务使引用旧版本的 `query_ref` 失效。质量、分析和监控按各自依赖复核。CP06 更新索引 |
+| `semantic.definition.changed` | SEMANTIC-01，`scope_id` | 一个作用域的发布包激活、回滚或撤销并在 CP01 登记成功后。载荷含激活代次、变更类型、新旧发布包和受影响的对象版本 | DATA-02、QUALITY-06、ANA-06、MON-06、CP06 |
 
-事件经本域 Outbox 发出，封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。同一 `scope_id` 内按激活代次有序，消费方按事件标识去重。语义服务订阅数据服务的 `data.asset.schema_changed`，用来暂停受影响映射的新计划。
+事件经本域 Outbox 发出，封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。同一 `scope_id` 内按激活代次有序，消费方按事件标识去重。本服务订阅的事件及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.plan.invalidated` | DATA-02 | SEMANTIC-06 | 把 `logical_plan_ref` 与该 `query_ref` 的关联标为失效，后续 `generate_query` 重新取计划 | 事件标识。排序键 `query_ref` | 重试，超限入隔离转人工 | 无 |
+| `data.asset.schema_changed` | DATA-01 | SEMANTIC-05 | 暂停受影响映射的新计划，登记待重验项 | 事件标识。排序键 `asset_ref` | 重试，超限入隔离转人工 | 无 |
+| `memory.feedback.confirmed` | MEM-04 | SEMANTIC-01 | `feedback_kind` 为 `definition` 时，为 `target_ref` 指向的定义开立更正草稿并登记负责人。其余类别不处理 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.activated` | CP01 | SEMANTIC-01 | `owner_service` 为本服务时，把语义对象与发布包的新版本加入本域的可选版本索引，生效状态仍读自 CP01，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `semantic.definition.changed` |
+| `platform.definition.retired` | CP01 | SEMANTIC-01 | `owner_service` 为本服务时，把语义对象与发布包的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `semantic.definition.changed` |
+| `platform.definition.revoked` | CP01 | SEMANTIC-01 | `owner_service` 为本服务或本域引用了该版本时，阻止新绑定，逐一核实引用原版的任务 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `semantic.definition.changed` |
+| `platform.grant.revoked` | CP02 | SEMANTIC-06 | 把该主体或用途名下的逻辑计划标为不可用 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.resource.invalidated` | CP06 | SEMANTIC-05 | 按本域依赖清单找出由 `resource_ref` 派生的对象：暂停依赖该对象的映射。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.erasure.requested` | CP06 | SEMANTIC-01 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置定义、术语、映射和逻辑计划中涉及的对象 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | 无 |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="admin"></a>
 
@@ -238,7 +258,7 @@ P0 可在受控样例内固定客户角色和批准路径，无需先调用 P1 �
 | `ActivateRelease` | 语义服务维护人 | 向 CP01 登记激活代次，成功后发布 `semantic.definition.changed`。回滚是指向已批准旧包的一次新激活 |
 | `RevokeRelease` | 治理负责人 | 紧急撤销，CP01 置 `REVOKED` 并发布变更事件 |
 | `SuspendMapping` | 数仓负责人 | 暂停一份映射参与新计划。来源重建或等价证明失效时使用，恢复需重新批准 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 SEMANTIC-01 实现，不由人直接调用。按 `erasure_ref` 处置本域的定义、术语、映射和逻辑计划中涉及的对象。已发布定义的撤销仍走 `RevokeRelease`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 SEMANTIC-01 实现，不由人直接调用。按 `erasure_ref` 处置本域的定义、术语、映射和逻辑计划中涉及的对象。已发布定义的撤销仍走 `RevokeRelease`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [SEMANTIC-01 的本域执行](../capabilities/definition-registry.md#erasure) |
 
 状态全集与每条迁移的触发入口见[数据模型](../data-model.md#states)。
 

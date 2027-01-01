@@ -27,7 +27,7 @@ events:
         revision: {type: integer, minimum: 1}
         upstream_ref: {type: string, minLength: 1}
         affected_choice_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
-    consumers: [action, memory, visualization]
+    consumers: [ACT-06, MEM-05, VIS-06, CP06]
   - type: decision.choice.recorded
     version: 1
     module: DEC-06
@@ -45,7 +45,7 @@ events:
         generation: {type: integer, minimum: 1}
         change: {type: string, enum: [RECORDED, SUPERSEDED, WITHDRAWN]}
         supersedes: {type: string, minLength: 1}
-    consumers: [action, memory]
+    consumers: [ACT-06, MEM-05]
 tools:
   - name: decision.simulate
     version: 1
@@ -325,7 +325,7 @@ tools:
       problem_ref: {class: result, source: "decision.simulate, decision.optimize"}
       scenario_ref: {class: result, source: "decision.simulate, decision.optimize"}
       cost_basis_ref: {class: definition, source: "decision.cost_basis"}
-      comparator_scenario_ref: {class: result, source: "decision.simulate, decision.optimize"}
+      comparator_scenario_ref: {class: result, source: "decision.simulate#scenario_refs, decision.optimize#scenario_refs"}
     inputSchema:
       type: object
       additionalProperties: false

@@ -24,7 +24,7 @@ events:
         occurred_at: {type: string, format: date-time}
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.acknowledged
     version: 1
     module: MON-04
@@ -48,7 +48,7 @@ events:
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
         ack_round: {type: integer, minimum: 1}
         change: {type: string, enum: [ACKNOWLEDGED, REOPENED_FOR_ACK]}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.escalated
     version: 1
     module: MON-04
@@ -71,7 +71,7 @@ events:
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
         escalation: {type: string, enum: [SEVERITY_RAISED, ACK_TIMEOUT, OWNER_CHANGED]}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.reminded
     version: 1
     module: MON-04
@@ -93,7 +93,7 @@ events:
         occurred_at: {type: string, format: date-time}
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.recovered
     version: 1
     module: MON-04
@@ -115,7 +115,7 @@ events:
         occurred_at: {type: string, format: date-time}
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.closed
     version: 1
     module: MON-04
@@ -138,7 +138,7 @@ events:
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
         close_type: {type: string, enum: [REVIEWED, MONITOR_DISABLED, FALSE_POSITIVE, MANUAL_EARLY]}
-    consumers: [action, memory, visualization]
+    consumers: [CP03]
   - type: monitoring.incident.corrected
     version: 1
     module: MON-04
@@ -161,7 +161,7 @@ events:
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
         supersedes_event_id: {type: string, minLength: 1, maxLength: 256}
-    consumers: [action, memory, visualization]
+    consumers: [CP03, ACT-06, CP06]
   - type: monitoring.incident.retracted
     version: 1
     module: MON-04
@@ -184,7 +184,7 @@ events:
         business_date: {type: string, format: date}
         evidence_refs: {type: array, minItems: 0, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}}
         supersedes_event_id: {type: string, minLength: 1, maxLength: 256}
-    consumers: [action, memory, visualization]
+    consumers: [CP03, ACT-06, CP06]
   - type: monitoring.definition.changed
     version: 1
     module: MON-01
@@ -200,7 +200,7 @@ events:
         change: {type: string, enum: [REGISTERED, ACTIVATED, RETIRED, REVOKED]}
         effective_at: {type: string, format: date-time}
         supersedes: {type: string, minLength: 1, maxLength: 256}
-    consumers: [action, visualization, memory]
+    consumers: [ACT-06]
   - type: monitoring.subscription.changed
     version: 1
     module: MON-05
@@ -216,7 +216,7 @@ events:
         monitor_ref: {type: string, minLength: 1, maxLength: 256}
         change: {type: string, enum: [REGISTERED, ACTIVATED, PAUSED, RESUMED, EXPIRED, REVOKED]}
         effective_at: {type: string, format: date-time}
-    consumers: [action]
+    consumers: [ACT-06]
 tools:
   - name: monitoring.create_monitor
     version: 1

@@ -48,10 +48,20 @@
 
 | 类别 | 含义 | `source` 怎么写 | 谁能填写 |
 | --- | --- | --- | --- |
-| `result` | 某次操作产生的结果 | 产生它的公开工具名，多个来源用逗号分隔。或写 `inline:<字段>`，表示本工具接受内联内容并登记 | 调用方转交上一步输出。内联与引用两种写法互斥 |
+| `result` | 某次操作产生的结果 | 产生它的公开工具名，多个来源用逗号分隔。来源输出的字段与本字段不同名时写作 `工具名#字段`。或写 `inline:<字段>`，表示本工具接受内联内容并登记 | 调用方转交上一步输出。内联与引用两种写法互斥 |
 | `definition` | 经治理流程发布的定义或配置版本 | 登记类别，写作 `主人服务.类别`，例如 `requirement_ref` 的来源是 `quality.requirement` | 调用方用 [`platform.list_refs`](#platform-tools) 按类别发现获准版本后填写 |
 | `authorization` | 授权、批准、许可或交付意图 | 签发方标识，只能取下表登记的值 | 只由受信步骤在托管运行中取得。模型和宿主不能填写。工具 `mode` 必为 `managed` |
 | `context` | 调用上下文已有的标识 | `context` | 服务端从受信上下文取得或核对，与调用方填写的值不一致时拒绝 |
+
+**`result` 类来源的三条写法规则。**
+
+| 情形 | 写法 | 例子 |
+| --- | --- | --- |
+| 来源工具的输出里有同名字段，或只差单复数 | 只写工具名 | `dataset_ref` 的来源写 `data.query`。`quality_refs` 可取自输出 `quality_ref` |
+| 本字段名表示角色，来源工具输出的是另一个字段 | `工具名#字段`，字段须确在该工具的输出结构里，含嵌套字段 | `comparison_ref` 写 `analytics.trend#analysis_ref`。`subject_set_ref` 写 `data.query#dataset_ref`。`comparator_scenario_ref` 写 `decision.simulate#scenario_refs` |
+| 重放或续作，引用本工具此前一次调用的输出 | 同样写 `工具名#字段` | `original_evaluation_ref` 写 `rule.evaluate#evaluation_ref` |
+
+**唯一来源不能是工具自身。** 只写本工具名而没有其他来源，等于没有生产者，契约检查失败。重放类自引用必须写成 `工具名#字段`，指明取自此前哪一个输出字段。除此之外至少要有一个其他公开工具或 `inline:<字段>` 作来源。检查器对每个来源核对工具存在、所指字段在输出结构中存在。
 
 `authorization` 类的 `source` 只写简短的签发方标识，不写说明性长句。允许的标识如下，新增标识要先在本表登记。
 
@@ -247,7 +257,7 @@ delivery_allowed: false
 | `phase`、`operation` | 首发阶段及读、算、写、执行 | 发现权限和副作用清单独立控制。生成数据的计算也要预算和保存依据 |
 | `mode` | `autonomous` 表示获准宿主可以直接调用。`managed` 表示只能由托管任务中的受信步骤调用，不向宿主的工具发现暴露 | `read`、`compute` 和只写调用者本人范围的 `write` 为 `autonomous`。影响共享对象的 `write` 和全部 `execute` 为 `managed`，`action.get_task_status` 例外 |
 | `execution` | `sync` 必须在期限内返回结果或错误。`async_capable` 可以改为返回[挂起结果](#platform-tools) | 声明 `sync` 的工具不得自造任务号。`async_capable` 的终态结果仍按本工具的 `outputSchema` 校验 |
-| `refs` | 每个引用类输入字段的[类别与来源](#ref-classes)，可为空对象 | `result` 类的来源工具确实在输出返回该字段。`authorization` 类只出现在 `managed` 工具 |
+| `refs` | 每个引用类输入字段的[类别与来源](#ref-classes)，可为空对象 | `result` 类的来源工具确实在输出返回该字段，不同名时按 `工具名#字段` 核对。唯一来源不能是工具自身。`authorization` 类只出现在 `managed` 工具 |
 | `module`、`description` | 负责入口语义的主模块编号与简短说明 | 主模块在本领域有定义。内部可依赖多个模块，无需各拆一个工具 |
 | `inputSchema`、`outputSchema` | JSON Schema Draft 2020-12 的参数对象和正常结构化结果 | 单独验证 Schema 自身、格式、分支与实例。对象顶层拒绝未登记属性 |
 | `example.arguments`、`example.result` | 一组输入与对应结构化输出 | 核对业务约束及数值，不能把示例中的身份或引用当成真实授权 |
@@ -612,7 +622,7 @@ external_effects: []
 | `RegisterIntent` | 交付服务 ACT-02 → 托管流程中的受信步骤 | 登记交付意图并返回 `intent_ref` |
 | `EvaluateBatch` | 规则服务 RUL-04 → 监控服务和决策服务 | 与公开工具 `rule.evaluate` 是同一用例的两个投影，批量判定。依赖方向单向，规则不回调监控 |
 | `ApprovalClaimPort` | CP02 内部 → 占用账适配器或企业审批系统适配器 | 一次性批准的原子占用，见 [CP02](../capabilities/authorization.md#claim) |
-| `ApplyErasure` | 各领域服务 → 平台治理流程 | 各域处理本域副本并回报，见 [CP06](../capabilities/lineage.md#erasure) |
+| `ApplyErasure` | 各领域服务 → 平台治理流程 | 各域处理本域副本并回报，见 [CP06](../capabilities/lineage.md#erasure)。入口是事件 `platform.erasure.requested`，各域的[实现模块](../capabilities/lineage.md#erasure-modules)即该事件的订阅方 |
 | `IngestFeedback` | CP08 → 记忆服务经事件或受信步骤 | 反馈进入评测集的唯一入口，见 [CP08](../capabilities/evaluation.md#intake) |
 
 <a id="event-catalog"></a>
@@ -628,60 +638,78 @@ external_effects: []
 | 投递语义 | 至少一次。不承诺只投一次 |
 | 顺序 | 同一排序键内按修订号 `revision` 有序。不同排序键之间不保证顺序 |
 | 去重 | 消费方按生产者与事件标识 `event_id` 去重。同标识不同摘要进入隔离 |
-| 订阅方 | `consumers` 列已知订阅方。新增订阅方要同步修改生产方目录 |
+| 订阅方 | `consumers` 列已知订阅方，一律写处理模块编号，如 `ACT-06`、`CP03`。新增订阅方要同步修改生产方目录 |
+| 链路 | 订阅方处理后继续发出的事件带 `parent_event_id`，`chain_depth` 加一，上限 16。订阅不得在消费事务内同步调用事件的生产方 |
 
 <a id="event-table"></a>
 
 ### 全平台事件总表
 
-下表由十二份领域目录和平台目录的 `events` 汇总而成，共 42 个事件类型，领域 36 个，平台 6 个。权威来源仍是各目录，本表与它们逐项一致，改目录时同步改这里。订阅方写服务名时表示该服务整体订阅，写模块编号时表示由该模块处理。
+下表由十二份领域目录和平台目录的 `events` 汇总而成，共 42 个事件类型，领域 35 个，平台 7 个。权威来源仍是各目录，本表与它们逐项一致，改目录时同步改这里。订阅方一律写处理模块编号，共 189 条订阅关系。每条订阅在订阅方的文档里都有对应的处理行，见下方的[订阅登记规则](#subscription-rules)。
 
 | 事件类型 | 版本 | 主人模块 | 排序键 | 已知订阅方 |
 | --- | ---: | --- | --- | --- |
 | `action.operation.settled` | 1 | ACT-05 | `operation_id` | CP03、CP07、VIS-06 |
-| `action.operation.escalated` | 1 | ACT-05 | `operation_id` | CP03、CP07 |
-| `action.remedy.proposed` | 1 | ACT-06 | `operation_id` | CP03、CP07 |
-| `analytics.method.changed` | 1 | ANA-01 | `definition_id` | monitoring、decision、quality、knowledge |
-| `analytics.record.invalidated` | 1 | ANA-06 | `analysis_ref` | rule、monitoring、decision、visualization、knowledge、memory |
-| `data.dataset.state_changed` | 1 | DATA-05 | `dataset_ref` | processing、quality、analytics、visualization、CP02、CP06 |
-| `data.plan.invalidated` | 1 | DATA-02 | `query_ref` | semantic、CP03 |
-| `data.asset.schema_changed` | 1 | DATA-01 | `asset_ref` | semantic、quality、CP06 |
-| `decision.recommendation.invalidated` | 1 | DEC-06 | `decision_ref` | action、memory、visualization |
-| `decision.choice.recorded` | 1 | DEC-06 | `choice_scope_key` | action、memory |
-| `knowledge.case.published` | 1 | KNOW-06 | `case_ref` | MEM-06、CP06 |
+| `action.operation.escalated` | 1 | ACT-05 | `operation_id` | CP03 |
+| `action.remedy.proposed` | 1 | ACT-06 | `operation_id` | CP03 |
+| `analytics.method.changed` | 1 | ANA-01 | `definition_id` | MON-03、DEC-06、QUALITY-06 |
+| `analytics.record.invalidated` | 1 | ANA-06 | `analysis_ref` | RUL-03、MON-06、DEC-06、VIS-06、MEM-06、CP06 |
+| `data.dataset.state_changed` | 1 | DATA-05 | `dataset_ref` | DATA-05、PROCESSING-05、QUALITY-06、ANA-06、VIS-06、CP02、CP03、CP06 |
+| `data.plan.invalidated` | 1 | DATA-02 | `query_ref` | SEMANTIC-06、CP03 |
+| `data.asset.schema_changed` | 1 | DATA-01 | `asset_ref` | DATA-02、SEMANTIC-05、QUALITY-06、CP06 |
+| `decision.recommendation.invalidated` | 1 | DEC-06 | `decision_ref` | ACT-06、MEM-05、VIS-06、CP06 |
+| `decision.choice.recorded` | 1 | DEC-06 | `choice_scope_key` | ACT-06、MEM-05 |
+| `knowledge.case.published` | 1 | KNOW-06 | `case_ref` | MEM-06 |
 | `knowledge.case.withdrawn` | 1 | KNOW-06 | `case_ref` | MEM-06、VIS-06、CP06、CP08 |
 | `knowledge.edition.withdrawn` | 1 | KNOW-01 | `document_ref` | VIS-06、CP06、CP08 |
-| `knowledge.conflict.resolved` | 1 | KNOW-05 | `conflict_group` | CP06、QUALITY-05 |
-| `memory.feedback.confirmed` | 1 | MEM-04 | `feedback_id` | semantic、data、processing、analytics、visualization、CP06 |
+| `knowledge.conflict.resolved` | 1 | KNOW-05 | `conflict_group` | QUALITY-05、CP06 |
+| `memory.feedback.confirmed` | 1 | MEM-04 | `feedback_id` | SEMANTIC-01、DATA-01、PROCESSING-01、ANA-06、VIS-06、CP06、CP08 |
 | `memory.case.withdrawn` | 1 | MEM-06 | `case_ref` | KNOW-06、VIS-06、CP06、CP08 |
-| `monitoring.incident.opened` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.acknowledged` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.escalated` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.reminded` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.recovered` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.closed` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.corrected` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.incident.retracted` | 1 | MON-04 | `incident_key` | action、memory、visualization |
-| `monitoring.definition.changed` | 1 | MON-01 | `monitor_id` | action、visualization、memory |
-| `monitoring.subscription.changed` | 1 | MON-05 | `subscription_id` | action |
-| `processing.transform.completed` | 1 | PROCESSING-05 | `transform_ref` | quality、CP03、CP06 |
-| `processing.package.revoked` | 1 | PROCESSING-06 | `package_ref` | data、quality、CP06 |
-| `quality.attestation.issued` | 1 | QUALITY-06 | `quality_ref` | CP02、CP06、data、visualization、monitoring |
-| `quality.attestation.revoked` | 1 | QUALITY-06 | `quality_ref` | CP02、CP06、data、visualization、action、monitoring、memory |
-| `rule.definition.changed` | 1 | RUL-02 | `rule_id` | monitoring、decision、action |
-| `rule.evaluation.invalidated` | 1 | RUL-04 | `evaluation_ref` | monitoring、decision、action |
-| `semantic.definition.changed` | 1 | SEMANTIC-01 | `scope_id` | data、quality、analytics、monitoring、CP06 |
+| `monitoring.incident.opened` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.acknowledged` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.escalated` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.reminded` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.recovered` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.closed` | 1 | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.corrected` | 1 | MON-04 | `incident_key` | CP03、ACT-06、CP06 |
+| `monitoring.incident.retracted` | 1 | MON-04 | `incident_key` | CP03、ACT-06、CP06 |
+| `monitoring.definition.changed` | 1 | MON-01 | `monitor_id` | ACT-06 |
+| `monitoring.subscription.changed` | 1 | MON-05 | `subscription_id` | ACT-06 |
+| `processing.transform.completed` | 1 | PROCESSING-05 | `transform_ref` | CP03 |
+| `processing.package.revoked` | 1 | PROCESSING-06 | `package_ref` | DATA-05、QUALITY-06、CP01、CP06 |
+| `quality.attestation.issued` | 1 | QUALITY-06 | `quality_ref` | CP02、CP03、CP06、VIS-06、MON-02 |
+| `quality.attestation.revoked` | 1 | QUALITY-06 | `quality_ref` | CP02、CP06、DATA-05、VIS-06、ACT-06、MON-06、MEM-06 |
+| `rule.definition.changed` | 1 | RUL-02 | `rule_id` | MON-03、DEC-02 |
+| `rule.evaluation.invalidated` | 1 | RUL-04 | `evaluation_ref` | MON-06、DEC-02、ACT-06、CP06 |
+| `semantic.definition.changed` | 1 | SEMANTIC-01 | `scope_id` | DATA-02、QUALITY-06、ANA-06、MON-06、CP06 |
 | `visualization.artifact.withdrawn` | 1 | VIS-06 | `artifact_ref` | ACT-06、CP06、CP08 |
-| `visualization.view.promoted` | 1 | VIS-06 | `definition_ref` | CP06、CP07 |
-| `platform.task.status_changed` | 1 | CP03 | `task_ref` | action、monitoring、memory |
-| `platform.definition.activated` | 1 | CP01 | `definition_key` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
-| `platform.definition.retired` | 1 | CP01 | `definition_key` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
-| `platform.definition.revoked` | 1 | CP01 | `definition_key` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
-| `platform.grant.revoked` | 1 | CP02 | `grant_ref` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
-| `platform.resource.invalidated` | 1 | CP06 | `resource_ref` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
-| `platform.erasure.requested` | 1 | CP06 | `erasure_ref` | data、semantic、rule、processing、analytics、visualization、knowledge、quality、monitoring、decision、action、memory |
+| `visualization.view.promoted` | 1 | VIS-06 | `definition_ref` | CP03 |
+| `platform.task.status_changed` | 1 | CP03 | `task_ref` | ACT-02、MON-05、CP05 |
+| `platform.definition.activated` | 1 | CP01 | `definition_key` | DATA-01、SEMANTIC-01、RUL-02、PROCESSING-01、ANA-01、VIS-01、KNOW-01、QUALITY-01、MON-01、DEC-01、ACT-01、CP02 |
+| `platform.definition.retired` | 1 | CP01 | `definition_key` | DATA-01、SEMANTIC-01、RUL-02、PROCESSING-01、ANA-01、VIS-01、KNOW-01、QUALITY-01、MON-01、DEC-01、ACT-01、CP02、CP03 |
+| `platform.definition.revoked` | 1 | CP01 | `definition_key` | DATA-01、SEMANTIC-01、RUL-02、PROCESSING-01、ANA-01、VIS-01、KNOW-01、QUALITY-01、MON-01、DEC-01、ACT-01、QUALITY-06、MEM-06、CP02、CP03、CP06 |
+| `platform.grant.revoked` | 1 | CP02 | `grant_ref` | DATA-05、SEMANTIC-06、RUL-04、PROCESSING-05、ANA-06、VIS-06、KNOW-06、QUALITY-06、MON-05、DEC-06、ACT-06、MEM-01、MEM-06、CP06、CP07、CP08 |
+| `platform.resource.invalidated` | 1 | CP06 | `resource_ref` | DATA-05、SEMANTIC-05、RUL-03、PROCESSING-05、ANA-06、VIS-06、KNOW-06、QUALITY-06、MON-06、DEC-06、ACT-06、MEM-06、CP03、CP08 |
+| `platform.erasure.requested` | 1 | CP06 | `erasure_ref` | DATA-05、SEMANTIC-01、RUL-04、PROCESSING-05、ANA-06、VIS-06、KNOW-06、QUALITY-06、MON-06、DEC-06、ACT-06、MEM-06、CP07、CP08 |
 
-决议点名的两条链路都在表中。`semantic.definition.changed` 由数据服务订阅，用来使引用旧版本的查询计划失效（[O1](../../architecture/revision-v0.4.md#owners)）。`memory.case.withdrawn` 由知识、展示和 CP08 订阅，各自停用派生对象并经 CP06 回报处理进度（[O10](../../architecture/revision-v0.4.md#owners)）。
+决议点名的链路都在表中。`semantic.definition.changed` 由 DATA-02 订阅，用来使引用旧版本的查询计划失效（[O1](../../architecture/revision-v0.4.md#owners)）。`memory.case.withdrawn` 由 KNOW-06、VIS-06 和 CP08 订阅，各自停用派生对象并经 CP06 回报处理进度（[O10](../../architecture/revision-v0.4.md#owners)）。`platform.erasure.requested` 由各域实现 `ApplyErasure` 的模块订阅（[O12](../../architecture/revision-v0.4.md#owners)）。事故的开启、升级与提醒只由 CP03 订阅并启动托管流程，交付服务不直接订阅，因为对外动作只能经 `managed` 工具完成（[M1](../../architecture/revision-v0.4.md#modes)）。
+
+<a id="subscription-rules"></a>
+
+**订阅登记规则。** 一条订阅要同时出现在两处，缺一处即不成立。
+
+| 规则 | 内容 |
+| --- | --- |
+| 生产方登记 | 订阅模块写进生产方目录该事件的 `consumers`。没有登记的模块不得消费，`ConsumeEvent` 拒收并告警 |
+| 订阅方文档 | 订阅方所在服务的契约页有“订阅的事件”表，平台模块写在各自能力页的“订阅的事件”小节。锚点统一为 `#subscriptions` |
+| 表的必备项 | 事件类型、来自、处理模块、处理动作、幂等依据、处理失败与回报、继续发出的事件 |
+| 必须有处理动作 | 处理动作要落到本模块的表或状态。只为“知悉”或“记录”的订阅不登记，审计事实只经 `AppendAudit` 追加 |
+| 幂等 | 按生产者与 `event_id` 去重。同一排序键内封套修订号不高于已处理值的事件丢弃，旧修订不恢复旧状态 |
+| 失败 | 退避重试，超过上限进入 `cp_quarantine` 转负责人，用原事件身份重投。撤回与失效类订阅逐对象向 CP06 回报处置进度 |
+| 不成环 | 处理只写本模块的表，不同步回调生产方。经 CP06 的失效传播按根事件与目标去重，`chain_depth` 超过 16 即隔离 |
+| 双向核对 | 目录 `consumers` 中的每个模块在其文档里有对应行，文档里的每一行都在某个事件的 `consumers` 里。核对不过不得合入 |
+
+各订阅方的表：[交付](../../services/action/contracts/README.md#subscriptions) · [分析](../../services/analytics/contracts/README.md#subscriptions) · [数据](../../services/data/contracts/README.md#subscriptions) · [决策](../../services/decision/contracts/README.md#subscriptions) · [知识](../../services/knowledge/contracts/README.md#subscriptions) · [记忆](../../services/memory/contracts/README.md#subscriptions) · [监控](../../services/monitoring/contracts/README.md#subscriptions) · [加工](../../services/processing/contracts/README.md#subscriptions) · [质量](../../services/quality/contracts/README.md#subscriptions) · [规则](../../services/rule/contracts/README.md#subscriptions) · [语义](../../services/semantic/contracts/README.md#subscriptions) · [展示](../../services/visualization/contracts/README.md#subscriptions) · [CP01](../capabilities/registry.md#subscriptions) · [CP02](../capabilities/authorization.md#subscriptions) · [CP03](../capabilities/orchestration.md#subscriptions) · [CP04](../capabilities/events.md#subscriptions) · [CP05](../capabilities/resources.md#subscriptions) · [CP06](../capabilities/lineage.md#subscriptions) · [CP07](../capabilities/audit.md#subscriptions) · [CP08](../capabilities/evaluation.md#subscriptions)
 
 投递、去重和隔离的实现见 [CP04](../capabilities/events.md#schedule)。
 

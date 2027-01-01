@@ -91,6 +91,19 @@ U01 已过 `15 × 24 = 360` 小时。对照版命中 R30，新版命中 R40 并�
 
 这里的 `pair` 与数据和质量契约一致，表示同一日的一对门店与 SKU。`snap_stock_08`、`ds_stock_by_group@1`、`calc_stock_08` 由 `qr_stock_source_08`、`qr_stock_keys_08`、`qr_stock_calc_08` 分别核验。`facts_stock_0608@1` 将两期分母绑定为 100，当期比率为 0.08，差值为 +4 个百分点，相对变化为 +100%。Z01、Z02 均不命中，Z03 两项都为真，`eval_stock_0608_01` 记录 `DECIDED / WARNING`。若只计算城市门店的比率，主体已改变，不能再按整体作用域发出此判定。
 
+<a id="erasure"></a>
+
+## 删除与撤回的本域执行
+
+删除与撤回由平台治理流程受理，本服务不自行受理。RUL-04 实现本域的 `ApplyErasure`，入口是事件 `platform.erasure.requested`，按 `erasure_ref` 与目标对象幂等，重复到达返回原处置结果。
+
+| 事项 | 约定 |
+| --- | --- |
+| 删什么 | RUL-03 登记的事实包、判定匹配轨迹中含目标主体的分项、约束集，以及 RUL-06 验证报告中的样例。先停读，再清理 |
+| 保留什么 | 判定头，即 `evaluation_ref`、政策版本、结论与失效原因。政策内容不属于删除对象 |
+| 怎样回报 | 逐项向 CP06 的[处置项](../../../platform/capabilities/lineage.md#erasure)回报 `DONE`、`RETAINED` 或 `PENDING`。`RETAINED` 给出合法保留依据与隔离方式，`PENDING` 给出预计完成时间。处置事实经 `AppendAudit` 留证 |
+| 下游派生 | 受影响的正式判定与约束集置为失效并发布 `rule.evaluation.invalidated`，监控、决策和交付据此处理。跨域的派生对象由 CP06 沿依赖边展开处置项，本模块不直接通知下游服务 |
+
 ## 验收方法
 
 U07 同时满足候选准入和禁发。应能查到两条匹配及否决依据，最终拒绝。移除所需事实时不能把未知转成准入。

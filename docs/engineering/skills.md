@@ -94,7 +94,7 @@ description: >-
 
 采用 Agent Skills 基本格式。团队用小写英数命名，各段用一个连字符分隔，长度 1–64 字符，名称与父目录一致。`description` 为 1–1024 字符，含用途及启用时机。正文宜控制在约 5,000 tokens 以内，停止条件必须在正文可见。
 
-**刻意分开的信息**　依赖分支留在相邻清单，避免严格宿主拒收自定义页首字段。`allowed-tools` 有跨宿主差异，通用包默认省略。方法包的版本只写在 `manifest.yaml` 的 `package_version`，`SKILL.md` 页首不写版本。发布清单引用这个版本并记录内容摘要，不另设版本号。这份正文样稿是唯一一份，[任务目录](../skills/README.md#portable)只链接到这里。
+**刻意分开的信息**　依赖分支留在相邻清单，避免严格宿主拒收自定义页首字段。`allowed-tools` 有跨宿主差异，通用包默认省略。方法包的版本只写在 `manifest.yaml` 的 `package_version`，`SKILL.md` 页首不写版本。发布清单引用这个版本并记录内容摘要，不另设版本号。24 个包的当前版本和引用写法登记在 [Skill 登记表](../skills/README.md#registry)。这份正文样稿是唯一一份，[任务目录](../skills/README.md#portable)只链接到这里。
 
 <a id="manifest"></a>
 
@@ -338,7 +338,7 @@ deliverable:
 | 交接任务 | 对象与来源 | 必需字段 | 消费方与缺失处理 |
 | --- | --- | --- | --- |
 | 日报 S01 | 实读来源<br>[`data.query`](../services/data/contracts/README.md#query) | snapshot_ref | [`quality.check_readiness`](../services/quality/contracts/README.md#check_readiness)<br>到齐状态必须覆盖本次实际读取的快照。缺分区即停 |
-| 日报 S01 | 样本及控制量<br>data.query 及受控独立对账来源 | dataset_ref、control_refs | [`quality.validate_dataset`](../services/quality/contracts/README.md#validate_dataset)<br>每份样本的键、归属、分子、分母均通过，再解锁比较 |
+| 日报 S01 | 样本及控制量<br>data.query 及受控独立对账来源 | dataset_ref、controls_refs | [`quality.validate_dataset`](../services/quality/contracts/README.md#validate_dataset)<br>每份样本的键、归属、分子、分母均通过，再解锁比较 |
 | 日报 S03 | 计算复核<br>分析结果加定义引用 | analysis_ref、method_ref、requirement_ref、basis_refs | [`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation)<br>v1 结果缺方法字段。method_ref、requirement_ref 经 platform.list_refs 发现或由服务端缺省选取，不能靠名称猜测 |
 | 月报 S01 | 共同快照组<br>受信的规划绑定及语义规划结果 | snapshot_group_ref | 数据服务及流程内核查<br>属于规划输出，不可塞进 generate_query 入参。再核对实读数据 |
 | 月报 S03 | 月金额<br>analytics.trend@2 | analysis_ref、method_ref、currency、delta_minor | 核验后交 S07<br>金额分支限定币种。基期为零时相对变化为空且有原因 |
@@ -427,7 +427,7 @@ S17 要能识别缺少对照的情形，S18 要拒绝用未来信息，S19 要�
 | --- | --- | --- |
 | [S21](../skills/README.md#S21)　情景比较<br>`scenario-analysis` | 现有几个获客方案的成本和收益如何。先固定共同基线。模拟后按任务选收益、风险或方案比较分支。<br>**交付边界**　给出共同单位下的情景结果、假设和风险。成本边界不同或方案失败时单列，禁止强行排名。求最佳分配交 S22。 | [`decision.simulate`](../services/decision/contracts/README.md#simulate) v1 · 分支<br>模拟假设改动<br>[`decision.evaluate_roi`](../services/decision/contracts/README.md#evaluate_roi) v1 · 分支<br>比较投资回报<br>[`decision.evaluate_risk`](../services/decision/contracts/README.md#evaluate_risk) v1 · 分支<br>评估风险或压力情景<br>[`decision.compare_strategies`](../services/decision/contracts/README.md#compare_strategies) v1 · 分支<br>同基准比较既有候选 |
 | [S22](../skills/README.md#S22)　策略优化<br>`strategy-optimization` | 在预算和政策内怎么分配。需要目标、硬限制及响应证据。核政策和可行性后求解。候选可交 S21 压力测试。<br>**交付边界**　交付 search_ref、可行性及未证最优的限制。无可行解时列阻碍，不自动放宽预算或执行。与 S21 的迭代由流程限制次数。`decision.compare_strategies` 返回的 decision_ref 是建议，执行入口只接受业务选择登记的 choice_ref。 | [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) v1 · 条件<br>需要按核准政策验可行性<br>[`decision.optimize`](../services/decision/contracts/README.md#optimize) v1 · 必需<br>以正式问题和求解器版本求解 |
-| [S23](../skills/README.md#S23)　措施复盘<br>`outcome-review` | 已执行方案是否达标。核对真实生效范围和成熟观察期。先查回执及实绩。跨期可比才选趋势，另获准才登记结果。<br>**交付边界**　区分建议、配置、生效、观察和可识别增量。只有受理回执就等待。没有识别依据不报增量。同窗预算使用率依已登记模板。 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>未有可验证效果时查原操作<br>[`analytics.trend`](../services/analytics/contracts/README.md#trend) 日比率 v1 · 月金额 v2 · 分支<br>限跨期可比，日比率 v1、月金额 v2<br>[`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) v1 · 另授权<br>另有记忆许可才登记效果。按契约为 `autonomous` 写入，必带 `idempotency_key` |
+| [S23](../skills/README.md#S23)　措施复盘<br>`outcome-review` | 已执行方案是否达标。核对真实生效范围和成熟观察期。先查回执及实绩。同窗实绩用趋势 v2 的单期汇总，跨期可比才做两期比较，另获准才登记结果。<br>**交付边界**　区分建议、配置、生效、观察和可识别增量。只有受理回执就等待。没有识别依据不报增量。同窗预算使用率依已登记模板。 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) v1 · 条件<br>未有可验证效果时查原操作<br>[`analytics.trend`](../services/analytics/contracts/README.md#trend) 日比率 v1 · 月金额 v2 · 分支<br>限跨期可比，日比率 v1、月金额 v2<br>[`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) v1 · 另授权<br>另有记忆许可才登记效果。按契约为 `autonomous` 写入，必带 `idempotency_key` |
 | [S24](../skills/README.md#S24)　案例整理与发布<br>`case-curation` | 能否将一次调查交给全组复用。先核查许可和反例。先保存候选。独立审核后由获授权角色发布。<br>**交付边界**　案例版本、可追溯来源、失效时间和撤回方式。未审核的反馈、个人偏好或敏感内容不公开。保存候选与发布是两项权限。 | [`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) v1 · 另授权 · 经托管流程<br>仅保存可供审核的候选<br>[`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case) v1 · 另授权 · 经托管流程<br>审核通过且授权角色明确才发布 |
 
 ### 决策、执行与组织记忆分开验收
@@ -505,8 +505,9 @@ S23 只在输入符合对应契约时使用 `analytics.trend`。同窗预算执�
 1. **建索引**　CP01 从每份 `workflow.yaml` 的 `skill_refs`、每个流程片段节点的 `skill_ref` 和每个专家模板登记的 `skill_refs` 建立反向索引，键为 `Skill 名 + 包版本`。
 2. **查影响**　发布 `metric-analysis@1.1.1` 时，按旧版本键查出全部引用方。本例命中片段 `two_day_rate_check@1`，流程 `paid-daily-review@1` 与 `east-new-customer-review@1`，模板 `metric-analyst@0.2.0` 与 `east-new-customer-review@1.0`。
 3. **重新生成并比对**　对每个命中的流程，用新清单重新生成 `requires` 与 `required_roles`，与流程现有声明比对。结果相同的只需回放样本。结果不同的必须发布流程新修订，旧修订继续锁定旧包。
-4. **拒绝悬空引用**　`skill_refs` 指向未发布或已撤销的包版本时，流程与模板不能发布。清单的核验要求变严而流程没有跟进时，新包不能对该流程启用。
-5. **运行中的任务**　活动运行保留开始时锁定的包版本，不随升级换版。
+4. **两种写法同一个键**　场景、模板登记和[流程登记表](workflow.md#registry)用主版本引用 `metric-analysis@1`，发布清单冻结精确引用 `metric-analysis@1.1.0`。索引按精确版本建键，主版本引用在发布时经 CP01 生效绑定解析后入索引。
+5. **拒绝悬空引用**　`skill_refs` 指向未发布或已撤销的包版本时，流程与模板不能发布。清单的核验要求变严而流程没有跟进时，新包不能对该流程启用。
+6. **运行中的任务**　活动运行保留开始时锁定的包版本，不随升级换版。
 
 ```text
 S03 源码 → 固定候选、反例和摘要 → CP08 评测及独立复核

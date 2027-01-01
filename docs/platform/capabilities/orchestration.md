@@ -184,7 +184,7 @@ nodes:
       dataset_ref: fetch.dataset_ref
       requirement_ref: binding.dataset_check
       expected_grain: binding.input_grain
-      control_refs: [control.basis_ref]
+      controls_refs: [control.basis_ref]
   - id: compare
     tool: analytics.trend
     version: 1
@@ -361,10 +361,10 @@ request_key: resume_paid_42_01
 | `RUNNING` → `WAITING_APPROVAL` | 管理接口 `SuspendStep` | 受信步骤已向企业审批系统送审 |
 | `RUNNING` → `WAITING_RECONCILIATION` | 管理接口 `SuspendStep` | 步骤结果中的操作状态为 `UNKNOWN`，或后端提交结果不明 |
 | `WAITING_INPUT` → `RUNNING` | 公开工具 `platform.resolve_task` | 有权的主体提交 `CLARIFICATION` 或 `SELECTION` |
-| `WAITING_DATA` → `RUNNING` | 事件。已登记的就绪事件或质量结论事件经 `ConsumeEvent` 调 `ResumeRun` | 回源核实新清单后才接受。外部通知只是线索 |
+| `WAITING_DATA` → `RUNNING` | 事件。`data.dataset.state_changed`、`quality.attestation.issued` 或 `processing.transform.completed` 经 `ConsumeEvent` 调 `ResumeRun` | 回源核实新清单后才接受。外部通知只是线索 |
 | `WAITING_APPROVAL` → `RUNNING` | 事件。审批系统适配器转入的批准结论 | `CheckApproval` 核验通过。`platform.resolve_task` 对这种等待返回 `WAIT_NOT_RESOLVABLE` |
 | `WAITING_APPROVAL` → `BLOCKED` | 事件。审批系统适配器转入的拒绝或撤销 | 变更内容后须另建任务重新送审 |
-| `WAITING_RECONCILIATION` → `RUNNING` 或终态 | 事件。ACT-05 的对账结论。登记为人工对账时为公开工具 `platform.resolve_task` 的 `DISPOSITION` | 按真实效果继续。`STILL_UNKNOWN` 不改变状态，只延后下次复查 |
+| `WAITING_RECONCILIATION` → `RUNNING` 或终态 | 事件。ACT-05 的对账结论 `action.operation.settled`。登记为人工对账时为公开工具 `platform.resolve_task` 的 `DISPOSITION` | 按真实效果继续。`STILL_UNKNOWN` 不改变状态，只延后下次复查 |
 | 任一等待 → `BLOCKED` 或 `PARTIAL` | 计时器。等待期限到达 | 到点未满足即关闭本轮等待。目标允许拆分且已有合格分项时为 `PARTIAL`，否则为 `BLOCKED`。未决外部效果继续单独对账 |
 | `RUNNING` → `SUCCEEDED`、`PARTIAL` | 管理接口 `CommitStep` | 最后一个必需步骤的检查点被采纳，必需目标已有证据 |
 | `RUNNING` → `FAILED` | 管理接口 `CommitStep`。计时器，任务期限到达 | 执行故障耗尽恢复策略，或超过期限 |
@@ -399,6 +399,36 @@ request_key: resume_paid_42_01
 4. 同一事务内登记检查点、状态迁移、审计和待投事件。通过独立过程清理未采用的临时内容。迟到的真实外部回执按原操作入账，永远不赋予旧工作进程新的提交权。
 
 **建议演练参数**　短任务租约 60 秒，每 20 秒续租，连续失败在租约到期前停止主动提交。只读暂时性故障可设置最多 3 次总尝试，第 2、3 次分别在 0 至 1 秒、0 至 2 秒间随机退避。服务指定更长的等待时间时遵守该值。若重试将超过期限则不发起。权限、输入和不兼容错误原样重试没有意义。技术重试、等新数据和外部对账各有计数与预算。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../contracts/README.md#event-catalog)。“事件标识”指按生产者与 `event_id` 去重，“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃。处理失败按退避重试，超过上限进入 `cp_quarantine` 转人工。处理只写本模块的表，不在消费事务内同步调用事件的生产方。继续发出的事件带 `parent_event_id`，`chain_depth` 加一，超过[上限 16](events.md#catalog)时隔离。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `action.operation.settled` | ACT-05 | CP03 | 按 `operation_id` 找到处于 `WAITING_RECONCILIATION` 的任务，回源核对结案状态后经 `ResumeRun` 继续或转终态 | 事件标识。排序键 `operation_id` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `action.operation.escalated` | ACT-05 | CP03 | 把对应任务的等待登记为人工对账，此后 `platform.resolve_task` 可受理 `DISPOSITION`。状态不变 | 事件标识。排序键 `operation_id` | 重试，超限入隔离转人工 | 无 |
+| `action.remedy.proposed` | ACT-06 | CP03 | 原操作属于托管任务时，在该任务登记一项待人工决定的补救项并通知控制方。任务已终态时只建关联，不改状态 | 事件标识。排序键 `operation_id` | 重试，超限入隔离转人工 | 无 |
+| `data.dataset.state_changed` | DATA-05 | CP03 | 目标状态为 `READY` 时，回源核实后唤醒等待该数据集的 `WAITING_DATA` 任务。目标状态为隔离或失效时撤销依赖步骤的提交资格 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `data.plan.invalidated` | DATA-02 | CP03 | 持有该 `query_ref` 的未提交步骤撤销提交资格，按流程定义重新规划或转 `BLOCKED` | 事件标识。排序键 `query_ref` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.opened` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。启动前回查事故与订阅仍有效 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.acknowledged` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。已有等候处理人确认的升级步骤时解除等待，`change=REOPENED_FOR_ACK` 时重新计时 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.escalated` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。按新等级的路由启动升级通知流程 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.reminded` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。静默期内不启动 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.recovered` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。取消该事故尚未提交的提醒与升级步骤，订阅了恢复事件的启动恢复通知流程 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.closed` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。取消该事故全部未提交的步骤 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.corrected` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。撤销依据旧修订且尚未提交的步骤，订阅了更正事件的启动更正通知流程 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `monitoring.incident.retracted` | MON-04 | CP03 | 按监控订阅与路由的当前状态，经 `ClaimTrigger` 启动或继续订阅指定的具名流程。取消该事故全部未提交的步骤，订阅了撤回事件的启动撤回通知流程 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `processing.transform.completed` | PROCESSING-05 | CP03 | 按 `transform_ref` 找到等待该变换的挂起操作或步骤，回源核对终态后登记结果引用并继续 | 事件标识。排序键 `transform_ref` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `quality.attestation.issued` | QUALITY-06 | CP03 | 回源核实结论后，唤醒等待该对象质量结论的 `WAITING_DATA` 任务 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `visualization.view.promoted` | VIS-06 | CP03 | 发布流程中等待默认视图切换的步骤回源核对头修订号后继续。没有等待时只记处理位置 | 事件标识。排序键 `definition_ref` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `platform.definition.retired` | CP01 | CP03 | 不再给新任务绑定该版本。在途运行按 `cp_dependency` 的兼容范围核实，不兼容的转 `BLOCKED` | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `platform.definition.revoked` | CP01 | CP03 | 停止绑定该版本的在途运行，未提交步骤撤销提交资格。已越过外部提交边界的动作转 ACT-05 对账 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+| `platform.resource.invalidated` | CP06 | CP03 | 沿 `cp_step_edge` 找出依赖该对象的未提交步骤，撤销其提交资格并按流程定义重算或转 `BLOCKED` | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工 | `platform.task.status_changed` |
+
+八个 `monitoring.incident.*` 事件只对有效订阅匹配到的路由生效，是否订阅哪一类由 MON-05 的订阅登记决定。交付服务不直接订阅事故的开启、升级与提醒，对外动作一律由本模块启动的托管流程经 `managed` 工具完成。
 
 ## 验收与故障注入
 

@@ -154,6 +154,25 @@ MCP 协议版本与业务工具契约独立。平台按接入方、模板与版�
 
 首轮评审优先确认试点指标、权威数据源、数据访问范围、三类样例任务与负责人。其余能力以真实任务覆盖情况和失败记录决定后续投入。
 
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../contracts/README.md#event-catalog)。“事件标识”指按生产者与 `event_id` 去重，“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃。处理失败按退避重试，超过上限进入 `cp_quarantine` 转人工。处理只写本模块的表，不在消费事务内同步调用事件的生产方。继续发出的事件带 `parent_event_id`，`chain_depth` 加一，超过[上限 16](events.md#catalog)时隔离。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `knowledge.case.withdrawn` | KNOW-06 | CP08 | 来源为该案例文档的评测样本进入 `SUSPENDED`，停止读取与回放 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `knowledge.edition.withdrawn` | KNOW-01 | CP08 | 来源为该文档版本的评测样本进入 `SUSPENDED` | 事件标识。排序键 `document_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `memory.feedback.confirmed` | MEM-04 | CP08 | 授权用途包含评测时，携带 `feedback_id` 调用 `IngestFeedback` 生成候选样本。用途不含评测时不处理 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | 无 |
+| `memory.case.withdrawn` | MEM-06 | CP08 | 来源为该案例或同一 `incident_group_ref` 的评测样本进入 `SUSPENDED`，依赖它的未启用结论改判 `INCOMPLETE` | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `visualization.artifact.withdrawn` | VIS-06 | CP08 | 来源为该产物版本的评测样本进入 `SUSPENDED` | 事件标识。排序键 `artifact_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.grant.revoked` | CP02 | CP08 | 评测用途受影响的样本进入 `SUSPENDED`，只撤销无关用途时不处理 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.resource.invalidated` | CP06 | CP08 | 来源或依赖为该对象的评测样本进入 `SUSPENDED` | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | 无 |
+| `platform.erasure.requested` | CP06 | CP08 | 执行本域的 `ApplyErasure`：受影响样本进入 `SUSPENDED`，清理或隔离快照、缓存与报告后转 `WITHDRAWN` | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | 无 |
+
+样本处置的进度经 CP06 的[处置项](lineage.md#erasure)回报。本模块不调用记忆、知识或展示服务。
+
 ## 验收与故障注入
 
 20 个必测项中 19 项通过，外发拒绝用例因无隔离环境未执行。应得到 `INCOMPLETE`，不得用 19/19 替代。补测全部通过后若把接收目标从测试群改为经营群，原 `release_eval_ref` 不能激活新清单。

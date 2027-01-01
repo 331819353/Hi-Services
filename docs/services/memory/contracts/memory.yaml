@@ -25,7 +25,7 @@ events:
         disposition_ref: {type: string, minLength: 1}
         revision: {type: integer, minimum: 1}
         confirmed_at: {type: string, format: date-time}
-    consumers: [semantic, data, processing, analytics, visualization, CP06]
+    consumers: [SEMANTIC-01, DATA-01, PROCESSING-01, ANA-06, VIS-06, CP06, CP08]
   - type: memory.case.withdrawn
     version: 1
     module: MEM-06
@@ -408,7 +408,7 @@ tools:
       operation_ids: {class: context, source: ACT-03 操作账本，服务端经 ACT-05 只读接口核对归属与终态}
       receipt_refs: {class: result, source: action.get_task_status}
       manual_evidence_refs: {class: context, source: CP06 可解析的对象引用，服务端核对存在、归属与留存许可}
-      confirmed_scope_ref: {class: result, source: memory.track_outcome}
+      confirmed_scope_ref: {class: result, source: "action.get_task_status#confirmed_scope_ref, memory.track_outcome#confirmed_scope_ref"}
       analysis_ref: {class: result, source: "analytics.trend, analytics.attribution, analytics.causal_inference"}
       quality_refs: {class: result, source: quality.validate_calculation}
       expected_outcome_ref: {class: context, source: 条件写的预期前版，服务端与当前指针比对}
@@ -453,10 +453,12 @@ tools:
           then: {properties: {assessment_kind: {const: execution}}}
         - if: {properties: {assessment_kind: {const: execution}}}
           then: {not: {anyOf: [{required: [analysis_ref]}, {required: [quality_refs]}]}}
-          else: {required: [confirmed_scope_ref, analysis_ref, quality_refs]}
+          else: {required: [analysis_ref, quality_refs]}
         - if:
             properties: {assessment_kind: {enum: [observation, impact, finance]}, execution_status: {const: PLATFORM}}
-          then: {properties: {receipt_refs: {minItems: 1}}}
+          then: {required: [confirmed_scope_ref], properties: {receipt_refs: {minItems: 1}}}
+        - if: {properties: {execution_status: {enum: [NOT_SUBMITTED, DECLINED]}}}
+          then: {not: {required: [confirmed_scope_ref]}}
     outputSchema:
       type: object
       additionalProperties: false

@@ -30,7 +30,7 @@ events:
         previous_release: *ref
         changed_refs: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: *ref}
         effective_from: {type: string, format: date-time}
-    consumers: [data, quality, analytics, monitoring, CP06]
+    consumers: [DATA-02, QUALITY-06, ANA-06, MON-06, CP06]
 
 tools:
   - name: semantic.search_metrics

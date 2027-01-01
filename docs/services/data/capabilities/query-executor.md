@@ -35,6 +35,21 @@
 
 `max_rows` 是上限。读取恰好达到上限时，仍需源端的终止证据和已约定的控制量，不能以“没有继续请求”证明完整。若源端只支持继续读才能探知末页，须在预算中预留探查成本。确认仍有明细而上限已尽时以 `BUDGET_EXCEEDED` 停止。独立的源分区、水位和业务完整性仍由质量服务检查。
 
+<a id="source-controls"></a>
+
+## 源表控制总量怎样产出
+
+计划绑定的取数模板用途为 `control_total` 时，本模块在同一次执行、同一份快照上按模板逐项计算控制量，结果以名称、单位、值的三元组写入 `controls`，金额用最小货币单位并带币种。某项在源端无法确定时值为空，不补零。
+
+| 环节 | 约定 |
+| --- | --- |
+| 触发 | 只看计划绑定的模板用途，调用方不能用参数要求任意计划产出控制量 |
+| 绑定 | 控制量绑定 `query_template_ref`、参数摘要、`snapshot_ref` 和 `execution_id`，与 `dataset_ref` 在同一目录事务内由 [DATA-05](dataset.md#source-controls) 登记为 [`data_control_set`](../data-model.md#table-data-control-set) |
+| 输出 | [`data.query`](../contracts/README.md#source-controls) 返回 `controls_ref` 与 `controls`。其他计划不返回这两个字段 |
+| 独立性依据 | 登记的来源类别为 `SOURCE`，依赖只有源快照，没有变换步骤。质量服务据此与加工侧控制量区分，见[来源独立性](../../quality/capabilities/reconciliation.md#independence) |
+
+源表控制总量只证明源端在该快照的总量。它和被检数据集的快照不一致时，质量服务按快照不符处理，不能拿来对账。
+
 ## 哪些操作必须一起提交
 
 1. **提交前。** 以受信操作标识领取执行记录，比较请求摘要，登记资源预留引用与待提交状态。同标识不同请求拒绝。跨任务复用不能依赖这个标识。

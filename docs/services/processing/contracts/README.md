@@ -191,7 +191,7 @@ P2 v1 · 算 · [PROCESSING-06 受控代码转换](../capabilities/sandbox.md) �
 | `processing.create_dataset` | `managed` | `dataset_ref` 为 `result`，来源是五个算类工具。`target_space_ref`、`access_policy_ref` 为 `definition`，类别 `data.dataset_space`、`platform.access_policy` | `RETENTION_DENIED` |
 | `processing.run_python` | `autonomous` | `dataset_refs` 为 `result`。`package_ref`、`environment_ref`、`output_contract_ref`、`parameter_set_ref` 为 `definition`，类别依次为 `processing.package`、`processing.environment`、`processing.output_contract`、`processing.parameter_set` | `PACKAGE_REVOKED`、`ISOLATION_UNAVAILABLE`、`INVALID_TRANSFORM` |
 
-`result` 类的数据集引用来自 `data.query`、`data.read_file` 或本服务的任一工具。`controls_refs` 来自五个算类工具输出的 `controls_ref`。`definition` 类引用的获准版本用 [`platform.list_refs`](../../../platform/contracts/README.md#platform-tools) 按类别发现。
+`result` 类的数据集引用来自 `data.query`、`data.read_file` 或本服务的任一工具。`controls_refs` 来自五个算类工具输出的 `controls_ref`，或 `data.query` 按控制量模板返回的[源表控制总量](../../data/contracts/README.md#source-controls)，YAML 里写作 `工具名#controls_ref`。`definition` 类引用的获准版本用 [`platform.list_refs`](../../../platform/contracts/README.md#platform-tools) 按类别发现。
 
 `steps` 内部的定义引用不在顶层，目录的 `refs` 不逐个声明，它们同样是 `definition` 类，类别如下。
 
@@ -263,10 +263,29 @@ P2 v1 · 算 · [PROCESSING-06 受控代码转换](../capabilities/sandbox.md) �
 
 | 事件 | 发布模块与排序键 | 何时发布 | 已知订阅方 |
 | --- | --- | --- | --- |
-| `processing.transform.completed` | PROCESSING-05，`transform_ref` | 一次变换运行进入终态。`COMMITTED` 时数据集已是 `READY` | 质量、CP03、CP06 |
-| `processing.package.revoked` | PROCESSING-06，`package_ref` | 受审转换包的批准被撤销 | 数据服务隔离受影响版本，质量撤销相关结论，CP06 |
+| `processing.transform.completed` | PROCESSING-05，`transform_ref` | 一次变换运行进入终态。`COMMITTED` 时数据集已是 `READY` | CP03 |
+| `processing.package.revoked` | PROCESSING-06，`package_ref` | 受审转换包的批准被撤销 | DATA-05、QUALITY-06、CP01、CP06 |
 
-本服务订阅 `data.dataset.state_changed`，输入版本被隔离或失效时停止在途运行。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。封套与投递语义见[事件目录](../../../platform/contracts/README.md#event-catalog)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.dataset.state_changed` | DATA-05 | PROCESSING-05 | 输入版本被隔离或失效时，停止引用它的在途变换运行并中止登记 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `processing.transform.completed` |
+| `memory.feedback.confirmed` | MEM-04 | PROCESSING-01 | `feedback_kind` 为 `transformation` 时，把对应加工规格标为待更正，新的运行须引用更正后的版本 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.activated` | CP01 | PROCESSING-01 | `owner_service` 为本服务时，把加工规格、排除规则、输出契约、参数集、环境与转换包的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | PROCESSING-01 | `owner_service` 为本服务时，把加工规格、排除规则、输出契约、参数集、环境与转换包的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | PROCESSING-01 | `owner_service` 为本服务或本域引用了该版本时，拒绝引用该版本的新计划，在途运行由 PROCESSING-05 停止登记 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `processing.transform.completed` |
+| `platform.grant.revoked` | CP02 | PROCESSING-05 | 停止该授权名下的在途变换与保存操作，已保存的结果按授权范围复核 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `processing.transform.completed` |
+| `platform.resource.invalidated` | CP06 | PROCESSING-05 | 按本域依赖清单找出由 `resource_ref` 派生的对象：停止在途运行的登记。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `processing.transform.completed` |
+| `platform.erasure.requested` | CP06 | PROCESSING-05 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置变换运行记录、输入输出登记和保存操作 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | 无 |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="admin"></a>
 
@@ -281,7 +300,7 @@ P2 v1 · 算 · [PROCESSING-06 受控代码转换](../capabilities/sandbox.md) �
 | `RegisterDefinition` | 加工研发、业务负责人 | 提交变换说明、谓词、公式、补值策略、保留规则、排除规则、输出契约或参数集的新版本并送审。激活与退役在 CP01 登记 |
 | `RegisterPackage` | 加工研发 | 提交受审转换包及环境并送审 |
 | `RevokePackage` | 安全负责人 | 撤销包的批准，发布 `processing.package.revoked` |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 PROCESSING-05 实现，不由人直接调用。按 `erasure_ref` 处置本域的变换运行记录、输入输出登记和保存操作中涉及的对象。派生数据集版本本身由数据服务处置。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 PROCESSING-05 实现，不由人直接调用。按 `erasure_ref` 处置本域的变换运行记录、输入输出登记和保存操作中涉及的对象。派生数据集版本本身由数据服务处置。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [PROCESSING-05 的本域执行](../capabilities/result-registration.md#erasure) |
 
 状态全集与每条迁移的触发入口见[数据模型](../data-model.md#states)。
 

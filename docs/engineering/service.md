@@ -622,7 +622,7 @@ C　三域独立         hi-api  →  hi-semantic、hi-data、hi-analytics
 | 决策 `decision` | `decision_problem`、`decision_scenario`、`decision_search`、`decision_assessment`、`decision_record`、`decision_choice` | 无 | 求解器的输入输出文件 | 决策运行角色读写。约束集只读自规则域 |
 | 记忆与反馈 `memory` | `mem_record`、`mem_feedback`、`mem_outcome`、`mem_case_candidate`、`mem_erasure_item` | 召回用的全文索引与向量索引，按许可版本过滤 | 无 | 记忆运行角色读写。知识按候选引用单向读取 |
 | CP01 `cp_registry` | `cp_kind`、`cp_definition`、`cp_revision`、`cp_dependency`、`cp_release_approval`、`cp_release`、`cp_binding` | 无 | 发布清单与制品摘要的归档 | 发布角色写，入口与服务只读 |
-| CP02 `cp_authz` | 授权判定的 `cp_authz_policy`、`cp_delegation`、`cp_authz_decision`，使用许可的 `cp_use_requirement`、`cp_use_decision`，审批占用的 `cp_approval_claim`。三组各用独立角色 | 无 | 无 | 三个子包各写各的表，互不读写 |
+| CP02 `cp_authz` | 授权判定的 `cp_authz_policy`、`cp_audience_version`、`cp_access_policy_version`、`cp_delegation`、`cp_authz_decision`，使用许可的 `cp_use_requirement`、`cp_use_decision`，审批占用的 `cp_approval_claim`。三组各用独立角色 | 无 | 无 | 三个子包各写各的表，互不读写 |
 | CP03 `cp_orchestration` | 运行、步骤、尝试、等待、检查点等九类记录 | 无 | 大体积检查点 | 只有 CP03 写。Worker 经端口领取和提交，不连库 |
 | CP04 `cp_events` | `cp_schedule`、`cp_trigger`、`cp_quarantine`，`cp_inbox` 的结构与规则 | 无 | 无 | CP04 运行角色读写。投递器角色只读取和标记各域的待投视图 |
 | CP05 `cp_resources` | `cp_budget`、`cp_reservation`、`cp_usage` | 无 | 无 | 只有 CP05 写，同一父预算由一个分区提交 |

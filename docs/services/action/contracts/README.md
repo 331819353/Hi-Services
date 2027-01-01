@@ -92,8 +92,9 @@ P1 v1 · 读 · [ACT-05 回执与对账](../capabilities/reconciliation.md) · [
 | 调用条件与交付 | 约定 |
 | --- | --- |
 | 特有输入 | `operation_id`、`command_ref` 或同授权范围内的业务幂等键，三选一，按需指定分项 |
-| 结果和停止条件 | 返回操作、已知效果、未定项、回执与核实时间。命令待占用时返回 `PENDING_CLAIM` 与 `command_ref`。不可查证时保留不确定性，不触发写入 |
+| 结果和停止条件 | 返回操作、已知效果、未定项、回执与核实时间。状态为 `SUCCEEDED` 或 `PARTIAL` 时可返回已确认生效范围 `confirmed_scope_ref`，其他状态不返回。命令待占用时返回 `PENDING_CLAIM` 与 `command_ref`。不可查证时保留不确定性，不触发写入 |
 | 入口与适用条件 | 获权后独立查证，也可供 [`report-delivery`](../../../skills/README.md#S16) 和 [`outcome-review`](../../../skills/README.md#S23) 使用 |
+| 已确认生效范围 | `confirmed_scope_ref` 指向 [`action_confirmed_scope`](../data-model.md#table-action-confirmed-scope) 的一个版本，列出已证实生效的目标分项、生效期间和实际参数。[ACT-04](../capabilities/dispatch.md) 记下逐项实际效果，[ACT-05](../capabilities/reconciliation.md#confirmed-scope) 对账结案时登记。它是 [`memory.track_outcome`](../../memory/contracts/README.md#track_outcome) 的 `confirmed_scope_ref` 的公开来源 |
 | 独立证据或约束 | 三个查账键互斥。可用 `item_ref` 缩小明细范围。只读查询不要求写入权，也不能重新提交。托管任务的整体进度另用 `platform.get_task` 查询 |
 
 <a id="trigger_workflow"></a>
@@ -157,8 +158,8 @@ P2 v1 · 执行 · [ACT-04 目标提交](../capabilities/dispatch.md) · [工作
 | `SubmitReconciliation` | 目标登记的对账责任人 | 为 `UNKNOWN` 或超时的 `ACCEPTED` 分项回写人工对账结论 | 必带权威证据引用、分项、结论（已生效、确认无效果、错误效果）和预期行版本。证据经 `VerifyReceipt` 登记为回执后才推进状态。口头判断和截图不能单独结案 |
 | `DecideRemedy` | 补救负责人 | 对 `action.remedy.proposed` 的提案作出批准、驳回或转人工处置的决定 | 批准只放行具名补救流程，新意图与新批准仍要分别取得。驳回保留剩余暴露说明 |
 | `FreezeTarget` | 目标负责人、安全负责人 | 冻结或恢复某目标能力版本的新提交 | 冻结不影响在途操作的只读对账路径 |
-| `SubmitTargetCapability`、`ReviewTargetCapability` | 适配器维护方、业务与安全负责人 | 提交和评审 `action.target`、`action.target_workflow` 定义版本 | 内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED` 归本服务。生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 归 CP01 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 按 `erasure_ref` 处置本域的意图、载荷清单、回执与证据副本。外部已生效的动作不随之撤销，需要时另提补救提案 | 内部接口，由 ACT-06 实现，不由人直接调用。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `SubmitTargetCapability`、`ReviewTargetCapability` | 适配器维护方、业务与安全负责人 | 提交和评审 `action.target`、`action.target_workflow`、`action.template` 定义版本 | 内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED` 归本服务。生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 归 CP01 |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 按 `erasure_ref` 处置本域的意图、载荷清单、回执与证据副本。外部已生效的动作不随之撤销，需要时另提补救提案 | 内部接口，由 ACT-06 实现，不由人直接调用。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [ACT-06 的本域执行](../capabilities/remediation.md#erasure) |
 
 审批发起与批准不在本服务，经企业审批系统完成。取消经 `platform.cancel_task`。`platform.resolve_task` 不能用来提供批准，也不用来回写对账结论。
 
@@ -170,11 +171,38 @@ P2 v1 · 执行 · [ACT-04 目标提交](../capabilities/dispatch.md) · [工作
 
 | 事件 | 何时发布 | 已知订阅方 |
 | --- | --- | --- |
-| `action.operation.settled` | 操作进入 `SUCCEEDED`、`PARTIAL`、`FAILED` 或 `CANCELLED`。迟到证据引发的纠正以更高修订号再发 | CP03 恢复等待中的任务。CP07 记录。VIS-06 对已发布的看板视图更新默认视图指针 |
-| `action.operation.escalated` | 停在 `ACCEPTED` 或 `UNKNOWN` 超过目标登记的自动对账时限 | CP03 把任务转入等待人工对账。CP07 记录 |
-| `action.remedy.proposed` | 撤权、撤回或更正事件命中已生效或在途的操作 | CP03、CP07 |
+| `action.operation.settled` | 操作进入 `SUCCEEDED`、`PARTIAL`、`FAILED` 或 `CANCELLED`。迟到证据引发的纠正以更高修订号再发 | CP03、CP07、VIS-06 |
+| `action.operation.escalated` | 停在 `ACCEPTED` 或 `UNKNOWN` 超过目标登记的自动对账时限 | CP03 |
+| `action.remedy.proposed` | 撤权、撤回或更正事件命中已生效或在途的操作 | CP03 |
 
-本服务订阅 CP02 的批准与授权撤销事件、`visualization.artifact.withdrawn`、监控的停订事件和 CP06 的失效通知，由 ACT-06 处理。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `decision.recommendation.invalidated` | DEC-06 | ACT-06 | 按 `affected_choice_refs` 找出在途与已生效的操作。未发分项冻结，已生效分项登记补救提案 | 事件标识。排序键 `decision_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `decision.choice.recorded` | DEC-06 | ACT-06 | 选择被新代次替代时，冻结绑定旧 `choice_ref` 且尚未提交的分项，已提交的登记补救提案。首次登记不处理 | 事件标识。排序键 `choice_scope_key` | 重试，超限入隔离转人工 | `action.remedy.proposed` |
+| `monitoring.incident.corrected` | MON-04 | ACT-06 | 核查依据被更正修订已送达的通知与工单，登记更正或补发的补救提案 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `monitoring.incident.retracted` | MON-04 | ACT-06 | 核查依据该事故已送达的通知与工单，登记撤回或更正的补救提案 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `monitoring.definition.changed` | MON-01 | ACT-06 | 监控停用或撤销时，冻结该监控名下尚未派发的分项。登记与激活不处理 | 事件标识。排序键 `monitor_id` | 重试，超限入隔离转人工 | 无 |
+| `monitoring.subscription.changed` | MON-05 | ACT-06 | 订阅暂停、到期或撤销时，冻结该订阅名下尚未派发的分项，已送达的不撤回。登记与恢复不处理 | 事件标识。排序键 `subscription_id` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | ACT-06 | 凭该结论放行的操作中，未发分项冻结，已生效分项登记补救提案 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `rule.evaluation.invalidated` | RUL-04 | ACT-06 | 凭该 `evaluation_ref` 放行的操作中，未发分项冻结，已生效分项登记补救提案 | 事件标识。排序键 `evaluation_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `visualization.artifact.withdrawn` | VIS-06 | ACT-06 | 核查该产物版本已对外交付的副本。未发分项冻结，已送达分项登记补救提案 | 事件标识。排序键 `artifact_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `platform.task.status_changed` | CP03 | ACT-02 | 任务进入 `CANCELLED`、`FAILED` 或 `BLOCKED` 时，把该任务名下尚未进入操作登记的交付意图标为作废。已登记的操作不受影响 | 事件标识。排序键 `task_ref` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.activated` | CP01 | ACT-01 | `owner_service` 为本服务时，把目标、目标流程与交付模板的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | ACT-01 | `owner_service` 为本服务时，把目标、目标流程与交付模板的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | ACT-01 | `owner_service` 为本服务或本域引用了该版本时，停止向该目标或按该模板派发，转交 ACT-06 冻结未发分项 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `platform.grant.revoked` | CP02 | ACT-06 | 该授权名下未发分项冻结，已生效分项登记补救提案。不把本地停用记作远端删除 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `platform.resource.invalidated` | CP06 | ACT-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：未发分项冻结，已生效分项登记补救提案。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `action.remedy.proposed` |
+| `platform.erasure.requested` | CP06 | ACT-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置意图、载荷清单、回执与证据副本 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `action.remedy.proposed` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="transitions"></a>
 
@@ -319,7 +347,7 @@ P2 v1 · 执行 · [ACT-04 目标提交](../capabilities/dispatch.md) · [工作
 
 ### `outcome-review` 措施复盘
 
-先查 `action.get_task_status` 与各项 `receipt_ref`，确认生效时间和实际范围。若只有受理证据，等待对账。按约定观察期读取实投与实绩，使用获准的分析方法核对变化及可归因部分。同月额度使用率用登记的描述性模板核对，保留 `an_budget_aug_observed@1`。只有跨期可比时才调用 [`analytics.trend`](../../analytics/contracts/README.md#trend)。关联 `choice_ref`、真实操作清单 `operation_ids` 和分析依据后，由 [`memory.track_outcome`](../../memory/contracts/README.md#track_outcome) 记录结果、限制和后续复核责任。尚未提交或在平台外人工执行的选择也能登记，执行状况如实填写。不能把未实施的建议写成已验证案例。
+先查 `action.get_task_status` 与各项 `receipt_ref`，确认生效时间和实际范围。若只有受理证据，等待对账。按约定观察期读取实投与实绩，使用获准的分析方法核对变化及可归因部分。同月额度使用率用 [`analytics.trend` v2 的单期汇总](../../analytics/contracts/README.md#trend-single)按登记的描述性方法核对，`scope_ref` 传本工具返回的 `confirmed_scope_ref`，保留 `an_budget_aug_observed@1`。只有跨期可比时才做两期比较。关联 `choice_ref`、真实操作清单 `operation_ids` 和分析依据后，由 [`memory.track_outcome`](../../memory/contracts/README.md#track_outcome) 记录结果、限制和后续复核责任。尚未提交或在平台外人工执行的选择也能登记，执行状况如实填写。不能把未实施的建议写成已验证案例。
 
 ### 哪些请求不需要再包一层 Skill
 

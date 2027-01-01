@@ -215,7 +215,8 @@
               },
               "source": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "result 类写来源工具名，多个用逗号分隔；来源输出字段与本字段不同名时写作 工具名#字段；inline:<字段> 表示本工具接受内联内容并登记。definition 类写登记类别。authorization 类写签发方标识。"
               }
             }
           }

@@ -127,7 +127,7 @@ P1 v1 · 算 · [VIS-05 文件适配与检查](../capabilities/export.md) · [�
 | `template_ref` | `definition` | 登记类别 `visualization.template`。经 `platform.list_refs` 发现，缺省时由服务端选默认模板 |
 | `filter_contract_ref` | `definition` | 登记类别 `visualization.filter_contract`，与模板同一治理流程 |
 | `audience_ref` | `definition` | 登记类别 `platform.audience`，是 CP02 固定的受众快照版本 |
-| `source_ref`、`totals_source_ref` | `result` | 数据集引用来自 `data.get_dataset` 等返回 `dataset_ref` 的工具，分析结果来自任一分析工具的 `analysis_ref` |
+| `source_ref`、`totals_source_ref` | `result` | 数据集引用来自 `data.get_dataset` 等返回 `dataset_ref` 的工具，分析结果来自任一分析工具的 `analysis_ref`。两个字段名表示角色，YAML 里写作 `data.get_dataset#dataset_ref`、`analytics.trend#analysis_ref`、`analytics.attribution#analysis_ref` |
 | `component_refs` | `result` | `create_chart`、`create_table` 输出的 `component_ref` |
 | `claims_ref` | `result` | 本工具内联 `claims` 登记，或此前 `render_report` 的输出 |
 | `quality_ref`（诊断模式） | `result` | 质量服务未通过的结论，来自 `quality.check_readiness`、`quality.validate_dataset` 或 `quality.validate_calculation`。取代旧的 `diagnostic_ref` 入参 |
@@ -146,7 +146,7 @@ P1 v1 · 算 · [VIS-05 文件适配与检查](../capabilities/export.md) · [�
 | `GetArtifactStatus` | 同上 | 查询产物当前的质量结论、撤回与到期状态 | 首次冻结结果不能当作当前状态 |
 | `SubmitTemplate`、`ReviewTemplate` | 模板维护者、业务负责人 | 提交和评审模板与筛选契约版本 | 内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED` 归本服务。生效状态读自 CP01 |
 | `WithdrawArtifact` | 报告负责人、安全负责人 | 人工撤回某个产物版本或某位成员的访问 | 先停读，再发布 `visualization.artifact.withdrawn` |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 按 `erasure_ref` 处置本域的产物版本、清单、论断集、导出件和查看器缓存。受影响产物发布 `visualization.artifact.withdrawn` | 内部接口，由 VIS-06 实现，不由人直接调用。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 按 `erasure_ref` 处置本域的产物版本、清单、论断集、导出件和查看器缓存。受影响产物发布 `visualization.artifact.withdrawn` | 内部接口，由 VIS-06 实现，不由人直接调用。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [VIS-06 的本域执行](../capabilities/artifact-access.md#erasure) |
 
 `viewer_ref` 不是地址，不含凭据，转发给无权的人没有用处。外部宿主不能凭它直接取字节。
 
@@ -156,10 +156,37 @@ P1 v1 · 算 · [VIS-05 文件适配与检查](../capabilities/export.md) · [�
 
 | 事件 | 何时发布 | 已知订阅方 |
 | --- | --- | --- |
-| `visualization.artifact.withdrawn` | 产物版本因证据失效、许可撤回、案例撤回、更正、到期或人工处置停止读取 | ACT-06 核查已送达的副本并提出补救。CP06、CP08 |
-| `visualization.view.promoted` | 已发布的看板视图成为默认视图 | CP06、CP07 |
+| `visualization.artifact.withdrawn` | 产物版本因证据失效、许可撤回、案例撤回、更正、到期或人工处置停止读取 | ACT-06、CP06、CP08 |
+| `visualization.view.promoted` | 已发布的看板视图成为默认视图 | CP03 |
 
-本服务订阅 `action.operation.settled`、`memory.case.withdrawn`、`knowledge.case.withdrawn`、`knowledge.edition.withdrawn`，以及质量结论和授权撤销事件。撤回类事件的处理进度经 CP06 的失效进度回报。
+本服务订阅的事件及处理见[订阅的事件](#subscriptions)。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `action.operation.settled` | ACT-05 | VIS-06 | 效果为 `REPORT_PUBLISHED` 且产物是看板视图时，校验批次顺序和头修订号，更新默认视图指针 | 事件标识。排序键 `operation_id` | 重试，超限入隔离转人工 | `visualization.view.promoted` |
+| `analytics.record.invalidated` | ANA-06 | VIS-06 | 撤回绑定清单中含该分析记录的产物版本，停止预览、下载与新交付 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `data.dataset.state_changed` | DATA-05 | VIS-06 | 撤回绑定该数据集版本的产物版本 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `decision.recommendation.invalidated` | DEC-06 | VIS-06 | 撤回呈现该建议的产物版本 | 事件标识。排序键 `decision_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `knowledge.case.withdrawn` | KNOW-06 | VIS-06 | 撤回引用该案例文档的产物版本 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `knowledge.edition.withdrawn` | KNOW-01 | VIS-06 | 撤回引用该文档版本的产物版本 | 事件标识。排序键 `document_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `memory.feedback.confirmed` | MEM-04 | VIS-06 | `feedback_kind` 为 `rendering` 时，撤回原产物版本并登记待更正项 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工 | `visualization.artifact.withdrawn` |
+| `memory.case.withdrawn` | MEM-06 | VIS-06 | 撤回引用该案例的产物版本 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `quality.attestation.issued` | QUALITY-06 | VIS-06 | 结论覆盖某个已冻结待核的产物版本及其受众时，把它转为可按授权预览 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | VIS-06 | 停止受影响产物版本的预览与下载，无有效替代结论的撤回 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `platform.definition.activated` | CP01 | VIS-01 | `owner_service` 为本服务时，把模板与筛选契约的新版本加入本域的可选版本索引，生效状态仍读自 CP01 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | VIS-01 | `owner_service` 为本服务时，把模板与筛选契约的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | VIS-01 | `owner_service` 为本服务或本域引用了该版本时，停止用该模板或筛选契约生成新产物，已产出的产物交 VIS-06 按撤销范围复核 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `platform.grant.revoked` | CP02 | VIS-06 | 使该主体或受众的访问凭据、查看器缓存与分页游标失效。受众整体失权的产物撤回 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `platform.resource.invalidated` | CP06 | VIS-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：产物版本撤回。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `visualization.artifact.withdrawn` |
+| `platform.erasure.requested` | CP06 | VIS-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置产物版本、清单、论断集、导出件和查看器缓存 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `visualization.artifact.withdrawn` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 <a id="transitions"></a>
 

@@ -23,7 +23,7 @@ events:
         effective_from: {type: string, format: date-time}
         effective_to_exclusive: {type: string, format: date-time}
         superseded_by: {type: string, minLength: 1}
-    consumers: [monitoring, decision, action]
+    consumers: [MON-03, DEC-02]
   - type: rule.evaluation.invalidated
     version: 1
     module: RUL-04
@@ -40,7 +40,7 @@ events:
         rule_ref: {type: string, minLength: 1}
         facts_ref: {type: string, minLength: 1}
         constraint_set_ref: {type: string, minLength: 1}
-    consumers: [monitoring, decision, action]
+    consumers: [MON-06, DEC-02, ACT-06, CP06]
 tools:
   - name: rule.get
     version: 1
@@ -286,8 +286,8 @@ tools:
       rule_ref: {class: definition, source: "rule.policy"}
       facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
       subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
-      subject_set_ref: {class: result, source: "data.query, processing.transform, processing.create_dataset"}
-      original_evaluation_ref: {class: result, source: "rule.evaluate"}
+      subject_set_ref: {class: result, source: "data.query#dataset_ref, processing.transform#dataset_ref, processing.create_dataset#dataset_ref"}
+      original_evaluation_ref: {class: result, source: "rule.evaluate#evaluation_ref"}
     inputSchema:
       type: object
       additionalProperties: false

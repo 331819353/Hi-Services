@@ -78,7 +78,8 @@
 | 业务选案 | 托管流程内经 `platform.resolve_task` 提交 `SELECTION`。流程外经决策服务的受限管理接口 | 业务负责人 | 决策服务登记 `choice_ref`，执行入口只接受它 |
 | 未知结果对账 | 任务在 `WAITING_RECONCILIATION` 且登记为人工对账时，经 `platform.resolve_task` 提交 `DISPOSITION`。没有任务的操作经交付服务的受限管理接口 | 交付负责人。ACT-05 核对证据 | 操作账本的对账结论，任务随之继续或终止 |
 | 定义发布 | 领域的受限管理接口完成内容评审与批准。CP01 的受限管理接口 `RegisterApproved`、`ActivateRelease`、`RetireOrRevoke` 完成登记与生效 | 领域负责人批准内容。发布负责人决定生效 | 领域的内容状态与 CP01 的生效状态 |
-| 删除与撤回受理 | 平台治理流程的受限管理接口 `AcceptErasure`。受理后发布 `platform.erasure.requested` | 数据与安全负责人受理。各域经 `ApplyErasure` 处理并回报 | [CP06 的处置记录](capabilities/lineage.md#erasure) |
+| 删除与撤回受理 | 平台治理流程的受限管理接口 `AcceptErasure`。受理后发布 `platform.erasure.requested`。结案也经受限管理接口，所有处置项为 `DONE` 或有依据的 `RETAINED` 后才可结案 | 数据与安全负责人受理与结案。各域的[实现模块](capabilities/lineage.md#erasure-modules)经 `ApplyErasure` 处理并回报，不由人直接调用 | [CP06 的处置记录](capabilities/lineage.md#erasure) |
+| 隔离事件的重投或关闭 | CP04 的受限管理接口。订阅方重试超限后事件进入 `cp_quarantine` | 订阅模块所属服务的负责人，用原事件身份重投或注明关闭原因 | [CP04 的隔离队列](capabilities/events.md#transitions)。订阅清单见[订阅登记规则](contracts/README.md#subscription-rules) |
 | 澄清口径或补充输入 | `platform.resolve_task` 提交 `CLARIFICATION` 或 `SELECTION` | 发起任务的主体或获准的控制方 | CP03 的等待记录 |
 
 <a id="structure"></a>

@@ -35,7 +35,7 @@ operation: compute
 mode: autonomous
 execution: sync
 module: ANA-03
-description: 比较两个日历窗口，按比率、金额、计数互斥返回变化单位
+description: 比较两个日历窗口，按比率、金额、计数互斥返回变化单位。comparison 为 NONE 时做单期汇总
 refs:
   dataset_ref: {class: result, source: data.query}
   metric_ref: {class: definition, source: metric}
@@ -43,7 +43,8 @@ inputSchema:
   type: object
   additionalProperties: false
   required: [dataset_ref, metric_ref, measure_kind, period,
-             baseline_window, current_window, time_zone]
+             current_window, time_zone]
+  # 两期比较另必填 baseline_window，单期汇总另必填 method_ref
 ```
 
 | 契约部分 | 要固定的内容 | 哪里验证 |
@@ -196,10 +197,12 @@ contracts/
 
 | 类别 | `source` 的写法 | 契约检查 | 谁能填写 |
 | --- | --- | --- | --- |
-| `result` | 产生它的公开工具名，或 `inline:<字段>` | 来源工具的输出确实返回该字段。内联字段存在且与引用互斥 | 调用方传上游输出，或首次提交内联内容由服务端登记 |
+| `result` | 产生它的公开工具名，多个用逗号分隔。来源输出字段与本字段不同名时写 `工具名#字段`。或 `inline:<字段>` | 来源工具的输出确实返回该字段，写了 `#字段` 时核对所指字段。唯一来源不能是工具自身。内联字段存在且与引用互斥 | 调用方传上游输出，或首次提交内联内容由服务端登记 |
 | `definition` | 登记类别 | 类别已在 CP01 登记，所属服务的数据模型有对应版本对象 | 调用方用 `platform.list_refs` 按类别选获准版本 |
 | `authorization` | 受信步骤 | 所在工具的 `mode` 必为 `managed` | 只有托管运行中的受信步骤。模型和宿主不能填写 |
 | `context` | 受信上下文 | 不要求上游步骤 | 服务端取得或核对 |
+
+**角色化字段与重放。** 字段名表示角色时，来源要指到实际输出字段。例如 `analytics.retention.cohort_dataset_ref` 写 `data.query#dataset_ref`，`visualization.create_table.totals_source_ref` 写 `analytics.trend#analysis_ref`。重放类自引用也用同一写法，例如 `rule.evaluate.original_evaluation_ref` 写 `rule.evaluate#evaluation_ref`。只写本工具名而没有其他来源时检查失败，因为它等于没有生产者。完整规则见[引用类别](../platform/contracts/README.md#ref-classes)。
 
 下表是几处同名或近似字段最容易接错的地方。`refs` 管来源，服务端仍要核对业务前提。
 
@@ -289,8 +292,8 @@ external_delivery: deny
 | 04 [`data.query@1`](../roadmap/traceability.md#data.query-v1) | `{"query_ref": "q_east_total"}` | 月整体 ds_east_total@1 |
 | 05 [`data.query@1`](../roadmap/traceability.md#data.query-v1) | `{"query_ref": "q_east_channel"}` | 月渠道 ds_east_channel@1 |
 | 06 [`quality.check_readiness@1`](../roadmap/traceability.md#quality.check_readiness-v1) | `{"snapshot_ref": "snap_east_07", "time_zone": "Asia/Shanghai", "window_ref": "east_may_june@1", "requirement_ref": "east_source@1"}` | 示例假设同一项检查可覆盖共同来源 |
-| 07 [`quality.validate_dataset@1`](../roadmap/traceability.md#quality.validate_dataset-v1) | `{"dataset_ref": "ds_east_total@1", "requirement_ref": "east_total_keys@1", "expected_grain": ["paid_month"], "control_refs": ["ctrl_east_total@1"]}` | 两个唯一月键与独立总额 |
-| 08 [`quality.validate_dataset@1`](../roadmap/traceability.md#quality.validate_dataset-v1) | `{"dataset_ref": "ds_east_channel@1", "requirement_ref": "east_channel_keys@1", "expected_grain": ["paid_month", "order_channel"], "control_refs": ["ctrl_east_channel@1"]}` | 两个月 × 两个渠道的四组键与独立分项控制量 |
+| 07 [`quality.validate_dataset@1`](../roadmap/traceability.md#quality.validate_dataset-v1) | `{"dataset_ref": "ds_east_total@1", "requirement_ref": "east_total_keys@1", "expected_grain": ["paid_month"], "controls_refs": ["ctrl_east_total@1"]}` | 两个唯一月键与独立总额 |
+| 08 [`quality.validate_dataset@1`](../roadmap/traceability.md#quality.validate_dataset-v1) | `{"dataset_ref": "ds_east_channel@1", "requirement_ref": "east_channel_keys@1", "expected_grain": ["paid_month", "order_channel"], "controls_refs": ["ctrl_east_channel@1"]}` | 两个月 × 两个渠道的四组键与独立分项控制量 |
 | 09 [`analytics.trend@2`](../roadmap/traceability.md#analytics.trend-v2) | [月金额入参](#projection) | 整体差额 −70 元，取得 an_east_month@1 |
 | 10 [`quality.validate_calculation@1`](../roadmap/traceability.md#quality.validate_calculation-v1) | `{"analysis_ref": "an_east_month@1", "requirement_ref": "east_change@1", "method_ref": "amount_difference@1", "basis_refs": ["ds_east_total@1", "ctrl_east_total@1"]}` | 核对差额、降幅、范围与币种 |
 | 11 [`analytics.attribution@1`](../roadmap/traceability.md#analytics.attribution-v1) | `{"dataset_ref": "ds_east_total@1", "metric_ref": "new_paid_amount@1", "comparison_ref": "an_east_month@1", "method_ref": "symmetric_product@1", "path_ref": "new_amount_by_people_spend@1"}` | 按人数和人均解释 |
@@ -621,7 +624,7 @@ CP03 受信流程      先定共同业务范围和两个分支，分配两个 st
 | 差额改为 +70，或把 CNY 改成 USD | 各自通过 | 领域核对算式及币种，质量服务按实际依据复算 |
 | 基期 0 仍报相对增长 | v2 拒绝 | 改为空值并附限制。v1 较宽，仍须服务检查 |
 
-**目录级核对**　每个引用类输入字段都在 `refs` 中声明。`result` 类的来源工具确实在输出中返回该字段。`authorization` 类只出现在 `managed` 工具。工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。这几项与[修订后的核对](../architecture/revision-v0.4.md#checks)一致，由契约检查工具执行。
+**目录级核对**　每个引用类输入字段都在 `refs` 中声明。`result` 类的来源工具确实在输出中返回该字段，不同名时按 `工具名#字段` 核对，唯一来源不能是工具自身。`authorization` 类只出现在 `managed` 工具。工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。这几项与[修订后的核对](../architecture/revision-v0.4.md#checks)一致，由契约检查工具执行。
 
 **日后联调**　用同一批正反例经 HTTP、MCP 和本地受控入口调用，比较业务对象、状态、限用范围及副作用。再测分区漂移、撤权、跨协议重试及回退，不能用静态校验代替运行证据。
 

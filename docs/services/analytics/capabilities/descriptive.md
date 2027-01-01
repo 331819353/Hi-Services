@@ -12,7 +12,7 @@
 
 | 交接项 | 设计约定 |
 | --- | --- |
-| 调用方和内部接口 | 方法调度调用 `summarize` |
+| 调用方和内部接口 | 方法调度调用 `summarize`。两期比较和[单期汇总](#single)都经公开工具 `analytics.trend` 进入，`summarize` 不单独对外 |
 | 输入 → 产出 | `SamplePlan`、比较、分解或路径规则 → `ResultSet` 与控制量 |
 | 边界 | 趋势、贡献、漏斗、留存共用窗口和去重约定。不得用汇总率重建个体路径 |
 | 核对记录 | [`analysis_plan`](../data-model.md#table-analysis-plan) · [`analysis_record`](../data-model.md#table-analysis-record) |
@@ -42,6 +42,23 @@
 | 有效访客数为零的日期 | 0 / 0 | 当日转化率及依赖它的差额为空，标记 `ZERO_DENOMINATOR` | 将无访客当成转化率 0% |
 
 比率用小数传输，`delta_pp = 100 × (current − baseline)`。金额用最小货币单位的整数传输，`delta_minor = current_minor − baseline_minor`，并带 `currency`，上表 400 → 330 元在接口中是 40000 → 33000 分、`delta_minor = −7000`。人数等计数用原始单位的 `delta_absolute = current − baseline`。基期为正时，`relative_change = (current − baseline) / baseline`。负基数或跨正负的盈亏变化优先交付原单位差额并说明含义，只有已确认的业务口径才给出相对值。缺数与真实零分开记录。
+
+<a id="single"></a>
+
+### 只有一个业务期时怎样汇总
+
+措施复盘常常只有一个业务期，例如 8 月的额度使用率。这时没有可比基期，硬造第二期会得出没有依据的变化率。`analytics.trend` v2 用 `comparison: NONE` 做单期汇总，本模块负责。
+
+| 环节 | 约定 |
+| --- | --- |
+| 方法 | `method_ref` 必填，只能是[方法目录](method-registry.md)登记的描述性方法。方法固定观测值的公式，以及要一并列出的分子、分母、分项和伴随计量 |
+| 范围 | 带 `scope_ref` 时，[ANA-02](sample-binding.md) 核对数据集的账户、渠道和期间与已确认生效范围一致。范围未明时不计算整体值 |
+| 返回 | 观测值、样本范围 `sample`、构成量 `components`、`analysis_ref`、证据与局限。不返回基期值、差额和变化率 |
+| 局限 | `limitations` 至少一项，写明没有基期。伴随计量是归属观测数时，另注明它不是增量 |
+
+以[8 月获客复盘](../../decision/architecture.md#review)为例，范围 `scope_budget_aug_sf@1` 内生效额度 8,000,000 分，已结算 4,900,000 分加 2,900,000 分，使用率 `7,800,000 / 8,000,000 = 0.975`。归属首次支付新客 1,210 人作为伴随计量列出。若只核实搜索渠道，只报该范围的 `4,900,000 / 5,000,000 = 0.98`。分母未知时停止。结果登记为 `an_budget_aug_observed@1`，经 [`quality.validate_calculation`](../../quality/contracts/README.md#validate_calculation) 复核后才能进入复盘。
+
+单期结果不能交给 [`analytics.attribution`](../contracts/README.md#attribution) 做分解，那里的 `comparison_ref` 要求两期比较。
 
 ### 自然月长度也会影响业务判断
 

@@ -86,6 +86,27 @@
 
 `cp_erasure` 保存受理记录，`cp_erasure_item` 按域和对象保存处置项与回执。两张表以 `erasure_ref` 关联到 `cp_invalidation`。各域不得自行受理跨域删除，收到用户请求时转交治理流程。
 
+<a id="erasure-modules"></a>
+
+**各域的实现模块。** `ApplyErasure` 的入口是事件 `platform.erasure.requested`，下表的模块就是该事件登记的订阅方。每个模块在自己的能力页写明删什么、保留什么、怎样回报和下游派生如何失效。
+
+| 域 | 实现模块 | 本域处置的对象 |
+| --- | --- | --- |
+| 数据 | [DATA-05](../../services/data/capabilities/dataset.md#erasure) | 数据集版本及副本、结果页、快照清单、域内血缘边 |
+| 语义 | [SEMANTIC-01](../../services/semantic/capabilities/definition-registry.md#erasure) | 逻辑计划与参数、术语条目、定义草稿中的示例值。已发布定义的撤销走 `RevokeRelease` |
+| 规则 | [RUL-04](../../services/rule/capabilities/evaluation.md#erasure) | 事实包、判定轨迹、约束集、验证报告样例 |
+| 加工 | [PROCESSING-05](../../services/processing/capabilities/result-registration.md#erasure) | 变换运行的暂存输出、控制量明细、输入输出登记和保存操作 |
+| 分析 | [ANA-06](../../services/analytics/capabilities/evidence.md#erasure) | 分析记录、研究设计、模型输入引用和诊断件 |
+| 展示 | [VIS-06](../../services/visualization/capabilities/artifact-access.md#erasure) | 产物版本、清单、论断集、导出件和查看器缓存 |
+| 知识 | [KNOW-06](../../services/knowledge/capabilities/publication.md#erasure) | 文档版本、索引、摘要、引用副本、事实与事件修订 |
+| 质量 | [QUALITY-06](../../services/quality/capabilities/validity.md#erasure) | 检查运行的复算明细、观测样例和论断副本 |
+| 监控 | [MON-06](../../services/monitoring/capabilities/corrections.md#erasure) | 观测、检测运行、事故修订的证据引用和订阅的接收范围 |
+| 决策 | [DEC-06](../../services/decision/capabilities/decision-record.md#erasure) | 问题版本、情景、搜索记录、评价和建议 |
+| 交付 | [ACT-06](../../services/action/capabilities/remediation.md#erasure) | 意图、载荷清单、正文与附件副本、证据链接 |
+| 记忆 | [MEM-06](../../services/memory/capabilities/case-governance.md#deletion) | 上下文、偏好、历史索引、反馈、复盘和案例候选 |
+| 平台评测 | [CP08](evaluation.md#sample-withdrawal) | 评测样本及其快照、缓存和报告 |
+| 平台审计 | [CP07](audit.md#subscriptions) | 审计事实、调用记录和访问记录按审计保留义务回报 `RETAINED`。另冻结组合披露台账中涉及目标的待披露占位 |
+
 **案例撤回**　知识服务依赖记忆服务，反向不调用。记忆服务发布 `memory.case.withdrawn`，知识、展示和 [CP08](evaluation.md#sample-withdrawal) 订阅。订阅方处理本域副本后，经同一回报通道把进度登记为处置项。记忆服务不需要知道有哪些订阅方，也不等待它们。
 
 ### 失效传播决策
@@ -117,6 +138,36 @@
 | 删除处置项 | `PENDING` → 已升级 | 计时器。答复期限到达 |
 | 删除受理 | 已受理 → 已结案 | 管理接口。负责人经受限管理接口结案 |
 | 持有 `cp_hold` | 建立、解除 | 管理接口。合规负责人经受限管理接口操作。到期由计时器提醒，不自动解除 |
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../contracts/README.md#event-catalog)。“事件标识”指按生产者与 `event_id` 去重，“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃。处理失败按退避重试，超过上限进入 `cp_quarantine` 转人工。处理只写本模块的表，不在消费事务内同步调用事件的生产方。继续发出的事件带 `parent_event_id`，`chain_depth` 加一，超过[上限 16](events.md#catalog)时隔离。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.record.invalidated` | ANA-06 | CP06 | 提高该分析记录的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `data.dataset.state_changed` | DATA-05 | CP06 | 目标状态为 `QUARANTINED`、失效或销毁时提高失效代次，沿依赖边登记处置项 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `data.asset.schema_changed` | DATA-01 | CP06 | 提高旧对象代次的失效代次，经索引反查映射与派生结果并登记处置项 | 事件标识。排序键 `asset_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `decision.recommendation.invalidated` | DEC-06 | CP06 | 提高该建议的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `decision_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `knowledge.case.withdrawn` | KNOW-06 | CP06 | 提高该案例文档的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `knowledge.edition.withdrawn` | KNOW-01 | CP06 | 提高该文档版本的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `document_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `knowledge.conflict.resolved` | KNOW-05 | CP06 | 对裁决中被否定的事实版本提高失效代次，沿依赖边登记处置项 | 事件标识。排序键 `conflict_group` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `memory.feedback.confirmed` | MEM-04 | CP06 | 为 `target_ref` 登记一条待更正的处置项，跟踪所属服务的修订回报。不自行提高失效代次 | 事件标识。排序键 `feedback_id` | 重试，超限入隔离转人工。处置项未结不算完成 | 无 |
+| `memory.case.withdrawn` | MEM-06 | CP06 | 提高该案例的失效代次，登记 KNOW-06、VIS-06、CP08 三方的处置项并跟踪回报 | 事件标识。排序键 `case_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `monitoring.incident.corrected` | MON-04 | CP06 | 提高被更正的 `alert_ref` 修订的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `monitoring.incident.retracted` | MON-04 | CP06 | 提高该事故全部 `alert_ref` 修订的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `incident_key` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `processing.package.revoked` | PROCESSING-06 | CP06 | 提高该包版本的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `package_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `quality.attestation.issued` | QUALITY-06 | CP06 | 在 `cp_attestation` 登记该结论的目标、作用范围、有效期与状态 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | CP06 | 更新 `cp_attestation` 的状态，按目标找出已放行的消费并登记待重查的处置项 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | 无 |
+| `rule.evaluation.invalidated` | RUL-04 | CP06 | 提高该判定与约束集的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `evaluation_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `semantic.definition.changed` | SEMANTIC-01 | CP06 | 回滚或撤销时提高被撤对象版本的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `scope_id` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `visualization.artifact.withdrawn` | VIS-06 | CP06 | 提高该产物版本的失效代次，沿依赖边登记处置项 | 事件标识。排序键 `artifact_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `platform.definition.revoked` | CP01 | CP06 | 提高该定义版本的失效代次，沿依赖边登记处置项并跟踪各域回报 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+| `platform.grant.revoked` | CP02 | CP06 | 提高 `scope_ref` 范围内对象的失效代次，沿依赖边登记处置项并跟踪各域回报 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。处置项未结不算完成 | `platform.resource.invalidated` |
+
+**回路靠去重截断。** 所属服务的失效事件经本模块变成 `platform.resource.invalidated`，下游处理后又会发布自己的失效事件并回到本模块。本模块按 `root_event_id` 与目标对象去重，同一根事件对同一对象只登记一次处置项，已处置的对象不再发布新事件。`chain_depth` 达到[上限 16](events.md#catalog) 时停止传播并隔离，转负责人核对依赖图。
 
 ## 验收与故障注入
 

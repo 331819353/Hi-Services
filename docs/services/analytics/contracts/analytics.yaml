@@ -36,7 +36,7 @@ events:
         change: {type: string, enum: [ACTIVATED, RETIRED, REVOKED]}
         revision: {type: integer, minimum: 1}
         superseded_by: {type: string, minLength: 1}
-    consumers: [monitoring, decision, quality, knowledge]
+    consumers: [MON-03, DEC-06, QUALITY-06]
   - type: analytics.record.invalidated
     version: 1
     module: ANA-06
@@ -52,7 +52,7 @@ events:
         revision: {type: integer, minimum: 1}
         upstream_ref: {type: string, minLength: 1}
         superseded_by: {type: string, minLength: 1}
-    consumers: [rule, monitoring, decision, visualization, knowledge, memory]
+    consumers: [RUL-03, MON-06, DEC-06, VIS-06, MEM-06, CP06]
 tools:
   - name: analytics.trend
     version: 1
@@ -113,19 +113,27 @@ tools:
     execution: sync
     module: ANA-03
     revision: 2
-    description: "比较两个日历窗口，按比率、金额、计数互斥返回变化单位。金额用最小货币单位整数与 ISO 4217 币种"
+    description: "比较两个日历窗口，按比率、金额、计数互斥返回变化单位。comparison 为 NONE 时做无基期的单期汇总，只返回观测值、样本范围与构成量，不返回差额和变化率。金额用最小货币单位整数与 ISO 4217 币种"
     refs:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
       metric_ref: {class: definition, source: "semantic.metric"}
+      method_ref: {class: definition, source: "analytics.method"}
+      scope_ref: {class: result, source: "action.get_task_status#confirmed_scope_ref, memory.track_outcome#confirmed_scope_ref"}
     inputSchema:
       type: object
       additionalProperties: false
-      required: [dataset_ref, metric_ref, measure_kind, period, baseline_window, current_window, time_zone]
+      required: [dataset_ref, metric_ref, measure_kind, period, current_window, time_zone]
       properties:
         dataset_ref: {type: string, minLength: 1}
         metric_ref: {type: string, minLength: 1}
         measure_kind: {type: string, enum: [rate, amount, count]}
         period: {type: string, enum: [calendar_day, calendar_month]}
+        # 缺省为 PERIOD_OVER_PERIOD。NONE 表示无基期的单期汇总
+        comparison: {type: string, enum: [PERIOD_OVER_PERIOD, NONE], default: PERIOD_OVER_PERIOD}
+        # 单期汇总必填，指已登记的描述性方法版本。两期比较不接收
+        method_ref: {type: string, minLength: 1}
+        # 单期汇总可选，指交付回执确认的实际生效范围，服务端核对数据集范围与它一致
+        scope_ref: {type: string, minLength: 1}
         baseline_window:
           type: object
           additionalProperties: false
@@ -137,16 +145,25 @@ tools:
           required: [start, end_exclusive]
           properties: {start: {type: string, format: date}, end_exclusive: {type: string, format: date}}
         time_zone: {type: string, minLength: 1}
+      if: {required: [comparison], properties: {comparison: {const: NONE}}}
+      then:
+        required: [method_ref]
+        properties: {baseline_window: false}
+      else:
+        required: [baseline_window]
+        properties: {method_ref: false, scope_ref: false}
     outputSchema:
       type: object
       additionalProperties: false
-      required: [analysis_ref, method_ref, metric_ref, measure_kind, relative_change, limitations, evidence_refs]
+      required: [analysis_ref, method_ref, metric_ref, measure_kind, limitations, evidence_refs]
       properties:
         run_id: {type: string, minLength: 1}
         analysis_ref: {type: string, minLength: 1}
         method_ref: {type: string, minLength: 1}
         metric_ref: {type: string, minLength: 1}
         measure_kind: {type: string, enum: [rate, amount, count]}
+        # 只在单期汇总时返回，取值 NONE
+        comparison: {type: string, enum: [PERIOD_OVER_PERIOD, NONE]}
         baseline: {type: [number, "null"]}
         current: {type: [number, "null"]}
         unit: {type: string, minLength: 1}
@@ -157,50 +174,105 @@ tools:
         delta_minor: {type: [integer, "null"]}
         currency: {type: string, pattern: "^[A-Z]{3}$"}
         relative_change: {type: [number, "null"]}
+        # 单期汇总的样本范围
+        sample:
+          type: object
+          additionalProperties: false
+          required: [window, row_count]
+          properties:
+            window:
+              type: object
+              additionalProperties: false
+              required: [start, end_exclusive]
+              properties: {start: {type: string, format: date}, end_exclusive: {type: string, format: date}}
+            row_count: {type: integer, minimum: 0}
+            scope_ref: {type: string, minLength: 1}
+        # 单期汇总的构成量。方法版本登记的分子、分母、分项和同窗同范围的伴随计量，用名称、单位、值的通用三元组
+        components:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, role, unit, value]
+            properties:
+              name: {type: string, minLength: 1}
+              role: {type: string, enum: [numerator, denominator, part, companion]}
+              unit: {type: string, minLength: 1}
+              value: {type: [number, "null"]}
+              currency: {type: string, pattern: "^[A-Z]{3}$"}
         limitations: {type: array, minItems: 0, maxItems: 64, uniqueItems: true, items: {type: string, minLength: 1}}
         evidence_refs: {type: array, minItems: 1, maxItems: 128, uniqueItems: true, items: {type: string, minLength: 1}}
-      oneOf:
-        - properties: {measure_kind: {const: rate}, unit: {const: ratio}}
-          required: [baseline, current, unit, delta_pp]
-          not: {anyOf: [{required: [delta_absolute]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
-        - properties: {measure_kind: {const: amount}}
-          required: [baseline_minor, current_minor, delta_minor, currency]
-          not: {anyOf: [{required: [baseline]}, {required: [current]}, {required: [unit]}, {required: [delta_pp]}, {required: [delta_absolute]}]}
-        - properties:
-            measure_kind: {const: count}
-            baseline: {type: [integer, "null"], minimum: 0}
-            current: {type: [integer, "null"], minimum: 0}
-            delta_absolute: {type: [integer, "null"]}
-            unit: {type: string, enum: [person, order, ticket, pair, event, item]}
-          required: [baseline, current, unit, delta_absolute]
-          not: {anyOf: [{required: [delta_pp]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
-      allOf:
-        - if:
-            anyOf:
-              - {required: [baseline], properties: {baseline: {const: 0}}}
-              - {required: [baseline_minor], properties: {baseline_minor: {const: 0}}}
-          then: {properties: {relative_change: {type: "null"}, limitations: {minItems: 1}}}
-        - if:
-            anyOf:
-              - {required: [baseline], properties: {baseline: {type: "null"}}}
-              - {required: [current], properties: {current: {type: "null"}}}
-              - {required: [baseline_minor], properties: {baseline_minor: {type: "null"}}}
-              - {required: [current_minor], properties: {current_minor: {type: "null"}}}
-          then:
-            properties:
-              delta_pp: {type: "null"}
-              delta_absolute: {type: "null"}
-              delta_minor: {type: "null"}
-              relative_change: {type: "null"}
-              limitations: {minItems: 1}
-          else: {properties: {delta_pp: {type: number}, delta_absolute: {type: number}, delta_minor: {type: integer}}}
-        - if:
-            anyOf:
-              - {required: [baseline, current], properties: {baseline: {type: number, exclusiveMinimum: 0}, current: {type: number, minimum: 0}}}
-              - {required: [baseline_minor, current_minor], properties: {baseline_minor: {type: integer, exclusiveMinimum: 0}, current_minor: {type: integer, minimum: 0}}}
-          then: {properties: {relative_change: {type: number}}}
-        - if: {properties: {relative_change: {type: "null"}}}
-          then: {properties: {limitations: {minItems: 1}}}
+      if: {required: [comparison], properties: {comparison: {const: NONE}}}
+      then:
+        required: [sample]
+        properties:
+          baseline: false
+          baseline_minor: false
+          delta_absolute: false
+          delta_pp: false
+          delta_minor: false
+          relative_change: false
+          limitations: {minItems: 1}
+        oneOf:
+          - properties: {measure_kind: {const: rate}, unit: {const: ratio}}
+            required: [current, unit]
+            not: {anyOf: [{required: [current_minor]}, {required: [currency]}]}
+          - properties: {measure_kind: {const: amount}}
+            required: [current_minor, currency]
+            not: {anyOf: [{required: [current]}, {required: [unit]}]}
+          - properties:
+              measure_kind: {const: count}
+              current: {type: [integer, "null"], minimum: 0}
+              unit: {type: string, enum: [person, order, ticket, pair, event, item]}
+            required: [current, unit]
+            not: {anyOf: [{required: [current_minor]}, {required: [currency]}]}
+      else:
+        required: [relative_change]
+        properties: {sample: false, components: false}
+        oneOf:
+          - properties: {measure_kind: {const: rate}, unit: {const: ratio}}
+            required: [baseline, current, unit, delta_pp]
+            not: {anyOf: [{required: [delta_absolute]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
+          - properties: {measure_kind: {const: amount}}
+            required: [baseline_minor, current_minor, delta_minor, currency]
+            not: {anyOf: [{required: [baseline]}, {required: [current]}, {required: [unit]}, {required: [delta_pp]}, {required: [delta_absolute]}]}
+          - properties:
+              measure_kind: {const: count}
+              baseline: {type: [integer, "null"], minimum: 0}
+              current: {type: [integer, "null"], minimum: 0}
+              delta_absolute: {type: [integer, "null"]}
+              unit: {type: string, enum: [person, order, ticket, pair, event, item]}
+            required: [baseline, current, unit, delta_absolute]
+            not: {anyOf: [{required: [delta_pp]}, {required: [baseline_minor]}, {required: [current_minor]}, {required: [delta_minor]}, {required: [currency]}]}
+        allOf:
+          - if:
+              anyOf:
+                - {required: [baseline], properties: {baseline: {const: 0}}}
+                - {required: [baseline_minor], properties: {baseline_minor: {const: 0}}}
+            then: {properties: {relative_change: {type: "null"}, limitations: {minItems: 1}}}
+          - if:
+              anyOf:
+                - {required: [baseline], properties: {baseline: {type: "null"}}}
+                - {required: [current], properties: {current: {type: "null"}}}
+                - {required: [baseline_minor], properties: {baseline_minor: {type: "null"}}}
+                - {required: [current_minor], properties: {current_minor: {type: "null"}}}
+            then:
+              properties:
+                delta_pp: {type: "null"}
+                delta_absolute: {type: "null"}
+                delta_minor: {type: "null"}
+                relative_change: {type: "null"}
+                limitations: {minItems: 1}
+            else: {properties: {delta_pp: {type: number}, delta_absolute: {type: number}, delta_minor: {type: integer}}}
+          - if:
+              anyOf:
+                - {required: [baseline, current], properties: {baseline: {type: number, exclusiveMinimum: 0}, current: {type: number, minimum: 0}}}
+                - {required: [baseline_minor, current_minor], properties: {baseline_minor: {type: integer, exclusiveMinimum: 0}, current_minor: {type: integer, minimum: 0}}}
+            then: {properties: {relative_change: {type: number}}}
+          - if: {properties: {relative_change: {type: "null"}}}
+            then: {properties: {limitations: {minItems: 1}}}
     example:
       arguments:
         dataset_ref: ds_east_total@1
@@ -235,7 +307,7 @@ tools:
     refs:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
       metric_ref: {class: definition, source: "semantic.metric"}
-      comparison_ref: {class: result, source: "analytics.trend"}
+      comparison_ref: {class: result, source: "analytics.trend#analysis_ref"}
       method_ref: {class: definition, source: "analytics.method"}
       path_ref: {class: result, source: "semantic.get_metric_relationship"}
     inputSchema:
@@ -384,8 +456,8 @@ tools:
     module: ANA-03
     description: "给出分批入组的成熟留存率及未完成窗口"
     refs:
-      cohort_dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
-      event_dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      cohort_dataset_ref: {class: result, source: "data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref, processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref, processing.run_python#dataset_ref, processing.create_dataset#dataset_ref"}
+      event_dataset_ref: {class: result, source: "data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref, processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref, processing.run_python#dataset_ref, processing.create_dataset#dataset_ref"}
       cohort_ref: {class: definition, source: "analytics.cohort"}
     inputSchema:
       type: object
@@ -700,7 +772,7 @@ tools:
     refs:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
       study_ref: {class: result, source: "inline:study, analytics.regression, analytics.hypothesis_test, analytics.causal_inference"}
-      control_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python, processing.create_dataset"}
+      control_ref: {class: result, source: "data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref, processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref, processing.run_python#dataset_ref, processing.create_dataset#dataset_ref"}
     inputSchema:
       type: object
       additionalProperties: false

@@ -58,6 +58,19 @@
 5. `READY` 之后，[`quality.validate_dataset`](../../quality/contracts/README.md#validate_dataset) 对实际输出独立检查，需要业务金额或比率时追加 [`quality.validate_calculation`](../../quality/contracts/README.md#validate_calculation)。检查由 Skill 请求、质量服务签发，消费入口经 `CheckUse` 强制。
 6. 取消超时先核实引擎终态，再释放配额。终态未知时运行记为 `UNKNOWN`，工具返回[挂起结果](../contracts/README.md#async)。登记完成后如已撤权，仍需在服务内部完成对账，不能向原调用方重放受限回执。清理失败记录补偿任务，只回收本次暂存或合法到期的自有副本。
 
+<a id="erasure"></a>
+
+## 删除与撤回的本域执行
+
+删除与撤回由平台治理流程受理，本服务不自行受理。PROCESSING-05 实现本域的 `ApplyErasure`，入口是事件 `platform.erasure.requested`，按 `erasure_ref` 与目标对象幂等，重复到达返回原处置结果。
+
+| 事项 | 约定 |
+| --- | --- |
+| 删什么 | 变换运行的暂存输出、控制量明细中含目标键的部分、输入输出登记和保存操作记录。PROCESSING-06 的沙箱暂存区一并清理。先停读，再清理 |
+| 保留什么 | 运行头、变换依据与控制量摘要，用来说明派生版本曾如何产生 |
+| 怎样回报 | 逐项向 CP06 的[处置项](../../../platform/capabilities/lineage.md#erasure)回报 `DONE`、`RETAINED` 或 `PENDING`。`RETAINED` 给出合法保留依据与隔离方式，`PENDING` 给出预计完成时间。处置事实经 `AppendAudit` 留证 |
+| 下游派生 | 派生数据集版本本身由 DATA-05 处置，本模块只核对 `transform_ref` 关联的输出已进入数据侧的处置项。在途运行停止登记，不新建事件类型。跨域的派生对象由 CP06 沿依赖边展开处置项，本模块不直接通知下游服务 |
+
 ## 验收方法
 
 模拟财务保存已提交，工作进程在本地记录回执前退出。重试只补齐 `save_order_7d_01` 的回执。目录中应有一个临时母本和一个财务复核版本，保留期分别计算。用同一请求把期限从 6 月 16 日改为 17 日应拒绝，原期限不变。

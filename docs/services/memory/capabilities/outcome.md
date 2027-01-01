@@ -64,7 +64,7 @@
 | --- | --- | --- | --- |
 | `NOT_SUBMITTED` | 空 | 只登记 `execution` 目标，`execution=NOT_SUBMITTED`，原因写明等待批准、等待窗口或尚未安排 | 不能写成失败，也不能评价效果 |
 | `DECLINED` | 空 | 只登记 `execution` 目标，`execution=DECLINED`，保留不执行的理由 | 不能计入渠道失败率，不能把未执行对象算作策略无效 |
-| `OFF_PLATFORM_MANUAL` | 空，另带 `manual_evidence_refs` | `execution=MANUAL_REPORTED`。范围来自人工证据并登记为 `confirmed_scope_ref`。观察类目标仍须有分析和质量引用 | 没有平台回执，不能写成 `CONFIRMED`，也没有 `confirmed_effect_ref` |
+| `OFF_PLATFORM_MANUAL` | 空，另带 `manual_evidence_refs` | `execution=MANUAL_REPORTED`。范围来自人工证据，由本模块登记为 `confirmed_scope_ref` 并在输出返回，入参可缺省。观察类目标仍须有分析和质量引用 | 没有平台回执，不能写成 `CONFIRMED`，也没有 `confirmed_effect_ref` |
 | `PLATFORM` | 一项或多项 | 按下表逐项核对后归并 | 见下表 |
 
 | 执行账本与证据（`PLATFORM`） | 复盘如何记录 | 不能给出的结论 |
@@ -76,7 +76,7 @@
 
 **多操作怎样归并。** 先发布再通知、两个渠道分两张变更单，都是一项选择对应多个操作。服务端经交付服务的只读接口逐项核对每个 `operation_id` 确属该选择，再按上表从严归并，任何一项未决整体就是 `PENDING`。`confirmed_scope_ref` 覆盖全部已证实的分项，按实施对象和期间排除重叠，同一分项不重复计入分母。两项选择各有操作时分开复盘。
 
-`assessment_kind=execution` 只核实执行，可按操作查证，不携带分析和质量结果。其余目标必须绑定已确认范围、分析和质量引用，经平台执行的还要有有效回执。`confirmed_scope_ref` 取自此前 `execution` 目标的输出，调用人不能手填。证据属于其他操作返回 `EVIDENCE_MISMATCH`。同一版本的 `findings.item` 唯一，多渠道明细通过受限结果引用返回或分开复盘。对已确认分项的独立分析若需提前进行，应另有可独立核对的操作与授权，不得改写父操作状态。
+`assessment_kind=execution` 只核实执行，可按操作查证，不携带分析和质量结果。其余目标必须绑定分析和质量引用，经平台执行的还要有有效回执和已确认范围。`confirmed_scope_ref` 有两个来源，调用人不能手填。单个操作时取交付服务 [`action.get_task_status`](../../action/contracts/README.md#get_task_status) 返回的已确认生效范围，由 ACT-04、ACT-05 登记。多个操作归并后的范围取此前 `execution` 目标的输出。平台外人工执行没有回执，入参可不带 `confirmed_scope_ref`，服务端从 `manual_evidence_refs` 核对范围后登记，并在输出返回。服务端经交付服务的只读接口核对传入的范围确属 `operation_ids` 中的操作，不符时返回 `EVIDENCE_MISMATCH`。证据属于其他操作返回 `EVIDENCE_MISMATCH`。同一版本的 `findings.item` 唯一，多渠道明细通过受限结果引用返回或分开复盘。对已确认分项的独立分析若需提前进行，应另有可独立核对的操作与授权，不得改写父操作状态。
 
 把 5 万元搜索渠道的另一笔计划回执混入，应拒绝登记。把第二渠道从“已确认未实施”改为“提交未知”，原来可核实的 98% 不得冒充整笔操作的最终结果。
 

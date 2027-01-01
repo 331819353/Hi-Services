@@ -116,7 +116,7 @@ flowchart TB
 
 ## 专家模板登记
 
-下表是 CP01 登记的机器可读模板标识，登记类别为 [`platform.expert_template`](../platform/capabilities/registry.md#kinds)。场景的 `template_ref`、委托令牌的 `template_ref` 声明和宿主绑定都引用这里的标识，写法为 `<name>@<version>`，版本取模板的 `version` 字段。Skill 名称不能当模板名使用。每个模板登记 `template_ref`、`skill_refs`（带版本）、`allowed_tools`、`mode` 和 `purposes`。未在此登记的标识不能通过场景校验，也不能写入令牌。
+下表是 CP01 登记的机器可读模板标识，登记类别为 [`platform.expert_template`](../platform/capabilities/registry.md#kinds)。场景的 `template_ref`、委托令牌的 `template_ref` 声明和宿主绑定都引用这里的标识，写法为 `<name>@<version>`，版本取模板的 `version` 字段。Skill 名称不能当模板名使用。每个模板登记 `template_ref`、`skill_refs`（带版本）、`allowed_tools`、`mode` 和 `purposes`。表中的 S 编号对应 [Skill 登记表](../skills/README.md#registry)的主版本引用，例如 S01 即 `metric-query@1`。未在此登记的标识不能通过场景校验，也不能写入令牌。
 
 令牌声明和场景 `profiles` 里的 `template_ref` 指专家模板。展示服务工具入参里的 `template_ref` 指报告模板，属于 `visualization.template` 类别。监控订阅入参里的 `template_ref` 指交付模板，属于 `action.template` 类别。三者登记类别不同，互不通用。令牌的 `purpose` 与 `template_ref` 声明由 [CP02 入口流水线取交集](../platform/capabilities/authorization.md#entry-claims)。
 
@@ -140,29 +140,31 @@ flowchart TB
 | 14 | 业务复盘 | `outcome-reviewer@1` | S23 | 自主，含登记成效。案例转 `case-curator@1` 经托管流程 |
 | 15 | 专题研究 | `research-analyst@1` | S10、S17、S20 | 自主 |
 
-S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。工具范围取各行 Skill 在[任务目录](../skills/README.md#skills)中的工具分支，加上[专家组合](#recipes)表里明列的直调工具，再按模式裁剪。
+S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这 15 个模板里只有 `metric-analyst@0.2.0` 登记了可提交的具名流程，见下表末列。`marketing-strategist@1`、`risk-analyst@1`、`research-analyst@1`、`report-author@1` 和 `report-reviewer@1` 另作 `budget-joint-planning@1` 的子步骤模板。工具范围取各行 Skill 在[任务目录](../skills/README.md#skills)中的工具分支，加上[专家组合](#recipes)表里明列的直调工具，再按模式裁剪。
 
 ### 场景与示例用到的模板
 
-| 模板标识 | 用在哪里 | 所含 Skill | 工具范围 | 模式 |
-| --- | --- | --- | --- | --- |
-| `metric-analyst@0.2.0` | [支付日报](../scenarios/payment.yaml) `review` | S01、S03 | 见[只读模板](#agents)的 11 个工具 | 自主。需要等待补数时托管 |
-| `east-new-customer-review@1.0` | [华东月报示例](#example) | S01、S03、S07、S04、S05 | 见[复盘模板](#example)的 15 个工具 | 自主，做到内部草稿 |
-| `payment-monitor@1` | 支付日报 `monitor` | S15 | `monitoring.get_metric_status`、`monitoring.get_alerts`、`rule.evaluate`。事故登记与事实绑定是受信内部步骤 | 托管 |
-| `daily-report@1` | 支付日报 `report` | S04、S05 | `visualization.create_table`、`visualization.render_report`、`quality.verify_evidence` | 自主，做到已核验的草稿与正文 |
-| `report-delivery-operator@1` | 支付日报 `delivery` | S16 的发送与发布分支 | `action.send_message`、`action.publish_report`、`action.get_task_status` | 托管 |
-| `receipt-review@1` | 支付日报 `receipt` | S16 的查账分支 | `action.get_task_status` | 自主，只读 |
-| `knowledge-assistant@1` | 支付日报 `research` | S12 | `knowledge.search`、`knowledge.retrieve_document`、`knowledge.get_business_context`、`knowledge.get_event_history`、`semantic.get_metric_definition` | 自主 |
-| `inventory-admin@1` | [门店缺货](../scenarios/stockout.yaml) `setup` | S14 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` | 托管 |
-| `inventory-review@1` | 门店缺货 `review` | S01、S03 的日比率分支 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset`、`analytics.trend`、`quality.validate_calculation` | 自主 |
-| `stock-monitor@1` | 门店缺货 `monitor` | S15 | `rule.get`、`rule.evaluate`、`monitoring.get_alerts`、`monitoring.get_metric_status`。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 托管 |
-| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 |
-| `inventory-reconciliation@1` | 门店缺货 `audit` | S02、S13 | `processing.join`、`processing.transform`、`processing.aggregate`、`quality.validate_dataset`、`quality.reconcile_metrics` | 自主。样本按隔离验证运行，不保存共享数据集 |
-| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 |
-| `budget-operator@1` | 投放预算 `execute` | 无方法包，执行具名流程步骤 | `rule.evaluate`、`action.trigger_workflow`、`action.get_task_status`。入口只接受 `choice_ref` | 托管 |
-| `outcome-reviewer@1` | 投放预算 `review` | S23 | `action.get_task_status`、`analytics.trend`、`quality.validate_calculation`、`memory.track_outcome` | 自主。登记成效必带 `idempotency_key` |
-| `case-curator@1` | 投放预算 `curate` | S24 的候选分支 | `memory.save_verified_case` | 托管 |
-| `knowledge-publisher@1` | 投放预算 `publish` | S24 的发布分支 | `knowledge.publish_case` | 托管 |
+| 模板标识 | 用在哪里 | 所含 Skill | 工具范围 | 模式 | 可提交的具名流程 |
+| --- | --- | --- | --- | --- | --- |
+| `metric-analyst@0.2.0` | [支付日报](../scenarios/payment.yaml) `review` | S01、S03 | 见[只读模板](#agents)的 11 个工具 | 自主。需要等待补数时托管 | `paid-daily-review@1` |
+| `east-new-customer-review@1.0` | [华东月报示例](#example) | S01、S03、S07、S04、S05 | 见[复盘模板](#example)的 15 个工具 | 自主，做到内部草稿 | `east-new-customer-review@1` |
+| `payment-monitor@1` | 支付日报 `monitor` | S15 | `monitoring.get_metric_status`、`monitoring.get_alerts`、`rule.evaluate`。事故登记与事实绑定是受信内部步骤 | 托管 | `paid-daily-evaluation@1` |
+| `daily-report@1` | 支付日报 `report` | S04、S05 | `visualization.create_table`、`visualization.render_report`、`quality.verify_evidence` | 自主，做到已核验的草稿与正文 | — |
+| `report-delivery-operator@1` | 支付日报 `delivery` | S16 的发送与发布分支 | `action.send_message`、`action.publish_report`、`action.get_task_status` | 托管 | `approved-report-delivery@1` |
+| `receipt-review@1` | 支付日报 `receipt` | S16 的查账分支 | `action.get_task_status` | 自主，只读 | — |
+| `knowledge-assistant@1` | 支付日报 `research` | S12 | `knowledge.search`、`knowledge.retrieve_document`、`knowledge.get_business_context`、`knowledge.get_event_history`、`semantic.get_metric_definition` | 自主 | — |
+| `inventory-admin@1` | [门店缺货](../scenarios/stockout.yaml) `setup` | S14 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` | 托管 | `stock-monitor-setup@1` |
+| `inventory-review@1` | 门店缺货 `review` | S01、S03 的日比率分支 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset`、`analytics.trend`、`quality.validate_calculation` | 自主 | — |
+| `stock-monitor@1` | 门店缺货 `monitor` | S15 | `rule.get`、`rule.evaluate`、`monitoring.get_alerts`、`monitoring.get_metric_status`。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 托管 | `stock-daily-evaluation@1` |
+| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 | `stock-investigation-ticket@1` |
+| `inventory-reconciliation@1` | 门店缺货 `audit` | S02、S13 | `processing.join`、`processing.transform`、`processing.aggregate`、`quality.validate_dataset`、`quality.reconcile_metrics` | 自主。样本按隔离验证运行，不保存共享数据集 | — |
+| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 | `budget-joint-planning@1` |
+| `budget-operator@1` | 投放预算 `execute` | 无方法包，执行具名流程步骤 | `rule.evaluate`、`action.trigger_workflow`、`action.get_task_status`。入口只接受 `choice_ref` | 托管 | `budget-limit-apply@1` |
+| `outcome-reviewer@1` | 投放预算 `review` | S23 | `action.get_task_status`、`analytics.trend`、`quality.validate_calculation`、`memory.track_outcome` | 自主。登记成效必带 `idempotency_key` | — |
+| `case-curator@1` | 投放预算 `curate` | S24 的候选分支 | `memory.save_verified_case` | 托管 | `case-candidate-curation@1` |
+| `knowledge-publisher@1` | 投放预算 `publish` | S24 的发布分支 | `knowledge.publish_case` | 托管 | `case-publication@1` |
+
+**与流程登记双向一致**　末列列出以该模板为 `template_ref` 的[具名流程](../engineering/workflow.md#registry)，每个流程只归一个模板。“—”表示该模板没有登记可提交的流程，它的运行由宿主直调。模式为托管的模板至少登记一个流程。`metric-analyst@0.2.0`、`east-new-customer-review@1.0` 和 `campaign-planner@1` 平时自主运行，需要等待、并行汇合或多专家协作时才提交所列流程，这些流程不含 `managed` 工具。能否提交由接入绑定登记的 `workflow_ref` 决定，不由模板单独决定。
 
 ### 场景旧引用的改正
 

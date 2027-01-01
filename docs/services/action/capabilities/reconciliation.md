@@ -37,6 +37,10 @@
 | `PARTIAL` | 所有分项均已查明，仅部分目标达成或已生效范围偏离批准目标 | 保留每一项实际结果，另行审批补救，不整体重发 |
 | `CANCELLED` | 取消完成且有充分证据证明未产生外部效果 | 留存取消证据。撤回请求已受理但效果未知时不得标为取消完成 |
 
+<a id="confirmed-scope"></a>
+
+**已确认生效范围。** 操作进入 `SUCCEEDED` 或 `PARTIAL` 时，本模块把已证实生效的分项、生效期间和实际参数登记为 [`action_confirmed_scope`](../data-model.md#table-action-confirmed-scope) 的一个版本。逐项实际效果由 [ACT-04](dispatch.md) 在提交和回执处理时记下，本模块只采用已有回执分项支持的内容。`action.get_task_status` 在这两种状态下返回 `confirmed_scope_ref`，其他状态不返回。`PARTIAL` 的范围只含已生效分项。[措施复盘](../../memory/capabilities/outcome.md)以它为实际范围，不用批准时的计划范围代替。
+
 `PENDING_CLAIM`、`REGISTERED`、`DISPATCHING`、`ACCEPTED` 和 `UNKNOWN` 为非终态。最后四种表示按现有证据已结案，结案时发布 `action.operation.settled`。每条迁移的触发入口见[状态迁移入口](../contracts/README.md#transitions)。若后续出现相互矛盾的新证据，冻结相关后续动作并发起异常对账，经复核追加纠正记录，不删除旧回执或改写历史事实。
 
 **批量结果按以下顺序归并。** 聚合只读取该操作冻结的必需分项，不能通过删除拒绝项改变分母。`pending_targets` 列出全部未结目标。含不同阶段时，`details_ref` 记录每项实际状态。

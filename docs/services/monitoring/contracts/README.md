@@ -168,7 +168,7 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 | `CloseIncident` | 复核负责人 | `RESOLVED → CLOSED`（复核归档），或 `OPEN`、`ACKNOWLEDGED → CLOSED`（误报或人工提前关闭，须写关闭类型和复核期限） |
 | `RetractIncident` | 复核负责人 | 确认 MON-06 提交的更正差异后追加 `RETRACTED` |
 | `RebuildHistory` | 数据值班负责人 | 受理补数后的历史重算，范围和分支由 MON-06 控制，不触发对外动作 |
-| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 MON-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的观测、检测运行、事故修订和订阅中涉及的对象。不因此补发或撤回已送达通知，后者由交付服务处置。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)） |
+| `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 MON-06 实现，不由人直接调用。按 `erasure_ref` 处置本域的观测、检测运行、事故修订和订阅中涉及的对象。不因此补发或撤回已送达通知，后者由交付服务处置。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [MON-06 的本域执行](../capabilities/corrections.md#erasure) |
 
 托管流程停在“等待值班人接手”或“等待复核”时，处理人也可以用 `platform.resolve_task` 提交处置结论，受信步骤据此调用同名管理接口。`platform.resolve_task` 不能用来提供批准。激活、订阅生效和停用的批准由企业审批系统给出。
 
@@ -176,20 +176,45 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 
 ## 发布的事件
 
-| 事件 | 订阅事件类型 | 发布模块 | 排序键 |
-| --- | --- | --- | --- |
-| `monitoring.incident.opened` | `OPENED` | MON-04 | `incident_key` |
-| `monitoring.incident.acknowledged` | `ACKNOWLEDGED` | MON-04 | `incident_key` |
-| `monitoring.incident.escalated` | `ESCALATED` | MON-04 | `incident_key` |
-| `monitoring.incident.reminded` | `REMINDED` | MON-04 | `incident_key` |
-| `monitoring.incident.recovered` | `RESOLVED` | MON-04 | `incident_key` |
-| `monitoring.incident.closed` | `CLOSED` | MON-04 | `incident_key` |
-| `monitoring.incident.corrected` | `CORRECTED` | MON-04 | `incident_key` |
-| `monitoring.incident.retracted` | `RETRACTED` | MON-04 | `incident_key` |
-| `monitoring.definition.changed` | 不可订阅为通知 | MON-01 | `monitor_id` |
-| `monitoring.subscription.changed` | 不可订阅为通知 | MON-05 | `subscription_id` |
+| 事件 | 订阅事件类型 | 发布模块 | 排序键 | 已知订阅方 |
+| --- | --- | --- | --- | --- |
+| `monitoring.incident.opened` | `OPENED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.acknowledged` | `ACKNOWLEDGED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.escalated` | `ESCALATED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.reminded` | `REMINDED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.recovered` | `RESOLVED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.closed` | `CLOSED` | MON-04 | `incident_key` | CP03 |
+| `monitoring.incident.corrected` | `CORRECTED` | MON-04 | `incident_key` | CP03、ACT-06、CP06 |
+| `monitoring.incident.retracted` | `RETRACTED` | MON-04 | `incident_key` | CP03、ACT-06、CP06 |
+| `monitoring.definition.changed` | 不可订阅为通知 | MON-01 | `monitor_id` | ACT-06 |
+| `monitoring.subscription.changed` | 不可订阅为通知 | MON-05 | `subscription_id` | ACT-06 |
 
-`incident_key` 由逻辑监控、对象和事故类型组成，同一事故的事件严格有序。监控服务订阅 `rule.definition.changed`、`rule.evaluation.invalidated`、`analytics.method.changed` 和 `analytics.record.invalidated`，据此标记受影响的窗口和检测配置。载荷结构见 [YAML 的 `events`](monitoring.yaml)。
+`incident_key` 由逻辑监控、对象和事故类型组成，同一事故的事件严格有序。本服务订阅的事件及处理见[订阅的事件](#subscriptions)。载荷结构见 [YAML 的 `events`](monitoring.yaml)。
+
+<a id="subscriptions"></a>
+
+## 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../../../platform/contracts/README.md#event-catalog)。每条订阅都经 `ConsumeEvent` 在本地事务内登记收件、领域变更和待投事件。**幂等依据**一列的“事件标识”指按生产者与 `event_id` 去重，同标识不同摘要进入隔离。“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃，旧修订不恢复旧状态。处理失败按退避重试，超过上限进入 `cp_quarantine`，由负责人用原事件身份重投。标明向 CP06 回报的订阅，逐对象把处置结果登记到[失效处置项](../../../platform/capabilities/lineage.md#transitions)，未回报的对象不算处理完成。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analytics.method.changed` | ANA-01 | MON-03 | 标记引用该方法版本的检测器配置。停用或撤销时停止新的检测运行，受影响窗口交 MON-06 重算 | 事件标识。排序键 `definition_id` | 重试，超限入隔离转人工 | 无 |
+| `analytics.record.invalidated` | ANA-06 | MON-06 | 以失效的分析记录为起点调用 `RebuildTimeline`，重算受影响窗口并登记差异 | 事件标识。排序键 `analysis_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+| `quality.attestation.issued` | QUALITY-06 | MON-02 | `require_effective_quality` 的窗口在结论到达后继续生成观测。结论不满足要求时保持待补 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | MON-06 | 把以该结论为质量依据的窗口标为待重算并调用 `RebuildTimeline` | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+| `rule.definition.changed` | RUL-02 | MON-03 | 按新的生效日历标记引用该政策或评分卡的分级配置。撤销或停用时停止新的分级，受影响窗口交 MON-06 重算 | 事件标识。排序键 `rule_id` | 重试，超限入隔离转人工 | 无 |
+| `rule.evaluation.invalidated` | RUL-04 | MON-06 | 把以该判定定级的窗口标为待重算并调用 `RebuildTimeline` | 事件标识。排序键 `evaluation_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+| `semantic.definition.changed` | SEMANTIC-01 | MON-06 | 把引用 `changed_refs` 的监控定义标为待复核，回滚或撤销时重算受影响窗口 | 事件标识。排序键 `scope_id` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+| `platform.task.status_changed` | CP03 | MON-05 | 把告警交付流程的终态写回 `monitor_route` 的路由结果，供提醒与升级判断。不产生新的观测 | 事件标识。排序键 `task_ref` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.activated` | CP01 | MON-01 | `owner_service` 为本服务时，把监控定义、检测器与路由的新版本加入本域的可选版本索引，生效状态仍读自 CP01，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `monitoring.definition.changed` |
+| `platform.definition.retired` | CP01 | MON-01 | `owner_service` 为本服务时，把监控定义、检测器与路由的该版本移出默认选择，不再给新请求绑定。在途请求按兼容范围继续，并发布本域的定义变更事件 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | `monitoring.definition.changed` |
+| `platform.definition.revoked` | CP01 | MON-01 | `owner_service` 为本服务或本域引用了该版本时，停止按该定义、检测器或路由生成窗口与路由 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.definition.changed` |
+| `platform.grant.revoked` | CP02 | MON-05 | 暂停以该主体或受众为接收范围的订阅与路由 | 事件标识。排序键 `grant_ref` | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.subscription.changed` |
+| `platform.resource.invalidated` | CP06 | MON-06 | 按本域依赖清单找出由 `resource_ref` 派生的对象：受影响窗口重算。已由所属服务的事件处理过的对象按 `root_event_id` 与目标去重，返回原处置结果 | 事件标识。排序键 `resource_ref`。另按 `root_event_id` 与目标对象 | 重试，超限入隔离转人工。逐对象向 CP06 回报失效进度 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+| `platform.erasure.requested` | CP06 | MON-06 | 执行本域的 `ApplyErasure`：按 `erasure_ref` 与 `target_refs` 先停读，再处置观测、检测运行、事故修订和订阅 | 事件标识。另按 `erasure_ref` 与目标对象 | 逐项回报 `DONE`、`RETAINED` 或 `PENDING`，逾期由 CP06 升级 | `monitoring.incident.corrected`、`monitoring.incident.retracted` |
+
+处理只写本域的表，不在消费事务内同步调用事件的生产方，所以订阅不形成同步回调环。继续发出的事件带 `parent_event_id`，`chain_depth` 为父事件深度加一，超过[上限 16](../../../platform/capabilities/events.md#catalog)或链路回到自身时由 CP04 隔离。
 
 ## 业务调用与返回示例
 

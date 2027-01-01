@@ -23,7 +23,7 @@
 
 | 组 | 端口 | 表 | 回答的问题 |
 | --- | --- | --- | --- |
-| 授权判定 | `Authorize` | `cp_authz_policy`、`cp_delegation`、`cp_authz_decision` | 当前主体可否对目标执行此操作。结果 `effect` 为 `PERMIT` 或 `DENY` |
+| 授权判定 | `Authorize` | `cp_authz_policy`、`cp_audience_version`、`cp_access_policy_version`、`cp_delegation`、`cp_authz_decision` | 当前主体可否对目标执行此操作。结果 `effect` 为 `PERMIT` 或 `DENY` |
 | 使用许可 | `CheckUse` | `cp_use_requirement`、`cp_use_decision` | 这一版内容所需的检查是否已满足本次用途。结果 `decision` 为 `ALLOW`、`WAIT` 或 `DENY` |
 | 审批占用 | `CheckApproval`，内部 `ApprovalClaimPort` | `cp_approval_claim` | 这笔业务意图是否获批，一次性批准是否已被占用 |
 
@@ -135,6 +135,20 @@
 
 CP02 的入口流水线读取这两项声明，取模板的工具上限、用途绑定、主体权限、宿主绑定、数据分级和接入策略的交集，得到本次调用可见的工具集和范围。声明缺失、与登记不符或模板已不是 `ACTIVE` 时拒绝。没有模板的单项直调 `template_ref` 为空，按接入绑定登记的最小单项清单取交集。模型上下文、Skill 正文和工具参数都不能改写这两项。`mode: autonomous` 的模板不能列入 `managed` 工具。
 
+<a id="definition-tables"></a>
+
+### 受众与访问策略是有版本的定义
+
+`audience_ref`、`proposed_audience_ref` 与 `access_policy_ref` 是 `definition` 类引用，登记类别为 [`platform.audience` 与 `platform.access_policy`](registry.md#kinds)，主人是本模块的授权判定组。内容状态归本模块，生效状态归 CP01，与领域定义的分工相同。
+
+| 表 | 主键与内容 | 版本与生效状态 | 谁可写 |
+| --- | --- | --- | --- |
+| `cp_audience_version` | 受众 ID、版本。保存名称、标题、成员规则（组织单元、角色、群组或显式名单的受控引用）、可见范围上限、负责人、内容摘要和内容状态 | `(audience_id, version)` 唯一，版本不可变。内容状态 `DRAFT`、`IN_REVIEW`、`APPROVED`。`APPROVED` 的版本经 `RegisterApproved` 登记到 CP01，生效状态 `ACTIVE`、`RETIRED`、`REVOKED` 读自 CP01，本表不另存 | 受众负责人经受限管理接口 `SubmitAudience` 提交，数据与安全负责人经 `ReviewAudience` 批准。作者与批准人分离。运行时角色只读 |
+| `cp_access_policy_version` | 访问策略 ID、版本。保存名称、标题、适用的资源范围与操作、允许的用途、行列范围、脱敏与最小分组义务、保留上限、内容摘要和内容状态 | `(access_policy_id, version)` 唯一，版本不可变。内容状态与生效状态的分工同上 | 策略负责人经 `SubmitAccessPolicy` 提交，数据与安全负责人经 `ReviewAccessPolicy` 批准。运行时角色只读 |
+| `cp_authz_policy` | 现行策略代次。每个代次固定当时生效的受众版本与访问策略版本集合，以及来自策略权威的主体、委托和宿主绑定 | 代次单调递增。任一受众或访问策略版本生效、退役或撤销，以及任一授权撤销，都提高代次 | 只由授权判定组在收到 CP01 的生效变化或策略权威的变更时写入 |
+
+成员名单在判定时按成员规则解析为受众快照，快照带受众版本与解析时刻，交付前的最后一次检查核对的就是它。名单本身不随 `platform.list_refs` 返回，只返回引用、名称、版本和标题，见[可发现性规则](registry.md#discoverability)。受众或访问策略版本被撤销时，CP01 发布 `platform.definition.revoked`，本模块清除引用它的决定缓存并提高策略代次，见[订阅的事件](#subscriptions)。
+
 ### 权限端口返回约束
 
 `Authorize` 接收 [`AuthorizeRequest`](../contracts/protocol.schema.json)，含上下文、操作、资源引用、请求范围和去向。返回带 `authz_decision_ref` 的 `AuthorizeDecision`，与决策服务的建议 `decision_ref` 分开。返回项含 `effect`、签发者、主体、策略代次、允许范围、强制义务、有效截止和可披露理由。`effect` 只取 `PERMIT` 或 `DENY`，特意不用 `ALLOW`，以免与使用许可的 `decision` 和规则判定的 `outcome` 混淆。不能接收模型自行声明的 `PERMIT`。运行前的授权调用只带必填上下文即可。
@@ -229,6 +243,23 @@ CP02 的入口流水线读取这两项声明，取模板的工具上限、用途
 占用结果未能查清时返回 `UNRESOLVED`，不得执行。若同一批准还可在平台之外被使用，而审批系统又不能原子占用，停用需要一次性批准的自动路径。
 
 审批与远端业务系统通常无法形成一次本地事务。交付服务在送出前重查授权和内容，支持目标条件写入时携带预期账户版本或对象版本。存在无法覆盖的提交间隙时，按风险改用目标系统本地审批或人工执行，不能承诺绝对无竞态。外部结果落在[操作账本](../../services/action/capabilities/reconciliation.md#reconciliation)，平台只跟踪关联和未决状态。
+
+<a id="subscriptions"></a>
+
+### 订阅的事件
+
+订阅关系与各生产方目录 `events[].consumers` 逐项一致，登记规则见[事件目录](../contracts/README.md#event-catalog)。“事件标识”指按生产者与 `event_id` 去重，“排序键”指同一排序键内封套修订号不高于已处理值的事件直接丢弃。处理失败按退避重试，超过上限进入 `cp_quarantine` 转人工。处理只写本模块的表，不在消费事务内同步调用事件的生产方。继续发出的事件带 `parent_event_id`，`chain_depth` 加一，超过[上限 16](events.md#catalog)时隔离。
+
+| 事件类型 | 来自 | 处理模块 | 处理动作 | 幂等依据 | 处理失败与回报 | 继续发出的事件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.dataset.state_changed` | DATA-05 | CP02 | 清除以该数据集版本为目标的使用许可决定缓存，后续 `CheckUse` 重新判定 | 事件标识。排序键 `dataset_ref` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.issued` | QUALITY-06 | CP02 | 刷新该对象、用途与受众的使用许可决定缓存，此前的 `WAIT` 决定作废 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工 | 无 |
+| `quality.attestation.revoked` | QUALITY-06 | CP02 | 清除引用该结论的使用许可决定缓存，后续 `CheckUse` 重新判定 | 事件标识。排序键 `quality_ref` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.activated` | CP01 | CP02 | 类别为 `platform.audience` 或 `platform.access_policy` 时，把新版本纳入新的策略代次 `cp_authz_policy`。其余类别不处理 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.retired` | CP01 | CP02 | 类别为 `platform.audience` 或 `platform.access_policy` 时，提高策略代次，新的判定不再选用该版本。已签发的决定在有效期内继续 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+| `platform.definition.revoked` | CP01 | CP02 | 提高策略代次，清除引用该受众、访问策略或专家模板版本的授权决定与使用许可缓存，入口流水线即时拒绝 | 事件标识。排序键 `definition_key` | 重试，超限入隔离转人工 | 无 |
+
+批准的结论与撤销由企业审批系统适配器转入，不是目录事件。本模块发布 `platform.grant.revoked`，不订阅它。
 
 ## 验收与故障注入
 

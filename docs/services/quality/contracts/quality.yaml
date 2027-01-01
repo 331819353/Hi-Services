@@ -36,7 +36,7 @@ events:
         checked_at: {type: string, format: date-time}
         valid_until: {type: string, format: date-time}
         supersedes_ref: *ref
-    consumers: [CP02, CP06, data, visualization, monitoring]
+    consumers: [CP02, CP03, CP06, VIS-06, MON-02]
   - type: quality.attestation.revoked
     version: 1
     module: QUALITY-06
@@ -55,7 +55,7 @@ events:
         superseded_by_ref: *ref
         cause_event_id: *ref
         effective_at: {type: string, format: date-time}
-    consumers: [CP02, CP06, data, visualization, action, monitoring, memory]
+    consumers: [CP02, CP06, DATA-05, VIS-06, ACT-06, MON-06, MEM-06]
 
 tools:
   - name: quality.check_readiness
@@ -248,7 +248,7 @@ tools:
     refs:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
       requirement_ref: {class: definition, source: "quality.requirement"}
-      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
+      controls_refs: {class: result, source: "data.query#controls_ref, processing.transform#controls_ref, processing.aggregate#controls_ref, processing.join#controls_ref, processing.pivot#controls_ref, processing.run_python#controls_ref"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -346,7 +346,7 @@ tools:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
       requirement_ref: {class: definition, source: "quality.requirement"}
       method_ref: {class: definition, source: "analytics.method"}
-      controls_refs: {class: result, source: "processing.transform, processing.aggregate, processing.join, processing.pivot, processing.run_python"}
+      controls_refs: {class: result, source: "data.query#controls_ref, processing.transform#controls_ref, processing.aggregate#controls_ref, processing.join#controls_ref, processing.pivot#controls_ref, processing.run_python#controls_ref"}
     inputSchema:
       type: object
       additionalProperties: false
