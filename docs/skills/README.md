@@ -59,9 +59,17 @@
 | “判断这个人是否能领券” | 明确事实和场景时 [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) | 多政策验证才使用 [S06](#S06)，获准资格不能替代实际发券授权 |
 | “把这次纠正记下来” | [`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) | 反馈保留原结论、出处和适用范围，需要成为团队案例时才进入 [S24](#S24) |
 
+<a id="portable"></a>
+
 ## Skill 的最小交付单元
 
 建议按可单独评测的业务任务组织 Skill。简单 Skill 可只维护 `SKILL.md` 和评测用例。有复杂公式、模板或长篇背景时，再按需加载对应资源。
+
+**跨宿主交付**　方法正文、获准参考材料、任务反例和版本依赖由 RDE 统一维护。发布清单用任务名、修订号、内容摘要、许可范围、必需与可选的标准操作及兼容主版本定位一个包。外部团队可单独领取有分发许可的包，无须取得平台内部账户凭据或某个 Agent 的工作区。
+
+- 正文引用领域操作的标准名称和业务对象，文件使用包内相对路径。厂商的配置键、工具前缀、会话号、模型、绝对路径、私有凭据与宿主插件放在包外。脚本是可选辅助材料，执行须另获许可。
+- 宿主能读 `SKILL.md` 时直接装载，只有文本指令时交付保留前提、分支及停止条件的版本。仅支持工具调用时可按[接入能力](../agents/host-integration.md#paths)选择单项调用或托管流程。
+- 工具依赖表达执行条件，授权由服务端判定。外部复用方法并换用自有实现时，按同一组输入和反例验证。已分发的方法本身不提供运行授权，也不能代替平台质量凭据。
 
 ```text
 skills/metric-analysis/
@@ -72,7 +80,7 @@ skills/metric-analysis/
 └── evals/cases.json
 ```
 
-上面是建议的目录布局。以下给出 `SKILL.md` 的编写示例，运行依赖与实际权限由宿主及服务端控制。
+上面是建议的目录布局。以下给出 `SKILL.md` 的编写示例，宿主适配器解析依赖，实际访问由受信入口和服务端控制。
 
 ```markdown
 ---
@@ -93,7 +101,7 @@ description: 比较同口径指标在两个完整周期内的变化，适用于�
 **发布与兼容性**
 
 - 每个 Skill 指定业务负责人、技术维护人、适用场景、必需和可选工具、可见范围、评测集及支持的工具契约版本。注册前检查依赖能否解析，缺少必需工具时不开放对应任务。
-- 运行开始时锁定 Agent 模板、Skill、工具契约、指标和规则版本。新增可选字段需要通过旧消费者兼容测试。删除字段、改变单位或更改默认口径应发布新版本，保留旧版回放能力或记录迁移限制。
+- 运行开始时锁定本次适用的任务范围、Skill、工具契约、指标和规则版本。使用专家模板时另锁定模板版本。新增可选字段需要通过旧消费者兼容测试。删除字段、改变单位或更改默认口径应发布新版本，保留旧版回放能力或记录迁移限制。
 - 每次发布保留变更记录与回滚版本。回滚后对未完成任务逐个判断能否安全续跑。已经生效的外部操作按目标系统的补偿流程处理。
 
 <a id="skill-review"></a>
@@ -156,7 +164,7 @@ description: 比较同口径指标在两个完整周期内的变化，适用于�
 | 直调 | `context-retention`<br>`context-recall`<br>`feedback-collection` | 按授权保存或读取上下文、记录修正。长期经验是否可共享交给 `case-curation`。 | [`memory.save_context`](../services/memory/contracts/README.md#save_context)<br>[`memory.retrieve_context`](../services/memory/contracts/README.md#retrieve_context)<br>[`memory.get_analysis_history`](../services/memory/contracts/README.md#get_analysis_history)<br>[`memory.get_user_preference`](../services/memory/contracts/README.md#get_user_preference)<br>[`memory.record_feedback`](../services/memory/contracts/README.md#record_feedback) |
 | 共用检查 | `data-readiness`<br>`dataset-validation` | 检查源数据是否到齐，再校验结构和粒度。上游缺数时阻断后续正式结论。 | [`quality.check_readiness`](../services/quality/contracts/README.md#check_readiness)<br>[`quality.validate_dataset`](../services/quality/contracts/README.md#validate_dataset) |
 
-16 个候选直接使用工具，2 个转为公共检查。“直接调用”仍要通过宿主授权、服务校验和审计。外部写入或代码运行只在获批的专用模板中开放。公共检查由编排器安排，服务端验证所需的校验记录。普通分析任务无需再发现和加载一份只转述检查参数的 Skill。
+16 个候选直接使用工具，2 个转为公共检查。“直接调用”仍要通过接入鉴权、服务校验和审计。外部写入或代码运行只在获批的专用模板中开放。公共检查由编排器安排，服务端验证所需的校验记录。普通分析任务无需再发现和加载一份只转述检查参数的 Skill。
 
 **复用检查的条件**　当授权范围、用途、输入快照、目标版本、检查项和规则版本均一致，且检查结果仍在有效期内时，可复用已有 `quality_ref`。重新加工、变更口径或刷新数据后，重新执行受影响的检查。仅核对过数值不能替代对新报告正文的证据核验。
 

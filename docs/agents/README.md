@@ -8,6 +8,17 @@
 
 [选入口](#routing) · [24 项任务](../skills/README.md#skills) · [专家组合](#recipes) · [完整示例](#example) · [多专家协作](#coordination) · [发布与评测](#review)
 
+## 先选业务任务，再选运行它的宿主
+
+**专家模板定义谁要完成什么，宿主决定怎样与人和模型交互。** 团队可以用 [DeerFlow 可选模块](deerflow.md)承载下列专家。已有 Agent 的团队可以复用整套模板、自行组合 Skills 与 MCP，也可只使用一个领域操作。外部接入无须经过内部宿主。
+
+| 接入目标 | 设计入口 |
+| --- | --- |
+| 把分析方法移植到现有 Agent | [能力分发与版本](host-integration.md#distribution) · [Skill 包](../skills/README.md#portable) |
+| 只用 MCP 或现有函数调用接口 | [客户端选择](host-integration.md#paths) · [同一服务操作的两种调用](host-integration.md#service-api) |
+| 处理长任务、切换宿主或撤销访问 | [运行和接管边界](host-integration.md#runs) · [故障验收](../platform/acceptance.md#hosts) |
+| 评估 DeerFlow 在团队内的适用性 | [只读绑定样例](deerflow.md#binding) · [上线与退出条件](deerflow.md#rollout) |
+
 <a id="routing"></a>
 
 ## 从需求到专家模板
@@ -20,7 +31,7 @@
 | 什么结果可以验收？ | 交付类型、单位、粒度、时间、证据和时限 | 两个可比日的转化率、变化量与分母 |
 | 什么信息会改变业务答案？ | 必需输入、可从上下文取得的参数、需澄清的选项 | 支付转化或注册转化、访客或会话、同期或滚动基准 |
 | 使用哪种专业方法？ | Skill、前置条件、可选分支和拒绝理由 | 先核分母与渠道互斥，再比较趋势，原因问题追加调查 |
-| 最少需要哪些操作？ | 任务工具、宿主强制检查、只读与执行权限分离 | 允许读取认证指标、计算和制图，关闭发消息 |
+| 最少需要哪些操作？ | 任务工具、平台强制检查、只读与执行权限分离 | 允许读取认证指标、计算和制图，关闭发消息 |
 | 如何证明做对了？ | 业务基准、失败反例、复核责任、变更和回滚 | 10% 降到 8%，变化 −2 个百分点。缺 B 渠道时不报告正式降幅 |
 
 ### 入口选择与失败退出
@@ -80,7 +91,7 @@ flowchart TB
 
 编排器在读取实际快照、生成源查询或派生数据集、形成数值结论以及生成报告、文件或消息正文时，分别验证对应的质量记录。缺少有效记录时，调用 [`quality.check_readiness`](../services/quality/contracts/README.md#check_readiness)、[`quality.validate_dataset`](../services/quality/contracts/README.md#validate_dataset)、[`quality.validate_calculation`](../services/quality/contracts/README.md#validate_calculation) 或 [`quality.verify_evidence`](../services/quality/contracts/README.md#verify_evidence)。收到 `BLOCK` 时停止依赖该结果的步骤。`WARN` 只允许在预先批准的范围内带提示使用，其余情况转人工或受限诊断。
 
-**示例模板**采用 Hi-Services 自定义的宿主配置格式。下面的只读指标分析专家直接使用查询返回的两期汇总数据，没有开放加工工具。若输入只有明细，工作流须先取得满足要求的数据集或交给获准的加工步骤处理。维护者可以从该模板派生自动报告专家，增加报告生成及证据检查能力。
+**示例模板**采用 Hi-Services 的业务模板草案。宿主适配器按需转换为本地设置，模板不引用厂商配置、线程或私有工作区。下面的只读指标分析专家直接使用查询返回的两期汇总数据，没有开放加工工具。若输入只有明细，工作流须先取得满足要求的数据集或交给获准的加工步骤处理。维护者可以从该模板派生自动报告专家，增加报告生成及证据检查能力。
 
 ```yaml
 name: metric-analyst

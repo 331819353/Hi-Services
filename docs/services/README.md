@@ -10,6 +10,7 @@
 
 | 想做的事 | 建议从哪里开始 | 读完可形成的交付物 |
 | --- | --- | --- |
+| 在自有 Agent 里调用领域能力 | [宿主接入](../agents/host-integration.md#paths) → [服务操作与协议映射](../agents/host-integration.md#service-api) → [领域目录](#services) | 获准操作、版本、业务参数和服务端检查，无须绑定指定 Agent |
 | 给团队排研发任务 | [建设顺序与责任](../roadmap/README.md#packages) → [逐工具追踪](../roadmap/traceability.md) | 工作范围、先决依赖、交付标准与验收用例 |
 | 负责某个服务 | 在[服务目录](#services)选择模块、数据模型、处理流程、契约与验收 | 内部端口、业务键、状态、配置、失败恢复、可替换适配器 |
 | 接入内部或外部 Agent | [调用和身份](../platform/capabilities/authorization.md#identity) → [六步字段绑定](../platform/capabilities/orchestration.md#binding) → [MCP 契约](../platform/contracts/README.md) → [24 个 Skill](../skills/README.md#skills) | 宿主可见工具、业务参数、返回与错误、强制检查和停止条件 |

@@ -4,6 +4,8 @@
 
 **目标是让团队用同一套业务定义和可信结果，组合出不同职责的专家 Agent。** 一次支付转化率查询，经营人员只需要看数字，分析师要解释差异，值班人员需要判断是否告警，主管还要决定是否采取措施。四种工作可以复用同一份合格数据，却需要不同的方法、证据和权限。
 
+**Agent 基座可替换。** 团队可以选用 [DeerFlow](agents/deerflow.md) 作为内部对话和专家协作模块。外部 Agent 可[按自身能力接入](agents/host-integration.md)，独立获取 Skill 包、调用 MCP 工具或使用获准的服务 API。平台独立提供这些能力，不要求任何接入方安装或经过 DeerFlow。
+
 ## 文档导航
 
 | 工作目标 | 从这里开始 |
@@ -13,6 +15,7 @@
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
 | 核对各服务共同依赖的机制 | [8 个平台模块](platform/README.md#modules) · [公共对象与调用协议](platform/contracts/README.md) · [故障演练](platform/acceptance.md) |
 | 把工作方法交给 Agent | [24 个任务型 Skill](skills/README.md#skills) · [15 种专家组合](agents/README.md#recipes) |
+| 接入自有 Agent 或评估内部基座 | [接入方式与权限](agents/host-integration.md#paths) · [DeerFlow 模块设计](agents/deerflow.md) · [停用和替换验收](platform/acceptance.md#hosts) |
 | 沿业务案例核对上下游 | [门店缺货、支付日报、投放复盘](scenarios/README.md) · [经营分析与交付案例](scenarios/analysis.md) |
 | 拆解建设计划并验证范围 | [分期和工作包](roadmap/README.md) · [76 个工具与 77 组契约](roadmap/traceability.md) · [业务验收](roadmap/acceptance.md) · [核验记录](roadmap/verification.md) |
 
@@ -81,6 +84,7 @@
 
 | 概念 | 判断方法 | 例子 |
 | --- | --- | --- |
+| Agent 宿主 | 由什么应用承载对话、模型和交互 | 同一指标分析专家可在多个获准宿主运行，宿主不决定数据权限 |
 | 专家 Agent | 为谁达成什么目标，可用到哪些步骤 | 经营分析专家能解释渠道变化，默认不能发群消息 |
 | Skill | 哪个任务需要可复用的专业判断与退出条件 | 归因调查要选可加维度、验残差、限制因果表述 |
 | MCP 工具 | 哪一步有清晰的输入、输出、权限和失败语义 | [`analytics.attribution`](services/analytics/contracts/README.md#attribution) 返回贡献和残差，[`action.send_message`](services/action/contracts/README.md#send_message) 提交外部消息 |
@@ -88,7 +92,7 @@
 | 引用 | 哪一版对象、哪一份证据可以传给下一步 | `query_ref` 锁定计划，`dataset_ref` 锁定数据，`analysis_ref` 锁定计算，`artifact_ref` 锁定产物 |
 | 平台控制 | 谁强制实施边界并追踪一次任务 | 宿主、网关、服务端和审批系统共同约束。引用或模型输出不能自行授权 |
 
-[59 个候选 Skill 的去向](skills/README.md#skill-review)和[83 个候选工具的合并依据](skills/README.md#tool-review)保留在总架构。当前建议 **24 个任务型 Skill、76 个 MCP 工具**。一项任务可以组合多个工具，目标与参数明确的简单请求可以直接调用。每个专家只开放完成其获准分支所需的工具。
+[59 个候选 Skill 的去向](skills/README.md#skill-review)和[83 个候选工具的合并依据](skills/README.md#tool-review)收录在任务目录。当前建议 **24 个任务型 Skill、76 个 MCP 工具**。一项任务可以组合多个工具，目标与参数明确的简单请求可以直接调用。每个专家只开放完成其获准分支所需的工具。
 
 <a id="phases"></a>
 

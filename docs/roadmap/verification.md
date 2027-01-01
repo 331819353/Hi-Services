@@ -4,7 +4,22 @@
 
 > **核验范围**　[工程规格 v0.1](../services/README.md)、配套[总架构 v0.3](../architecture/README.md)及原业务详设。记录的是设计材料和模拟样例的静态核对、独立复算与交叉评审，不代表生产验收。各项部署、性能、权限联调和外部操作均未在真实系统执行。
 
-[模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+[宿主适配](#host-review) · [模块复核](#module-audit) · [核验结果](#results) · [审查后的改动](#changes) · [独立复核步骤](#repeat) · [试点前的条件](README.md#decisions)
+
+<a id="host-review"></a>
+
+## 可选宿主与共享能力的静态核对
+
+对照[接入设计](../agents/host-integration.md)和 [DeerFlow 只读绑定](../agents/deerflow.md#binding)，核对了以下材料。产品功能依据来自[上游文档](../agents/deerflow.md#sources)，示例字段仅供设计审查。
+
+| 核验项 | 检查结果 |
+| --- | --- |
+| 依赖方向 | 24 个任务的公共设计、80 篇模块规格和 18 份 YAML 或 JSON 文件均未引用 DeerFlow 专属标识。两个专家模板仍可独立读取。此检查不能证明部署时已完全解耦 |
+| 只读范围 | 绑定中的两个 Skill 与只读模板一致。六项操作和版本逐项匹配 [CP03 映射](../platform/capabilities/orchestration.md#binding)和支付样本 P07–P10、P12–P13，均在模板范围内。更换样例宿主和连接别名后，业务依赖不变 |
+| 配置反例 | 静态比对识别出八种偏离，包括扩大外发、替换主体模式、删掉复核、加入发送、变更趋势版本、缺少方法、重复操作和错用模板 |
+| 服务复用 | [定义查询样例](../agents/host-integration.md#service-api)的业务参数通过同一 v1 输入契约，注入 `host_ref` 被拒。服务 API 路径仍为提案 |
+
+**待实测**　[H01–H08](../platform/acceptance.md#hosts)需要独立客户端和隔离的运行环境。真实委托传递、宿主隔离、协议互通、停用后的任务恢复及回执去重均未联调。
 
 <a id="module-audit"></a>
 
