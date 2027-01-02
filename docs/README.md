@@ -10,11 +10,13 @@
 
 ## 文档导航
 
+**准备审阅工程实施方案时，从[实施审阅单](implementation/README.md)开始。** 依次核对 [W00 证据](implementation/README.md#w00)、[技术选型](implementation/technology.md)、[协同开发](implementation/collaboration.md)、[MVP 任务](implementation/mvp.md)和[自动化验收设计](implementation/checks.md)。当前仍在审阅阶段，未实施项目代码。
+
 | 工作目标 | 从这里开始 |
 | --- | --- |
 | 了解产品与交付的分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) · [v0.4 修订决议](architecture/revision-v0.4.md) |
 | 规划产品仓库和独立发布 | [工程架构总体设计](engineering/README.md) · [Service](engineering/service.md) · [统一契约](engineering/contracts.md) · [MCP Server](engineering/mcp.md) |
-| 用 Claude Code 和 Codex 开发产品 | [任务分工、交接与复核](engineering/README.md#coding-agents) · [首批任务与排期依据](roadmap/README.md#assumptions) |
+| 用 Claude Code 和 Codex 开发产品 | [共同指引](../AGENTS.md) · [Claude Code 入口](../CLAUDE.md) · [交接卡](implementation/collaboration.md#handoff) · [首批任务与排期依据](roadmap/README.md#assumptions) |
 | 组织专家和长任务 | [Skills](engineering/skills.md) · [DeerFlow 与专家 Agent](engineering/deerflow.md) · [托管工作流](engineering/workflow.md) · [Control](engineering/control.md) |
 | 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |

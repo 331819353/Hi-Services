@@ -14,6 +14,8 @@
 
 ## 先校准产品需求，再加深设计
 
+在[实施审阅单](../implementation/README.md#w00)登记当前证据、负责人和缺口。语义和质量按[同一批输入](../implementation/technology.md#build-buy)评估。方案评审不会自动启动工程实施。
+
 v0.3 的场景来自设计推演，没有经过真实需求校准，也没有核对落地企业常见的现有平台已经具备什么。v0.4 增加前置工作包 W00，v0.5 把它明确为**产品需求校准**。需求的来源是 FDE 与首批企业，不是某一家企业的工单。各家企业自己的工单由 FDE 在现场复盘，见[交付手册](../delivery/README.md#playbook)，复盘结果经[产品需求回流](../delivery/README.md#extension)进入本页的校准。**W00 通过前，P1 与 P2 的详设是候选，不投入建设。** P0 的设计可以继续评审，M0 的建设也要等 W00 通过后开工。裁决依据见[修订决议 G1、G2](../architecture/revision-v0.4.md#product)。
 
 | 包 | 负责人 | 要做的事 | 产出 |
@@ -169,6 +171,8 @@ Hi-Services 只在没有可复用能力时自建。有可复用能力时，保�
 <a id="execution-plan"></a>
 
 ### 工程落地顺序与交接
+
+实施时按[M0 与 M1 的任务依赖](../implementation/mvp.md#order)派工，用[同一份交接卡](../implementation/collaboration.md#handoff)记录差异、受影响的用例及复核结果。里程碑范围与放行依据由本页和[验收计划](acceptance.md)维护。
 
 研发排期按**可复核的交付结果**推进。先用示例包跑通一条业务链，再按下表扩展。表中工作可用固定样本并行准备，联合验收必须换回实际实现和本次授权。模块的首建与扩展见[80 个模块追踪表](traceability.md#module-map)，进程和存储边界见[首期工程交付](../engineering/README.md#roadmap)。
 

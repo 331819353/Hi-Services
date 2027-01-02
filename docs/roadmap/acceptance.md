@@ -44,7 +44,7 @@
 
 [五项任务](../skills/README.md#skills)分别为 [S01](../skills/README.md#S01) 按口径取数、[S02](../skills/README.md#S02) 准备样本、[S03](../skills/README.md#S03) 指标变化分析、[S04](../skills/README.md#S04) 生成草稿和 [S05](../skills/README.md#S05) 独立审稿。Q03 走 [S01](../skills/README.md#S01)，Q04 加入 [S02](../skills/README.md#S02)，C01 复用两条路径验证 [S03](../skills/README.md#S03)，R01 至 R05 验证 [S04](../skills/README.md#S04) 与 [S05](../skills/README.md#S05)。先用一个只读数据源。P0 不需要跨表关联、知识检索、定时通知或写入长期记忆。
 
-**M0 先验其中一条垂直切片。** M0 只验 Q01、Q02、Q03、Q05、Q06、Q07、C01 中的汇总路径、C02 至 C06 和 R01 的表格草稿，加上机制项 [K01](#K01)、[K03](#K03)、[K04](#K04)、[K05](#K05) 的发现部分和 [K06](#K06)。Q04、Q08、C01 的明细路径、R02 至 R06 和 [K02](#K02) 在 M1 补齐。P0 的放行以 M1 结束时的全部 20 项为准。
+**M0 先验其中一条垂直切片。** M0 只验 Q01、Q02、Q03、Q05、Q06、Q07、C01 中的汇总路径、C02 至 C06 和 R01 的表格草稿，加上机制项 [K01](#K01)、[K03](#K03) 的论断部分、[K04](#K04)、[K05](#K05) 的发现部分、[K06](#K06) 和 [K10](#K10)。任务与取证方式见[M0 必测集合](../implementation/checks.md#m0)。Q04、Q08、C01 的明细路径、完整 R01、R02 至 R06 和 [M1 机制项](../implementation/checks.md#m1)在 M1 补齐。P0 的放行以 M1 结束时的全部 20 项为准。
 
 ### 智能取数
 

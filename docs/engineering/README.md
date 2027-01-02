@@ -1,6 +1,6 @@
 # Hi-Services 工程架构总体设计
 
-[文档首页](../README.md) · [业务总体架构](../architecture/README.md) · [能力评审](../architecture/capability-review.md#modules) · [建设顺序](../roadmap/README.md#sequence) · [核验记录](../roadmap/verification.md#engineering)
+[文档首页](../README.md) · [业务总体架构](../architecture/README.md) · [能力评审](../architecture/capability-review.md#modules) · [建设顺序](../roadmap/README.md#sequence) · [实施审阅单](../implementation/README.md) · [核验记录](../roadmap/verification.md#engineering)
 
 **工程评审稿**　面向 RDE 产品团队的领域工程师、方法负责人、平台和运维人员。本页描述的是产品仓库。企业领域包不进产品仓库，由现场交付工程师（FDE）在企业侧维护，见[交付与领域包](../delivery/README.md)。建议采用单一产品仓库，按领域维护源代码，按制品独立发布，按实际负载和信任边界部署。下文工程路径相对拟议的仓库根目录。当前仓库只保存设计文档、契约和模拟样本，尚未创建应用、注册工具或部署服务。
 
@@ -136,7 +136,7 @@ flowchart TB
 ```text
 Hi-Services/
 ├── README.md   CONTRIBUTING.md   SECURITY.md
-├── AGENTS.md   CLAUDE.md               共用开发约定与 Claude Code 入口，建仓时添加
+├── AGENTS.md   CLAUDE.md               已有的共同研发指引与 Claude Code 入口
 ├── pyproject.toml                      公共检查配置
 ├── component-map.yaml                  所有者及非代码依赖补充
 ├── docs/                               设计、ADR、验收与移交
@@ -277,6 +277,8 @@ packages/
 
 ## 技术选型与独立依赖锁
 
+下表覆盖全阶段。首版采用范围、替换条件、依赖解析和仍需补齐的证据见[技术选型与自研边界](../implementation/technology.md)。M0 按[单进程范围](#roadmap)交付。
+
 **前提是优先复用企业现有设施**　语义层、数据质量、规则引擎、工作流、血缘、检索、求解器和报表逐项做建买评估（[G2](../architecture/revision-v0.4.md#product)）。企业已有可用系统或成熟产品时做适配，下表的基线只在没有可复用能力时采用。
 
 | 范围 | 建议基线 | 选用依据与限制 |
@@ -383,7 +385,7 @@ uv run --project apps/mcp hi-mcp --stdio       按需起协议层。apps/worker 
 
 RDE 的全部研发工作采用 **Claude Code 和 Codex**，涵盖契约、Service、Control、MCP、Skill、宿主适配、工作流、示例包、工具链、测试、构建部署脚本和文档。两者在开发环境中工作。产品构建、部署和运行均无需安装它们，DeerFlow 仍可选，外部 Agent 仍按[接入约定](../agents/host-integration.md#paths)使用产品。
 
-**共用一份规则。** 工程初始化时在根目录用 `AGENTS.md` 记录阅读顺序、可用检查命令、修改边界和交接格式。`CLAUDE.md` 引用这份约定，只补充 Claude Code 的入口说明。任务开始时两边均核对同一修订下的规则和所属模块文档。契约字段沿用[唯一来源与迁移规则](contracts.md#layout)，不在指令文件里复制。当前设计阶段只维护文档。
+**共用一份规则。** 根目录的 [AGENTS.md](../../AGENTS.md) 维护阅读顺序、当前可用检查和修改边界。[CLAUDE.md](../../CLAUDE.md) 引用这份约定。两边按同一修订和[任务交接卡](../implementation/collaboration.md#handoff)工作。契约字段沿用[唯一来源与迁移规则](contracts.md#layout)。当前只维护文档。
 
 | 环节 | 默认分工 | 可核对的结果 |
 | --- | --- | --- |
@@ -677,6 +679,8 @@ deploy/
 
 ### 首期工程交付只做 M0 垂直切片
 
+实施顺序与写入范围见[MVP 任务拆解](../implementation/mvp.md#tasks)，启用工具按[分阶段清单](../implementation/mvp.md#scope)核对。
+
 M0 只交付一条垂直切片（[G3](../architecture/revision-v0.4.md#product)）。在一个只读源上完成口径解析、受控取数、质量检查和两期比较，以内部草稿为终点。不含外发、订阅、托管流程和跨域事件。
 
 | 工程对象 | M0 要建的 | M0 不建，按需再拆 |
@@ -715,6 +719,8 @@ M0 只交付一条垂直切片（[G3](../architecture/revision-v0.4.md#product)�
 <a id="acceptance"></a>
 
 ## 开发和发布的验收入口
+
+具体触发时机、必测集合、合并与放行证据见[自动化验收设计](../implementation/checks.md)。下表中的路径将在获准实施后按工作包创建。
 
 以三个演练作为本方案的采纳条件。只改一份方法包，独立替换一次服务，停用一个宿主。能说明各自的变更范围、证据与故障处置，才算完成工程边界验证。
 
