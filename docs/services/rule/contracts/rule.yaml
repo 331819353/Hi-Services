@@ -206,6 +206,23 @@ tools:
       rule_ref: {class: definition, source: "rule.policy"}
       facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
       subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
+      fact_bindings.sources[].source_ref: &factSource
+        class: result
+        source: >-
+          data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref,
+          processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref,
+          processing.create_dataset#dataset_ref, processing.run_python#dataset_ref,
+          analytics.forecast#forecast_dataset_ref, analytics.forecast#validation_dataset_ref,
+          analytics.segment#profile_dataset_ref, analytics.text_topics#topic_dataset_ref,
+          decision.optimize#candidate_dataset_ref, analytics.trend#analysis_ref, analytics.attribution#analysis_ref,
+          analytics.funnel#analysis_ref, analytics.retention#analysis_ref, analytics.correlation#analysis_ref,
+          analytics.regression#analysis_ref, analytics.hypothesis_test#analysis_ref,
+          analytics.causal_inference#analysis_ref, analytics.forecast#analysis_ref, analytics.segment#analysis_ref,
+          analytics.text_topics#analysis_ref, quality.check_readiness#quality_ref,
+          quality.validate_dataset#quality_ref, quality.validate_calculation#quality_ref,
+          quality.verify_evidence#quality_ref, quality.reconcile_metrics#quality_ref,
+          rule.calculate_score#score_ref, monitoring.detect_anomaly#detection_ref,
+          monitoring.detect_change_point#detection_ref, rule.evaluate#evaluation_ref
     inputSchema:
       type: object
       additionalProperties: false
@@ -284,10 +301,11 @@ tools:
     description: 绑定政策与事实后返回单项裁决或完整批次的受限结果引用。落库的计算按规范化输入摘要去重
     refs:
       rule_ref: {class: definition, source: "rule.policy"}
-      facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
+      facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score, internal:RUL-03.BindFacts#facts_ref"}
       subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
       subject_set_ref: {class: result, source: "data.query#dataset_ref, processing.transform#dataset_ref, processing.create_dataset#dataset_ref"}
       original_evaluation_ref: {class: result, source: "rule.evaluate#evaluation_ref"}
+      fact_bindings.sources[].source_ref: *factSource
     inputSchema:
       type: object
       additionalProperties: false
@@ -404,6 +422,7 @@ tools:
       scorecard_ref: {class: definition, source: "rule.scorecard"}
       facts_ref: {class: result, source: "inline:fact_bindings, rule.match, rule.evaluate, rule.calculate_score"}
       subject_ref: {class: context, source: "事实包内的主体键，服务端按事实包范围与授权核对"}
+      fact_bindings.sources[].source_ref: *factSource
     inputSchema:
       type: object
       additionalProperties: false

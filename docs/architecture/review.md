@@ -49,7 +49,7 @@ v0.3 的领域分工、确定性计算下沉和引用追溯可以保留。全量
 | 约定 | 落在哪里 |
 | --- | --- |
 | 引用四类、`authorization` 类的签发方标识 | [平台契约页](../platform/contracts/README.md#ref-classes) |
-| 登记类别总表，共 51 个类别，其中 49 个出现在目录的 `refs` 中。三种模板的类别分开 | [CP01 登记类别](../platform/capabilities/registry.md#kinds)、[令牌声明取交集](../platform/capabilities/authorization.md#entry-claims) |
+| 登记类别总表，共 56 个类别，其中 54 个出现在目录的 `refs` 中。四种模板的类别分开 | [CP01 登记类别](../platform/capabilities/registry.md#kinds)、[令牌声明取交集](../platform/capabilities/authorization.md#entry-claims) |
 | 通用错误码、旧码去向、共享领域码 | [错误码](../platform/contracts/README.md#error-codes) |
 | 5 个平台工具与挂起结果 | [平台工具](../platform/contracts/README.md#platform-tools) |
 | 控制端口目录及相邻内部接口 | [端口目录](../platform/contracts/README.md#ports)。工程侧为 [34 个内部端口](../engineering/control.md#ports)和 44 类逻辑记录 |

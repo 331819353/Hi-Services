@@ -105,7 +105,7 @@ workflows/
 
 1. `apps/worker` 取得执行身份，经 CP03 的引擎适配端口 `ClaimStep` 领取任务。由不可变计划取得 `analytics.trend@2`，只解析获准的参数来源和当前检查点。
 2. 由受信分派端建立上下文，调用 `hi-api` 内部受控入口。分析服务使用与 HTTP、MCP 相同的业务用例，负责读取核准数据和计算。Worker 进程无需持有领域数据表权限。
-3. 验证输出符合选定契约，再经业务语义端口 `CommitStep` 提交检查点。第 10 步仍需独立复核。若后端采异步作业，Worker 在内部保存作业号并查回完整结果后才采纳。对直调的调用方，声明为 `async_capable` 的工具返回公共挂起结果，含 `status: PENDING`、`task_ref` 和 `poll_after`，终态经 `platform.get_task` 取得并按原工具的输出结构校验。后端的作业号不出现在任何业务回应里。
+3. 验证输出符合选定契约，再经业务语义端口 `CommitStep` 提交检查点。第 10 步仍需独立复核。若后端采异步作业，Worker 在内部保存作业号并查回完整结果后才采纳。对直调的调用方，声明为 `async_capable` 的工具返回公共挂起结果，含 `schema_version: 1`、`status: PENDING`、`task_ref` 和 `poll_after`，终态经 `platform.get_task` 取得并按原工具的输出结构校验。后端的作业号不出现在任何业务回应里。
 
 **依赖方向**　启动程序组装用例，应用依赖领域和所需端口，适配器实现端口。托管执行不需绕回 MCP，也不导入 DeerFlow SDK。服务操作在拆分部署后仍走相同受控入口。
 
@@ -125,7 +125,7 @@ workflows/
 | `stock-daily-evaluation@1` | 缺货比较结果的使用核对、正式判定、事故登记和订阅匹配 | 日历。CP04 按业务窗触发，上游证据经事件推进 | `stock-monitor@1` | `alert-triage@1` | 无。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 无人工等待。等分析运行交来的比较和同版核验证据 | P1 | 缺货 `monitor`，缺货步骤 S13–S18、S24 | `platform.workflow` | 示例领域包 |
 | `stock-investigation-ticket@1` | 把已核验的缺货调查记录建成一张调查工单 | 提交 | `stock-investigation@1` | `alert-triage@1` | `action.create_ticket` | 审批。意图登记后等企业审批。对账。按原业务键查工单是否已建 | P1 | 缺货 `ticket`，缺货步骤 S18a–S23 | `platform.workflow` | 示例领域包 |
 | `budget-joint-planning@1` | 多专家联合规划，五种专业责任各出证据，合成内部审阅稿 | 提交 | `campaign-planner@1` | `demand-forecasting@1`、`rule-validation@1`、`scenario-analysis@1`、`strategy-optimization@1`、`report-generation@1`、`report-review@1` | 无。止于审阅稿 | 人工补充。澄清与业务选择经 `platform.resolve_task` | P2 | 未进三份场景。[联合规划](#joint) | `platform.workflow` | 示例领域包 |
-| `budget-limit-apply@1` | 按已登记的业务选择，一次切换两个渠道的预算上限 | 提交 | `budget-operator@1` | 空列表 `[]` | `action.trigger_workflow` | 人工选择。`platform.resolve_task` 带回选案并登记 `choice_ref`。审批。对账。`ACCEPTED` 后等 `APPLIED` | P2 | [投放](../scenarios/campaign.yaml) `execute`，C11a–C16。[投放复盘](#campaign) | `platform.workflow` | 示例领域包 |
+| `budget-limit-apply@1` | 按已登记的业务选择，一次切换两个渠道的预算上限 | 提交 | `budget-operator@1` | 空列表 `[]` | `action.trigger_workflow` | 人工选择。`platform.resolve_task` 带回选案，由 DEC-06 登记 `choice_ref`。审批。对账。`ACCEPTED` 后等 `APPLIED` | P2 | [投放](../scenarios/campaign.yaml) `execute`，C11a–C16。[投放复盘](#campaign) | `platform.workflow` | 示例领域包 |
 | `case-candidate-curation@1` | 核对保留依据和脱敏稿，登记待审核的案例候选 | 提交 | `case-curator@1` | `case-curation@1` | `memory.save_verified_case` | 人工复核。独立复核人经记忆服务的受限管理接口登记核验结论 | P2 | 投放 `curate`，C19a–C21 | `platform.workflow` | 产品原型 |
 | `case-publication@1` | 独立审核后把案例候选登记为共享版本 | 提交 | `knowledge-publisher@1` | `case-curation@1` | `knowledge.publish_case` | 审批。发布批准经企业审批。对账。发布记录成立后索引仍可能是 `PENDING` | P2 | 投放 `publish`，C21a–C23 | `platform.workflow` | 产品原型 |
 
@@ -281,7 +281,7 @@ arguments:
 
 | 样本步骤 | 执行路径与写权 | 必须保留的约束 |
 | --- | --- | --- |
-| P01 `ResolveRef` | CP06 定位监控引用。MON-01 解析两日窗口，DATA-03 回源固定快照及清单 | 只有登记过的 `snap_paid_41` 才能供 P02 检查。定位结果本身不证明来源完整 |
+| P01 `ResolveRef` | DATA-03 按指标来源、检查要求与两日窗口核实读取清单和实读快照。CP06 只在启用时提供跨域定位，直调按[单源路径](../scenarios/README.md#payment-m0)取数 | 只有登记过的 `snap_paid_41` 才能供 P02 检查。定位结果本身不证明来源完整 |
 | P03、P11、P16、S17 `AdvanceIncident` | MON-02 登记观测，MON-04 迁移事故。涉及业务判定时核实正式裁决。CP04 传递已提交事件 | P11 只解除原质量事故，P16 新建业务事故。S17 的 `event` 才是 `DomainEvent`，`domain_event=OPENED` 仅为业务标签 |
 | P05 `SuspendStep` | CP03 在同一事务提交等待、条件、责任人、复查点与运行行版本 | `outputs` 是 `RunWait`。最晚恢复时间取已冻结计划与等待记录，不能从 `next_review_at` 推算 |
 | P06 `ResumeRun` | CP03 凭 `run_42`、原等待、预期版本 6 和已核信号条件更新 | 正常分支到版本 7，废弃受影响计划后从语义规划重做。信号携带的版本先回源核验 |
@@ -342,7 +342,7 @@ POST /api/platform/v1/submit_task
 
 **受理界线**　入口从受信委托解析主体、来源、用途、`template_ref`、发布组合和预算。确认有权等到指定时刻后，在本地事务登记业务请求、运行、计划和待启动事件。成功提交后才返回 `task_ref`、状态和 `poll_after`，HTTP 投影的状态码为 202。返回表示已受理，不表示已完成。`task_ref` 是对外的不透明引用。CP03 内部的 `run_id` 由平台与 `task_ref` 关联，调用方不需要也不能自填。
 
-**挂起结果与任务的关系**　声明为 `async_capable` 的领域工具可以返回公共挂起结果，含 `status: PENDING`、`task_ref` 和 `poll_after`。P0 的任务记录只覆盖这种单个操作，不含多步流程。P1 的 `platform.submit_task` 才建立多步托管运行。两者都用 `platform.get_task` 取终态，单个操作的终态结果仍按原工具的输出结构校验。声明为 `sync` 的工具必须在期限内返回结果或错误。
+**挂起结果与任务的关系**　声明为 `async_capable` 的领域工具可以返回公共挂起结果，含 `schema_version: 1`、`status: PENDING`、`task_ref` 和 `poll_after`。P0 的任务记录只覆盖这种单个操作，不含多步流程。P1 的 `platform.submit_task` 才建立多步托管运行。两者都用 `platform.get_task` 取终态，单个操作的终态结果仍按原工具的输出结构校验。声明为 `sync` 的工具必须在期限内返回结果或错误。
 
 **接管不是平台工具**　申请接管要核实目标资格、控制代次和预期行版本，属于人工处置。它由 `hi-api` 的受限管理接口提供，不进入 MCP 目录，内部落到 CP03 的 `TransferRunControl`。审批发起与批准结论走企业审批系统，也不经这五个工具。
 
@@ -575,7 +575,7 @@ P01–02 以 `snap_paid_41` 判断能否开始。P06 收到 `evt_paid_complete_4
 
 正式报告依赖[作者论断和证据](skills.md#review)。作者论断用 `visualization.render_report` 的内联 `claims` 登记，或传已登记的 `claims_ref`。两者都没有时，交付范围止于已验摘要。
 
-**沿用日报反例**　P17 制表，P18 已有作者论断，冻结报告后才得到 `claim_manifest_ref`。此时证据仍为 PENDING，不能下载。P19 核对这版报告。若另写群消息，P20–21 对短正文独立成稿和核验。不能用成稿后的位置清单倒填作者输入。
+**沿用日报反例**　P17 制表，P18 内联作者论断，P18a 取回已冻结报告后才得到 `claim_manifest_ref`。此时证据仍为 PENDING，不能下载。P19 核对这版报告。若另写群消息，P20–21 对短正文独立成稿和核验。不能用成稿后的位置清单倒填作者输入。
 
 **退回与修改**　例如最多允许两轮退修，每轮新建内容版本。换正文重审正文，换受众重查可见性及批准，换数值追到受影响的计算。超过上限交责任人，禁止自动循环直到模型给出通过结论。
 
@@ -612,17 +612,17 @@ P25　09:01　目标已确认　SUCCEEDED
 
 <a id="campaign"></a>
 
-## 八万元投放的五个运行
+## 八万元投放的五段工作
 
-投放规划从 7 月开始，8 月生效，9 月才能核对用量。跨月历程可共用决策和回执引用，各阶段依目标、身份及有效期分别验收。
+投放规划从 7 月开始，8 月生效，9 月才能核对用量。跨月历程可共用决策和回执引用，规划与复盘按授权直调，执行、案例整理和发布分别提交具名流程。每段依目标、身份及有效期单独验收。
 
 | 角色与时间 | 要推进的工作 | 这一步能够证明什么 |
 | --- | --- | --- |
-| C01–11　7 月 28 日规划 | 25 个候选，核对候选集和计算，并行评估两个方案的回报和风险 | 搜索 5 万、信息流 3 万为建议，基准 1,250 人、承压 930 人。`decision.optimize` 返回 `search_ref`，`decision.compare_strategies` 返回表示建议的 `decision_ref`。仍待业务选择与独立批准 |
-| C12–16　7 月 30 日至 8 月 1 日执行 | 业务选择登记为 `choice_ref`。先登记变更并锁定获批条件，提交前重取账户与政策，核对预期版本及正式裁决 | 执行入口只接受 `choice_ref`。7 月 31 日 ACCEPTED，8 月 1 日 00:01 才核实 APPLIED |
-| C17–19　9 月 3 日复盘 | 核实生效上限、结算额、观察期间及实绩 | 上限 8 万，结算 4.9 万与 2.9 万，利用率 97.5%。归属首付 1,210 人，增量未知 |
-| C20–21　9 月 8 日整理 | 核实保留依据、敏感信息与适用范围 | 已验案例进入待发布审核，不能直接进入共享知识 |
-| C22–23　9 月 10 日发布 | 另验发布批准与受众，登记共享版本 | 索引仍为 PENDING。发布记录成立不代表检索已可用 |
+| C01–C11　7 月 28 日规划 | 25 个候选，核对候选集和计算，并行评估两个方案的回报和风险 | 搜索 5 万、信息流 3 万为建议，基准 1,250 人、承压 930 人。`decision.optimize` 返回 `search_ref`，`decision.compare_strategies` 返回表示建议的 `decision_ref`。仍待业务选择与独立批准 |
+| C11a–C16　7 月 30 日至 8 月 1 日执行 | 业务选择登记为 `choice_ref`。先登记变更并锁定获批条件，提交前重取账户与政策，核对预期版本及正式裁决 | 执行入口只接受 `choice_ref`。7 月 31 日 ACCEPTED，8 月 1 日 00:01 才核实 APPLIED |
+| C17–C19　9 月 3 日复盘 | 核实生效上限、结算额、观察期间及实绩 | 上限 8 万，结算 4.9 万与 2.9 万，利用率 97.5%。归属首付 1,210 人，增量未知 |
+| C19a–C21　9 月 8 日整理 | 核实保留依据、敏感信息与适用范围 | 已验案例进入待发布审核，不能直接进入共享知识 |
+| C21a–C23　9 月 10 日发布 | 另验发布批准与受众，登记共享版本 | 索引仍为 PENDING。发布记录成立不代表检索已可用 |
 
 ### 两项写入不能直接分给两个 Worker
 
@@ -632,32 +632,32 @@ P25　09:01　目标已确认　SUCCEEDED
 
 **同名概念要分开**　C15 的 `action.trigger_workflow` 调用已批准的外部业务流程，入参用 `target_workflow_ref` 指明目标系统里的流程定义，不再叫 `workflow_ref`。`wf_budget_aug_01` 是目标系统实例。平台自身以 `run_budget_apply_01` 管理执行，以 `op_budget_aug_01` 核实外部效果。本平台的具名任务用 `workflow_ref` 标识，经 `platform.submit_task` 提交，由受信入口调用 CP03 `StartRun`。三种标识分开登记，目标回调只更新相应效果，禁止按操作名递归启动原模板。
 
-**为何分开复盘**　等到观察窗成熟再由具名触发启动复盘，不必让提交工作持续占用一个月。`C19` 可确认使用率，对因果增量和未成熟财务结果保留限制。不得以 1,210 人除以规划的 1,250 人宣称已完成 96.8% 的增量目标。
+**为何分开复盘**　等到观察窗成熟再由获权分析师按实际生效范围发起复盘，不必让提交工作持续占用一个月。`C19` 可确认使用率，对因果增量和未成熟财务结果保留限制。不得以 1,210 人除以规划的 1,250 人宣称已完成 96.8% 的增量目标。
 
 <details>
-<summary>三份场景的 19 处跨运行交接。每一处都要核对接收权限和证据。“门店缺货”各行的 S 编号是缺货步骤</summary>
+<summary>三份场景的 19 处跨角色交接，按 needs 标明首次移交，直调只列场景角色。每一处都要核对接收权限和证据。“门店缺货”各行的 S 编号是缺货步骤</summary>
 
-| 场景与步骤 | 提供运行 → 接收运行 | 证据与重新核对 | 交付限制 |
+| 场景与步骤 | 提供方 → 接收方（托管运行号或直调角色） | 证据与重新核对 | 交付限制 |
 | --- | --- | --- | --- |
 | 支付日报 P02 → P03 | `run_42` → `run_paid_monitor_42` | 来源核验 BLOCK 和缺分区<br>监控身份核实快照及缺项 | 只开来源事故，禁止判为经营下降 |
 | 支付日报 P10 → P11 | `run_42` → `run_paid_monitor_42` | 42 版键、范围与来源证据<br>核对原事故及补齐批次 | 保留原事故，不提前关闭 |
 | 支付日报 P13 → P14 | `run_42` → `run_paid_monitor_42` | calc_42 和可使用的复核证据<br>重新核实用途、主体、事实时点 | 不建立正式政策判定事实 |
-| 支付日报 P13 → P17 | `run_42` → `run_paid_report_42` | 核准计算和控制量<br>重验受众、总计口径及模板 | 不得生成可对外交付的表格 |
-| 支付日报 P19 → P22 | `run_paid_report_42` → `run_paid_delivery_01` | 指定报告成品和核稿结果<br>核对报告版本、受众及有效期 | 报告改版重新核稿，冻结旧批准 |
-| 支付日报 P21 → P22 | `run_paid_report_42` → `run_paid_delivery_01` | 短正文与对应核验<br>报告和正文一并核实，检查精确意图 | 只通过其中一项不得送出 |
-| 支付日报 P23 → P24 | `run_paid_delivery_01` → `run_paid_receipt_01` | 原 operation_id 与未决分项<br>独立授权按原操作查账 | UNKNOWN 或 ACCEPTED 严禁重送 |
-| 支付日报 P13 → P26 | `run_42` → `run_paid_context_01` | 获准的期间与调查问题<br>按可知时间、用途和检索范围查线索 | 不能把配置覆盖当曝光或因果 |
+| 支付日报 P13 → P17 | `run_42` → 直调 `report` | 核准计算和控制量<br>重验受众、总计口径及模板 | 不得生成可对外交付的表格 |
+| 支付日报 P19 → P21a | 直调 `report` → `run_paid_delivery_01` | 指定报告成品和核稿结果<br>核对报告版本、受众及有效期 | 报告改版重新核稿，冻结旧批准 |
+| 支付日报 P21 → P21a | 直调 `report` → `run_paid_delivery_01` | 短正文与对应核验<br>报告和正文一并核实，检查精确意图 | 只通过其中一项不得送出 |
+| 支付日报 P23 → P24 | `run_paid_delivery_01` → 直调 `receipt` | 原 operation_id 与未决分项<br>独立授权按原操作查账 | UNKNOWN 或 ACCEPTED 严禁重送 |
+| 支付日报 P13 → P26 | `run_42` → 直调 `research` | 获准的期间与调查问题<br>按可知时间、用途和检索范围查线索 | 不能把配置覆盖当曝光或因果 |
 | 门店缺货 S02 → S13 | `run_stock_setup` → `run_stock_mon_08` | 已生效监控配置与范围<br>核对业务窗口仍适用 | 无有效配置禁止推进正式监控 |
-| 门店缺货 S12 → S13 | `run_stock_08` → `run_stock_mon_08` | 缺货比较与同版核验证据<br>按监控用途 CheckUse | 未获使用许可时停止告警判定 |
+| 门店缺货 S12 → S13 | 直调 `review` → `run_stock_mon_08` | 缺货比较与同版核验证据<br>按监控用途 CheckUse | 未获使用许可时停止告警判定 |
 | 门店缺货 S03 → S18 | `run_stock_setup` → `run_stock_mon_08` | 订阅版本、责任人及生效窗口<br>核实事件、对象和订阅现况 | 已停用或范围不符禁止产生新意图 |
-| 门店缺货 S18 → S19 | `run_stock_mon_08` → `run_stock_ticket_01` | 匹配结果与获授权目标<br>限定工单受众和内容模板 | 不得以通知资格代替建单批准 |
-| 门店缺货 S12 → S19 | `run_stock_08` → `run_stock_ticket_01` | 已核实的缺货结果与限制<br>核对正文事实依据和内容位置 | 无证据不得写入工单 |
-| 门店缺货 S12 → S25 | `run_stock_08` → `run_stock_audit_01` | 缺货分析引用和范围<br>另验明细对账身份及数据可见范围 | 只有摘要权不得取得明细 |
-| 门店缺货 S10 → S32 | `run_stock_08` → `run_stock_audit_01` | 原 Dataset 与重建样本<br>核对版本、共同键及两条独立路径 | 列明差异，不重开原工单 |
-| 投放预算 C11 → C12 | `run_budget_aug_01` → `run_budget_apply_01` | 受审方案与候选依据<br>另核实变更单、账户、有效期及批准 | 仅有推荐不得实际调整 |
-| 投放预算 C16 → C17 | `run_budget_apply_01` → `run_budget_review_01` | APPLIED 回执与生效范围<br>核对观察时间、作用账户及分项 | 只有受理证明时禁止推算实际用量 |
-| 投放预算 C19 → C20 | `run_budget_review_01` → `run_budget_case_01` | 获准复盘结果及限制<br>核准留存目的、期限和敏感数据 | 无留存依据不写入案例 |
-| 投放预算 C21 → C22 | `run_budget_case_01` → `run_budget_pub_01` | 待发布案例与版本摘要<br>核准指定受众、内容、发布期限 | 案例入库后仍不可擅自共享 |
+| 门店缺货 S18 → S18a | `run_stock_mon_08` → `run_stock_ticket_01` | 匹配结果与获授权目标<br>限定工单受众和内容模板 | 不得以通知资格代替建单批准 |
+| 门店缺货 S12 → S19 | 直调 `review` → `run_stock_ticket_01` | 已核实的缺货结果与限制<br>核对正文事实依据和内容位置 | 无证据不得写入工单 |
+| 门店缺货 S12 → S25 | 直调 `review` → 直调 `audit` | 缺货分析引用和范围<br>另验明细对账身份及数据可见范围 | 只有摘要权不得取得明细 |
+| 门店缺货 S10 → S32 | 直调 `review` → 直调 `audit` | 原 Dataset 与重建样本<br>核对版本、共同键及两条独立路径 | 列明差异，不重开原工单 |
+| 投放预算 C11 → C11a | 直调 `plan` → `run_budget_apply_01` | 受审方案与候选依据<br>另核实变更单、账户、有效期及批准 | 仅有推荐不得实际调整 |
+| 投放预算 C16 → C17 | `run_budget_apply_01` → 直调 `review` | APPLIED 回执与生效范围<br>核对观察时间、作用账户及分项 | 只有受理证明时禁止推算实际用量 |
+| 投放预算 C19 → C19a | 直调 `review` → `run_budget_case_01` | 获准复盘结果及限制<br>核准留存目的、期限和敏感数据 | 无留存依据不写入案例 |
+| 投放预算 C21 → C21a | `run_budget_case_01` → `run_budget_pub_01` | 待发布案例与版本摘要<br>核准指定受众、内容、发布期限 | 案例入库后仍不可擅自共享 |
 
 </details>
 
@@ -698,7 +698,7 @@ external_delivery: deny
 | 要点 | 规定 |
 | --- | --- |
 | 提交与跟进 | 前台主 Agent 澄清题目后经 `platform.submit_task` 提交，拿到一个 `task_ref`。进度用 `platform.get_task` 查，澄清与业务选择用 `platform.resolve_task` 补充 |
-| 步骤身份 | 每组子步骤以平台步骤身份在原委托内调用，各自受所绑定专家模板的工具上限约束。宿主不持有这些工具，也不决定下一步 |
+| 步骤身份 | 每组子步骤以平台步骤身份在原委托内调用，各自受所绑定专家模板的工具上限约束。发布时按子步骤模板分别检查 Skill 和操作。父流程的六项 Skill 是各分支的并集，不扩充提交模板。C 只读受审响应研究，缺失时不隐式启动新实验。宿主不能代用子步骤权限 |
 | 依赖与并行 | A、B、C 可并行。D 等三者的证据都可核验后才开始。E 只取 D 的已审汇总，复核与起草身份相互独立 |
 | 汇合 | 按必要角色逐项核对当前计划采用的步骤、清单和有效证据。迟到的子结果不能覆盖已冻结稿件。前提变化时按依赖图重做受影响的 B、D、E |
 | 终点 | 止于内部审阅稿。`decision.optimize` 产出 `search_ref`，`decision.compare_strategies` 产出表示建议的 `decision_ref`。业务选择登记为 `choice_ref` 之后，另行提交执行流程，本流程没有任何 `managed` 执行步骤 |
@@ -857,8 +857,9 @@ CP03 的受信端口分为两组，以[任务编排](../platform/capabilities/or
 
 | 建议阶段 | 主要交付与责任 | 放行依据 |
 | --- | --- | --- |
-| W02　受理与控制 | RDE 的平台与安全工程师建立 P0 的三个平台工具、发布解析、请求防重和原始审计。`platform.submit_task` 与 `platform.resolve_task` 在 P1 加入 | 同键相同内容查原请求，同键异参拒绝。未授权不能查原任务。挂起操作经 `platform.get_task` 取得终态 |
-| W06–08　支付比较 | 服务团队核对取数、六步片段和独立复核。早期用受控测试信号演练 | 缺 6 月 8 日 B 时不出结果。补齐前后两版可追踪，核回 −2 个百分点 |
+| W02、W02b　直调与单操作任务 | M0 的 W02 建静态清单、`platform.list_refs`、授权和审计。M1 的 W02b 才接单操作挂起、查询和取消 | 直调可追踪。启用挂起后核对身份、取消幂等和原操作终态。未授权不能查任务 |
+| W02c　具名流程与人工处置 | M2 接入 `platform.submit_task`、`platform.resolve_task` 和多步恢复 | 同键同内容查原请求，同键异参拒绝。人工输入不能替代审批 |
+| W05–08　支付比较 | 服务团队核对取数、六步片段和独立复核。M0、M1 补数后由用户重新发起。M2 再接事件唤醒 | 缺 6 月 8 日 B 时不出结果。补齐前后两版可追踪，核回 −2 个百分点 |
 | W10–12　事件与调查 | 接入 CP04、来源事故、月金额与两种分解 | 同一天只触发一次。两份月表属同一比较，两路各自核回 −70 元 |
 | W14　交付及换端 | 业务和渠道团队核准作者、受众、签署及隔离交付目标 | 旧批准失效，断网后只查原单。DeerFlow 停用后另一端可按权限接续 |
 | W15–20　决策与复盘 | 加入候选、正式执行、观察、案例及独立发布 | 无整体切换能力时零提交。实际利用率与因果增量分开报告 |

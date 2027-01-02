@@ -42,7 +42,7 @@
 
 每个 `definition` 类引用都要有登记类别。类别在 `cp_kind` 登记主人服务和对应的领域表。类别一律写作 `主人服务.类别`，小写加下划线，与各服务目录 `refs` 中的 `source` 逐字相同。
 
-下表是完整清单，共 51 个类别。前 49 个出现在十三份目录的 `refs` 中，后 2 个只由平台内部和令牌声明使用。主人服务保存内容和内容状态，CP01 只保存登记与生效状态。
+下表是完整清单，共 56 个类别。前 54 个出现在十三份目录的 `refs` 中，后 2 个只由平台内部和令牌声明使用。主人服务保存内容和内容状态，CP01 只保存登记与生效状态。
 
 <a id="discoverability"></a>
 
@@ -66,6 +66,7 @@
 | `data.dataset_space` | data | [`data_dataset`](../../services/data/data-model.md#table-data-dataset) 登记的保存目标空间 | `target_space_ref` | 受限。只返回调用者有权写入的目标空间，不返回空间成员 |
 | `processing.spec` | processing | [`processing_spec`](../../services/processing/data-model.md#table-processing-spec) | `spec_ref` | 是 |
 | `processing.exclusion_rule`、`processing.output_contract`、`processing.parameter_set`、`processing.environment` | processing | [`processing_definition`](../../services/processing/data-model.md#table-processing-definition)，按种类区分 | `exclusion_ref`、`output_contract_ref`、`parameter_set_ref`、`environment_ref` | 是 |
+| `processing.predicate`、`processing.formula`、`processing.missing_policy`、`processing.retention_rule` | processing | [`processing_definition`](../../services/processing/data-model.md#table-processing-definition) 的四种可复用规则。一次性表达式不登记 | `steps[].predicate_ref`、`steps[].formula_ref`、`steps[].policy_ref`、`steps[].retention_rule_ref` | 是 |
 | `processing.package` | processing | [`processing_package`](../../services/processing/data-model.md#table-processing-package) | `package_ref` | 是 |
 | `quality.requirement` | quality | [`quality_requirement`](../../services/quality/data-model.md#table-quality-requirement) | `requirement_ref` | 是 |
 | `quality.alignment`、`quality.tolerance` | quality | [`quality_alignment`、`quality_tolerance`](../../services/quality/data-model.md#table-quality-alignment) | `alignment_ref`、`tolerance_ref` | 是 |
@@ -80,8 +81,9 @@
 | `monitoring.detector` | monitoring | [`monitor_detector`](../../services/monitoring/data-model.md#table-monitor-detector) | `detector_ref` | 是 |
 | `monitoring.route` | monitoring | [`monitor_route_definition`](../../services/monitoring/data-model.md#table-monitor-route-definition) | `route_ref` | 受限。只对流程配置人和受信步骤返回其有权使用的路由，给出名称与版本，不返回接收人和成员明细 |
 | `decision.solver` | decision | [`decision_solver`](../../services/decision/data-model.md#table-decision-solver) | `solver_ref` | 是 |
+| `decision.problem_template` | decision | [`decision_problem_template`](../../services/decision/data-model.md#table-decision-template)，只发布模板，问题实例由 DEC-01 绑定 | `problem.template_ref` | 是 |
 | `decision.cost_basis`、`decision.risk_profile` | decision | [`decision_cost_basis`](../../services/decision/data-model.md#table-decision-cost-basis)、[`decision_risk_profile`](../../services/decision/data-model.md#table-decision-risk-profile) | `cost_basis_ref`、`risk_profile_ref` | 是 |
-| `decision.choice` | decision | [`decision_choice`](../../services/decision/data-model.md#table-decision-choice)。由 DEC-06 经管理接口 `RegisterChoice` 或 `platform.resolve_task` 登记 | `choice_ref` | 受限。只列调用者有权查看的选择。执行入口只接受它 |
+| `decision.choice` | decision | [`decision_choice`](../../services/decision/data-model.md#table-decision-choice)。由 DEC-06 经 `RegisterChoice` 登记。`platform.resolve_task` 仅回传人工选择 | `choice_ref` | 受限。只列调用者有权查看的选择。执行入口只接受它 |
 | `action.target`、`action.target_workflow` | action | [`action_target_version`](../../services/action/data-model.md#table-action-target-version) | `target_ref`、`project_ref`、`target_workflow_ref` | 受限。只对流程配置人和受信步骤返回其有权使用的目标，给出名称与版本，不返回目标地址、成员和凭据引用 |
 | `action.template` | action | [`action_template_version`](../../services/action/data-model.md#table-action-template-version)，归属某个目标能力版本。由监控订阅引用 | 订阅入参的 `template_ref` | 受限。只返回调用者有权使用的目标名下的模板 |
 | `platform.audience`、`platform.access_policy` | platform，CP02 | [`cp_audience_version`、`cp_access_policy_version`](authorization.md#definition-tables)，归 CP02 授权判定组。成员与规则正文只在 CP02 内解析 | `audience_ref`、`proposed_audience_ref`、`access_policy_ref` | 受限。只返回调用者获准使用的受众与策略的名称、版本和标题，不返回成员名单与策略规则正文 |
@@ -89,11 +91,13 @@
 | `platform.skill` | platform，CP01 | `cp_definition` 与 `cp_revision`。清单见 [Skill 登记表](../../skills/README.md#registry)，共 24 个。内容是 Skill 的 `manifest.yaml` | 流程、模板与场景里的 `skill_refs` | 否。不是工具入参，不向模型暴露。主版本引用经 CP01 生效绑定解析到包版本 |
 | `platform.expert_template` | platform，CP01 | `cp_definition` 与 `cp_revision`。清单见[专家模板登记](../../agents/README.md#templates) | 委托令牌声明、流程定义和场景里的 `template_ref` | 否。由授权端写入令牌，不是工具入参，不向模型暴露。经 CP01 生效绑定解析 |
 
-**三种模板互不通用。** 委托令牌声明里的 `template_ref` 指专家模板，类别 `platform.expert_template`。展示工具入参的 `template_ref` 指报告或图表模板，类别 `visualization.template`。监控订阅入参的 `template_ref` 指交付模板，类别 `action.template`。令牌的 `purpose` 与 `template_ref` 声明由 [CP02 入口流水线](authorization.md#entry-claims)取交集，工具入参不能改写它们。
+**选择记录的例外。** `decision.choice` 登记的是受限引用类别。具体选择由 [DEC-06](../../services/decision/contracts/README.md#admin)在建议范围内登记、替换和撤回，不由 FDE 写进领域包，不经过产品版本发布。CP01 的 `ListRefs` 只投影 DEC-06 确认可用、当前且获准的选择为 `ACTIVE`。托管执行从受信选择步骤取确切引用，按目标、业务期、代次和撤回状态重验，不能用列表首项代选。历史复盘按原记录另行授权。
+
+**四种模板互不通用。** 委托令牌声明里的 `template_ref` 指专家模板，类别 `platform.expert_template`。展示工具入参的 `template_ref` 指报告或图表模板，类别 `visualization.template`。监控订阅入参的 `template_ref` 指交付模板，类别 `action.template`。内联决策问题的 `problem.template_ref` 指 `decision.problem_template`。令牌的 `purpose` 与 `template_ref` 声明由 [CP02 入口流水线](authorization.md#entry-claims)取交集，工具入参不能改写它们。
 
 `path_ref` 有两种来历。`analytics.attribution` 的 `path_ref` 是 `result` 类，由 `semantic.get_metric_relationship` 的输出提供，不登记类别。`analytics.funnel` 的 `path_ref` 是已发布的漏斗步骤路径，类别 `analytics.path`。
 
-权威来源仍是各服务目录 `refs` 中的 `source`，本表与它逐字一致。目录检查要求每个 `source` 都能在 `cp_kind` 找到。调用方用 `platform.list_refs` 按类别发现获准版本，只返回 `ACTIVE` 且对调用者当前用途获准的版本。标为“受限”的类别只返回调用者有权使用的条目且不暴露成员明细，标为“否”的两个类别不是工具入参，不经 `platform.list_refs` 列出，规则见[可发现性规则](#discoverability)。
+各目录 `refs` 中所有 `definition` 类的 `source` 都须逐字匹配 `cp_kind` 中的类别名。调用方用 `platform.list_refs` 按类别发现获准版本，只返回 `ACTIVE` 且对调用者当前用途获准的版本。标为“受限”的类别只返回调用者有权使用的条目且不暴露成员明细，标为“否”的两个类别不是工具入参，不经 `platform.list_refs` 列出，规则见[可发现性规则](#discoverability)。
 
 **三张平台登记表**　`platform.skill`、`platform.workflow` 和 `platform.expert_template` 的条目分别登记在 [Skill 登记表](../../skills/README.md#registry)、[具名流程登记表](../../engineering/workflow.md#registry)和[专家模板登记](../../agents/README.md#templates)。三者都由 `ResolveRelease` 按环境、用途和业务时点经生效绑定解析成精确版本，运行开始时锁定。Skill 与专家模板不经 `platform.list_refs` 向模型暴露。具名流程是 `platform.submit_task` 的入参，获准提交者可以用 `platform.list_refs` 发现，与[平台目录](../contracts/platform.yaml)里 `workflow_ref` 的 `refs` 声明一致。流程的 `template_ref` 与 `skill_refs` 必须分别在另两张表登记，否则不能发布。
 
@@ -110,7 +114,7 @@
 | 对象 | 本模块保存什么 | 校验 |
 | --- | --- | --- |
 | 包清单 | `cp_pack`：`pack_ref`、包类型（`sample` 或 `enterprise`）、包版本、`product_compat`、依赖声明、所有者、允许的环境、逐项清单及其摘要、清单摘要 | 清单摘要与逐项摘要一致。同名同版本异摘要拒绝。`sample` 类型只能激活到非生产环境 |
-| 兼容范围 | `product_compat` 与当前部署的产品版本 | 登记、激活和产品升级前各比对一次。不满足时分别拒绝登记、把候选留在待启用、不开始升级 |
+| 兼容范围 | `product_compat` 与[产品发布清单的版本](../../engineering/README.md#release) | 登记、激活和产品升级前各比对一次。不满足时分别拒绝登记、把候选留在待启用、不开始升级 |
 | 依赖声明 | 包用到的登记类别、工具及主版本、适配器类型、引用的产品自带定义 | 类别在 `cp_kind` 存在。工具主版本可用且未退役。产品自带定义能解析到 `ACTIVE` 版本 |
 | 来源标记 | `cp_definition` 的来源，取 `product` 或某个 `pack_ref` 的名称 | 领域包不得登记或覆盖来源为 `product` 的定义，也不得覆盖其他包的定义。只能引用它们 |
 
@@ -119,8 +123,8 @@
 | 操作 | 输入与约束 | 成功结果或失败处理 |
 | --- | --- | --- |
 | `ValidatePack` | 包清单与逐项摘要 | 校验清单结构、`product_compat`、依赖声明、来源标记和命名空间。返回逐项错误路径，不登记 |
-| `PlanPackRelease` | 包清单、目标环境 | 预演。对包内各项执行 `ValidateRegistration`，返回将登记的版本、将切换的绑定、受影响的流程与模板、所需的批准角色。不登记、不生效 |
-| `SubmitPackRelease` | 包清单、已登记的各项 `revision_ref`、目标环境、请求键 | 核对包内各项均已登记且摘要一致后生成候选清单，返回 `release_ref`。有任一项未登记或摘要不符时拒绝。重复提交同一清单摘要返回原引用 |
+| `PlanPackRelease` | 包清单、内容摘要与受控读取位置、目标环境、预期绑定代次 | 预演。按[预演约定](../../delivery/README.md#preview)调用内容所属方的只读校验，再按 `ValidateRegistration` 的校验规则检查候选依赖，返回将登记的版本、将切换的绑定、受影响的流程与模板、所需的批准角色。不登记、不生效 |
+| `SubmitPackRelease` | 包清单、已登记的各项 `revision_ref`、目标环境、请求键 | 核对包内各项均已登记且摘要一致后生成候选清单，返回 `release_ref`。有任一项未登记或摘要不符时拒绝。按部署、环境、范围和请求键防重。相同候选摘要的同次重试返回原引用，同键异摘要拒绝。仅包摘要相同不能跨环境复用候选 |
 
 **升级兼容。** [版本、修订与弃用](#compat)的规则同样保护领域包。产品升级不得使已生效的领域包失效。破坏性变更只随产品主版本出现，并且必须带迁移说明和可执行的迁移检查。升级前检查读取部署中全部已生效的包，任一包的 `product_compat` 不覆盖目标版本时升级不开始，步骤见[升级与兼容](../../delivery/README.md#upgrade)。
 

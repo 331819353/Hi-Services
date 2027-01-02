@@ -72,7 +72,7 @@ P0 v1 · 算 · [VIS-04 内容组合](../capabilities/composition.md) · [工作
 | `ticket_body` | `plain_text` | 同上 | `claims_ref`、`claim_manifest_ref`、`body_ref` |
 | `diagnostic` | `markdown`、`html` | 必填未通过的质量结论 `quality_ref`。不接受组件、论断和链接 | `diagnostic_ref`。没有论断清单 |
 
-**内联论断的登记。** `claims` 每条必带 `claim_id`、`kind`、`text`、分析或数据引用 `evidence_refs`、证据位置 `evidence_locator` 和 `limitations`（可为空数组），可带 `value_binding` 与模板位置 `slot`。VIS-04 校验每条论断的引用可见、位置可解析、数值与原值一致、推断强度与证据类型相称，通过后登记论断集并在输出返回 `claims_ref`。缺任一要素返回 `CLAIM_UNSUPPORTED`。返回的 `claim_manifest_ref` 固定成品位置，直接交给 [`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence)。已有合格的 `claims_ref` 时直接传引用，与内联写法互斥。
+**内联论断的登记。** `claims` 每条必带 `claim_id`、`kind`、`text`、证据引用 `evidence_refs`（数值须有数据或分析记录，已触发预警的陈述还要有判定和事故依据）、证据位置 `evidence_locator` 和 `limitations`（可为空数组），可带 `value_binding` 与模板位置 `slot`。VIS-04 校验每条论断的引用可见、位置可解析、数值与原值一致、推断强度与证据类型相称，通过后登记论断集并在输出返回 `claims_ref`。缺任一要素返回 `CLAIM_UNSUPPORTED`。返回的 `claim_manifest_ref` 固定成品位置，直接交给 [`quality.verify_evidence`](../../quality/contracts/README.md#verify_evidence)。已有合格的 `claims_ref` 时直接传引用，与内联写法互斥。
 
 **正文渲染。** 消息正文和工单正文只用模板已登记的句式。`text` 必须等于按 `slot` 和绑定重新渲染的结果，不一致返回 `CLAIM_UNSUPPORTED`，模板没有的 `slot` 返回 `TEMPLATE_MISMATCH`。传 `claims_ref` 复用报告的论断集时，只取其中的绑定填入模板句式。因此模型提交的自由文本进不了正文。`body_ref` 与本次输出的 `artifact_ref` 指向同一冻结产物，是 [`action.send_message`](../../action/contracts/README.md#send_message) 的 `body_ref` 和 [`action.create_ticket`](../../action/contracts/README.md#create_ticket) 的 `artifact_ref` 的公开来源。展示服务只生成正文，不选接收人，不建工单，不发消息。
 

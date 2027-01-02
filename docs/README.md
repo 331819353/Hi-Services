@@ -14,6 +14,7 @@
 | --- | --- |
 | 了解产品与交付的分工和设计取舍 | [总体架构](architecture/README.md) · [评审与风险](architecture/review.md) · [v0.4 修订决议](architecture/revision-v0.4.md) |
 | 规划产品仓库和独立发布 | [工程架构总体设计](engineering/README.md) · [Service](engineering/service.md) · [统一契约](engineering/contracts.md) · [MCP Server](engineering/mcp.md) |
+| 用 Claude Code 和 Codex 开发产品 | [任务分工、交接与复核](engineering/README.md#coding-agents) · [首批任务与排期依据](roadmap/README.md#assumptions) |
 | 组织专家和长任务 | [Skills](engineering/skills.md) · [DeerFlow 与专家 Agent](engineering/deerflow.md) · [托管工作流](engineering/workflow.md) · [Control](engineering/control.md) |
 | 逐项审查职责和落地风险 | [80 个模块的评审清单](architecture/capability-review.md#modules) · [六个业务交接试验](architecture/capability-review.md#gates) · [试点限制](architecture/capability-review.md#readiness) |
 | 查找一个服务的完整设计 | [12 个服务和 72 个领域模块](services/README.md#services)，每个模块可追到接口、数据和验收 |
@@ -116,6 +117,6 @@
 | P1 业务专家 | 11 / 36 | 政策验证、经营监控、贡献分解、对账、实验与受控交付 | 数据迟到与经营异常分离，回执可追踪，第二种宿主不扩大权限 |
 | P2 决策复盘 | 8 / 21 | 预测、约束求解、受控执行、效果复盘和知识复用 | 无解会停止，实绩有依据，未识别增量不冒充收益，经验可撤回 |
 
-工具列只计领域工具。平台工具 P0 另有 3 个，P1 另有 2 个。三阶段是 RDE 的产品路线图，每家企业的交付节奏见[交付手册](delivery/README.md#playbook)。进入 P0 建设前先完成[产品需求校准 W00](roadmap/README.md#W00)。W00 通过前，P1 与 P2 的详设是候选，不投入建设。各阶段的[初始目标值和项目级止损条件](roadmap/README.md#targets)待真实基线校准。
+工具列只计领域工具。平台工具 P0 另有 3 个，P1 另有 2 个。三阶段是 RDE 的产品路线图，每家企业的交付节奏见[交付手册](delivery/README.md#playbook)。按[工程落地顺序](roadmap/README.md#execution-plan)，进入 P0 建设前先完成[产品需求校准 W00](roadmap/README.md#W00)。W00 通过前，P1 与 P2 的详设是候选，不投入建设。各阶段的[初始目标值和项目级止损条件](roadmap/README.md#targets)待真实基线校准。
 
 **评审边界**　仓库里的图、契约示例、可复算 SQL 与验收样本服务于方案评审。当前没有注册工具、启动服务或连接企业系统。设计内已经核验的事项和仍须真实业务、治理及工程验证的事项分别列在[审查记录](architecture/review.md#verification)和[验收计划](roadmap/acceptance.md)。

@@ -314,7 +314,6 @@ P2 v1 · 执行 · [ACT-04 目标提交](../capabilities/dispatch.md) · [工作
       {"type": "text", "text": "渠道确认已进入经营群会话，未核实个人阅读。"}
     ],
     "structuredContent": {
-      "run_id": "run_paid_receipt_01",
       "operation_id": "op_paid_report_01",
       "status": "SUCCEEDED",
       "effect": "DELIVERED_TO_APPROVED_CHAT",

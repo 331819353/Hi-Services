@@ -56,6 +56,14 @@ tools:
       project_ref: {class: context, source: 受信上下文中的项目标识，服务端核对成员资格}
       source_refs: {class: context, source: CP06 可解析的对象引用，服务端核对存在、归属与留存许可}
       expected_memory_ref: {class: context, source: 条件写的预期前版，服务端与当前指针比对}
+      task.metric_ref: {class: definition, source: "semantic.metric"}
+      task.analysis_ref:
+        class: result
+        source: >-
+          analytics.trend#analysis_ref, analytics.attribution#analysis_ref, analytics.funnel#analysis_ref,
+          analytics.retention#analysis_ref, analytics.correlation#analysis_ref, analytics.regression#analysis_ref,
+          analytics.hypothesis_test#analysis_ref, analytics.causal_inference#analysis_ref,
+          analytics.forecast#analysis_ref, analytics.segment#analysis_ref, analytics.text_topics#analysis_ref
     inputSchema:
       type: object
       additionalProperties: false

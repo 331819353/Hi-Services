@@ -58,6 +58,13 @@ tools:
     description: "对同一问题的非空候选方案批次，在问题登记的各环境下逐项推演。问题可传引用或内联登记"
     refs:
       problem_ref: {class: result, source: "inline:problem, decision.simulate, decision.optimize"}
+      problem.template_ref: {class: definition, source: "decision.problem_template"}
+      problem.facts_ref: {class: result, source: "rule.evaluate#facts_ref"}
+      problem.constraint_set_ref: {class: result, source: "rule.evaluate#constraint_set_ref"}
+      problem.response.analysis_ref: {class: result, source: "analytics.causal_inference#analysis_ref"}
+      problem.response.demand_analysis_ref: {class: result, source: "analytics.forecast#analysis_ref"}
+      problem.response.metric_ref: {class: definition, source: "semantic.metric"}
+      problem.cost_basis_ref: {class: definition, source: "decision.cost_basis"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -215,7 +222,6 @@ tools:
           - request_key: rebalance
             allocation_steps: {S: 5, F: 3}
       result:
-        run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         metric_ref: new_paying_customer_count@1
         effect: incremental_vs_no_intervention
@@ -246,6 +252,13 @@ tools:
     refs:
       problem_ref: {class: result, source: "inline:problem, decision.simulate, decision.optimize"}
       solver_ref: {class: definition, source: "decision.solver"}
+      problem.template_ref: {class: definition, source: "decision.problem_template"}
+      problem.facts_ref: {class: result, source: "rule.evaluate#facts_ref"}
+      problem.constraint_set_ref: {class: result, source: "rule.evaluate#constraint_set_ref"}
+      problem.response.analysis_ref: {class: result, source: "analytics.causal_inference#analysis_ref"}
+      problem.response.demand_analysis_ref: {class: result, source: "analytics.forecast#analysis_ref"}
+      problem.response.metric_ref: {class: definition, source: "semantic.metric"}
+      problem.cost_basis_ref: {class: definition, source: "decision.cost_basis"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -297,7 +310,6 @@ tools:
     example:
       arguments: {problem_ref: budget_aug_plan@1, solver_ref: bounded_enumeration@1, max_candidates: 25}
       result:
-        run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         search_ref: search_budget_aug@1
         solver_ref: bounded_enumeration@1
@@ -375,7 +387,6 @@ tools:
         environment: base
         comparator: approved_reference
       result:
-        run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         scenario_ref: sc_budget_aug_s5_f3@1
         assessment_ref: assess_roi_s5f3@1
@@ -442,7 +453,6 @@ tools:
     example:
       arguments: {problem_ref: budget_aug_plan@1, scenario_ref: sc_budget_aug_s5_f3@1, risk_profile_ref: acquisition_pressure@1}
       result:
-        run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         assessment_ref: assess_risk_s5f3@1
         scenario_ref: sc_budget_aug_s5_f3@1
@@ -510,7 +520,6 @@ tools:
         assessment_refs: [assess_roi_s5f3@1, assess_risk_s5f3@1, assess_roi_s4f4@1, assess_risk_s4f4@1]
         search_ref: search_budget_aug@1
       result:
-        run_id: run_budget_aug_01
         problem_ref: budget_aug_plan@1
         decision_ref: dec_budget_aug@1
         comparison_ref: cmp_budget_aug@1

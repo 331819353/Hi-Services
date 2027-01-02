@@ -54,7 +54,13 @@ tools:
     refs:
       template_ref: {class: definition, source: visualization.template}
       audience_ref: {class: definition, source: platform.audience}
-      source_ref: {class: result, source: "data.get_dataset#dataset_ref, analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
+      source_ref: &componentSource
+        class: result
+        source: >-
+          data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref,
+          processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref,
+          processing.create_dataset#dataset_ref, processing.run_python#dataset_ref, data.get_dataset#dataset_ref,
+          analytics.trend#analysis_ref, analytics.attribution#analysis_ref
     inputSchema:
       type: object
       additionalProperties: false
@@ -147,7 +153,7 @@ tools:
     refs:
       template_ref: {class: definition, source: visualization.template}
       audience_ref: {class: definition, source: platform.audience}
-      source_ref: {class: result, source: "data.get_dataset#dataset_ref, analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
+      source_ref: *componentSource
       totals_source_ref: {class: result, source: "analytics.trend#analysis_ref, analytics.attribution#analysis_ref"}
     inputSchema:
       type: object
@@ -281,6 +287,23 @@ tools:
       component_refs: {class: result, source: "visualization.create_chart, visualization.create_table"}
       claims_ref: {class: result, source: "inline:claims, visualization.render_report"}
       quality_ref: {class: result, source: "quality.check_readiness, quality.validate_dataset, quality.validate_calculation"}
+      claims[].claim_id: {class: context, source: "本论断集内的局部键，VIS-04 校验唯一性和位置，不作跨对象引用"}
+      claims[].evidence_refs:
+        class: result
+        source: >-
+          analytics.trend#analysis_ref, analytics.attribution#analysis_ref, analytics.funnel#analysis_ref,
+          analytics.retention#analysis_ref, analytics.correlation#analysis_ref, analytics.regression#analysis_ref,
+          analytics.hypothesis_test#analysis_ref, analytics.causal_inference#analysis_ref,
+          analytics.forecast#analysis_ref, analytics.segment#analysis_ref, analytics.text_topics#analysis_ref,
+          data.query#dataset_ref, data.read_file#dataset_ref, processing.transform#dataset_ref,
+          processing.aggregate#dataset_ref, processing.join#dataset_ref, processing.pivot#dataset_ref,
+          processing.create_dataset#dataset_ref, processing.run_python#dataset_ref,
+          analytics.forecast#forecast_dataset_ref, analytics.forecast#validation_dataset_ref,
+          analytics.segment#profile_dataset_ref, analytics.text_topics#topic_dataset_ref,
+          decision.optimize#candidate_dataset_ref, rule.evaluate#evaluation_ref,
+          monitoring.get_metric_status#alert_ref, monitoring.get_alerts#alert_ref,
+          internal:MON-04.AdvanceIncident#alert_ref
+      links[].artifact_ref: {class: result, source: "visualization.render_report#artifact_ref, visualization.create_dashboard#artifact_ref, visualization.export#artifact_ref"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -431,6 +454,9 @@ tools:
       audience_ref: {class: definition, source: platform.audience}
       filter_contract_ref: {class: definition, source: visualization.filter_contract}
       batch_ref: {class: result, source: "inline:batch, visualization.create_dashboard"}
+      layout[].component_ref: {class: result, source: "visualization.create_chart#component_ref, visualization.create_table#component_ref"}
+      batch.snapshot_refs: {class: result, source: "data.query#snapshot_ref, data.read_file#snapshot_ref"}
+      batch.quality_refs: {class: result, source: "quality.check_readiness#quality_ref, quality.validate_dataset#quality_ref, quality.validate_calculation#quality_ref, quality.verify_evidence#quality_ref, quality.reconcile_metrics#quality_ref"}
     inputSchema:
       type: object
       additionalProperties: false

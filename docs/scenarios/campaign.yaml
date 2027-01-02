@@ -9,7 +9,6 @@ skill_refs:
   - case-curation@1
 profiles:
   plan:
-    run_id: run_budget_aug_01
     template_ref: campaign-planner@1
     purpose: campaign_planning
     limit: 仅比较方案和验证假设，不配置资金
@@ -24,7 +23,6 @@ profiles:
     task_ref: task_budget_apply_01
     trigger: submit_task
   review:
-    run_id: run_budget_review_01
     template_ref: outcome-reviewer@1
     purpose: campaign_review
     limit: 仅限授权范围的实施核对、同窗分析和复盘
@@ -209,7 +207,6 @@ steps:
             S: 5
             F: 3
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       metric_ref: new_paying_customer_count@1
       effect: incremental_vs_no_intervention
@@ -289,7 +286,6 @@ steps:
       result:
         tool: decision.optimize@1
         content:
-          run_id: run_budget_aug_01
           problem_ref: budget_aug_plan@1
           search_ref: search_budget_aug@1
           solver_ref: bounded_enumeration@1
@@ -373,7 +369,7 @@ steps:
     version: 1
     arguments:
       dataset_ref: ds_budget_aug_candidates@1
-      method_ref: bounded_enumeration@1
+      method_ref: independent_grid_check@1
       requirement_ref: budget_domain_check@1
       controls_refs:
         - ctrl_budget_grid@1
@@ -381,7 +377,7 @@ steps:
       quality_ref: qr_budget_solver_01
       target:
         dataset_ref: ds_budget_aug_candidates@1
-      method_ref: bounded_enumeration@1
+      method_ref: independent_grid_check@1
       requirement_ref: budget_domain_check@1
       checked_at: '2026-07-28T09:04:00+08:00'
       valid_until: '2026-08-01T00:00:00+08:00'
@@ -507,7 +503,6 @@ steps:
       environment: base
       comparator: approved_reference
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       scenario_ref: sc_budget_aug_s5_f3@1
       assessment_ref: assess_roi_s5f3@1
@@ -537,7 +532,6 @@ steps:
       scenario_ref: sc_budget_aug_s5_f3@1
       risk_profile_ref: acquisition_pressure@1
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       assessment_ref: assess_risk_s5f3@1
       scenario_ref: sc_budget_aug_s5_f3@1
@@ -574,7 +568,6 @@ steps:
       environment: base
       comparator: approved_reference
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       scenario_ref: sc_budget_aug_s4_f4@1
       assessment_ref: assess_roi_s4f4@1
@@ -604,7 +597,6 @@ steps:
       scenario_ref: sc_budget_aug_s4_f4@1
       risk_profile_ref: acquisition_pressure@1
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       assessment_ref: assess_risk_s4f4@1
       scenario_ref: sc_budget_aug_s4_f4@1
@@ -651,7 +643,6 @@ steps:
         - assess_risk_s4f4@1
       search_ref: search_budget_aug@1
     result:
-      run_id: run_budget_aug_01
       problem_ref: budget_aug_plan@1
       decision_ref: dec_budget_aug@1
       comparison_ref: cmp_budget_aug@1

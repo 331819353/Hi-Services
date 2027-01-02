@@ -111,7 +111,7 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
 | `cost_basis_ref` | `definition` | [`decision_cost_basis`](../data-model.md#table-decision-cost-basis)，类别 `decision.cost_basis` |
 | `risk_profile_ref` | `definition` | [`decision_risk_profile`](../data-model.md#table-decision-risk-profile)，类别 `decision.risk_profile` |
 
-内联 `problem` 里的引用同样受约束。`template_ref` 是 `definition` 类，类别 `decision.problem_template`。`facts_ref` 与 `constraint_set_ref` 来自 [`rule.evaluate`](../../rule/contracts/README.md#evaluate)。`response.analysis_ref` 来自 [`analytics.causal_inference`](../../analytics/contracts/README.md#response-curve)，须带响应曲线。`definition` 类引用用 `platform.list_refs` 按类别发现获准版本。
+内联 `problem` 里的引用同样受约束。`template_ref` 是 `definition` 类，类别 `decision.problem_template`。`facts_ref` 与 `constraint_set_ref` 来自 [`rule.evaluate`](../../rule/contracts/README.md#evaluate)。`response.analysis_ref` 来自 [`analytics.causal_inference`](../../analytics/contracts/README.md#response-curve)，须带响应曲线。`response.demand_analysis_ref` 取 `analytics.forecast` 的需求预测，不能代替响应曲线。`response.metric_ref` 与 `cost_basis_ref` 分别取 `semantic.metric` 和 `decision.cost_basis`。`definition` 类引用用 `platform.list_refs` 按类别发现获准版本。
 
 <a id="three-refs"></a>
 
@@ -208,7 +208,6 @@ P2 v1 · 算 · [DEC-05 财务、风险与比较](../capabilities/assessment.md)
       {"type": "text", "text": "等比例方案基准估计增量为 1,220 人，重分配方案为 1,250 人。承压估计分别为 956 人和 930 人。"}
     ],
     "structuredContent": {
-      "run_id": "run_budget_aug_01",
       "problem_ref": "budget_aug_plan@1",
       "metric_ref": "new_paying_customer_count@1",
       "effect": "incremental_vs_no_intervention",

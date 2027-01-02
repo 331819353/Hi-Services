@@ -142,7 +142,7 @@ flowchart TB
 | 14 | 业务复盘 | `outcome-reviewer@1` | S23 | 自主，含登记成效。案例转 `case-curator@1` 经托管流程 |
 | 15 | 专题研究 | `research-analyst@1` | S10、S17、S20 | 自主 |
 
-S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这 15 个模板里只有 `metric-analyst@0.2.0` 登记了可提交的具名流程，见下表末列。`marketing-strategist@1`、`risk-analyst@1`、`research-analyst@1`、`report-author@1` 和 `report-reviewer@1` 另作 `budget-joint-planning@1` 的子步骤模板。工具范围取各行 Skill 在[任务目录](../skills/README.md#skills)中的工具分支，加上[专家组合](#recipes)表里明列的直调工具，再按模式裁剪。
+S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这 15 个模板里只有 `metric-analyst@0.2.0` 登记了可提交的具名流程，见下表末列。`marketing-strategist@1`、`risk-analyst@1`、`research-analyst@1`、`report-author@1` 和 `report-reviewer@1` 另作 `budget-joint-planning@1` 的子步骤模板。工具范围取各行 Skill 在[登记表](../skills/README.md#registry)中的工具分支和按需核验，加上[专家组合](#recipes)表里明列的直调工具，再按模式裁剪。
 
 ### 场景与示例用到的模板
 
@@ -160,9 +160,9 @@ S16 不在这 15 行内，由独立的 `report-delivery-operator@1` 承载。这
 | `inventory-admin@1` | [门店缺货](../scenarios/stockout.yaml) `setup` | S14 | `monitoring.create_monitor`、`monitoring.subscribe_event`、`monitoring.disable_monitor` | 托管 | `stock-monitor-setup@1` | 示例领域包 |
 | `inventory-review@1` | 门店缺货 `review` | S01、S03 的日比率分支 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset`、`analytics.trend`、`quality.validate_calculation` | 自主 | — | 示例领域包 |
 | `stock-monitor@1` | 门店缺货 `monitor` | S15 | `rule.get`、`rule.evaluate`、`monitoring.get_alerts`、`monitoring.get_metric_status`。使用许可、事实绑定、事故登记与订阅匹配是受信内部步骤 | 托管 | `stock-daily-evaluation@1` | 示例领域包 |
-| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 | `stock-investigation-ticket@1` | 示例领域包 |
+| `stock-investigation@1` | 门店缺货 `ticket` | S15 的调查记录。建单是场景步骤 | `visualization.render_report`（仅 `ticket_body`）、`quality.verify_evidence`、`action.create_ticket`、`action.get_task_status`、`monitoring.get_alerts` | 托管 | `stock-investigation-ticket@1` | 示例领域包 |
 | `inventory-reconciliation@1` | 门店缺货 `audit` | S02、S13 | `processing.join`、`processing.transform`、`processing.aggregate`、`quality.validate_dataset`、`quality.reconcile_metrics` | 自主。样本按隔离验证运行，不保存共享数据集 | — | 示例领域包 |
-| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 | `budget-joint-planning@1` | 示例领域包 |
+| `campaign-planner@1` | [投放预算](../scenarios/campaign.yaml) `plan` | S21、S22 | `decision.simulate`、`decision.optimize`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies`、`rule.evaluate`、`quality.validate_dataset`、`quality.validate_calculation` | 自主，只产出建议。由 `marketing-strategist@1` 去掉 S18 派生 | `budget-joint-planning@1`（仅提交与 D 步，子步骤分别授权） | 示例领域包 |
 | `budget-operator@1` | 投放预算 `execute` | 无方法包，执行具名流程步骤 | `rule.evaluate`、`action.trigger_workflow`、`action.get_task_status`。入口只接受 `choice_ref` | 托管 | `budget-limit-apply@1` | 示例领域包 |
 | `outcome-reviewer@1` | 投放预算 `review` | S23 | `action.get_task_status`、`analytics.trend`、`quality.validate_calculation`、`memory.track_outcome` | 自主。登记成效必带 `idempotency_key` | — | 产品原型 |
 | `case-curator@1` | 投放预算 `curate` | S24 的候选分支 | `memory.save_verified_case` | 托管 | `case-candidate-curation@1` | 产品原型 |
@@ -313,7 +313,7 @@ policy:
 | --- | --- | --- | --- |
 | A　确认经营前提 | 预测专家仅获准读历史汇总，按 [S18](../skills/README.md#S18) 核查需求、回测与外推边界 | `an_demand_aug@1`、误差、适用市场和样本截止 | 预测未完成时说明容量约束未验证。若它是本轮必需前提，停止推荐 |
 | B　核对政策与风险 | 风险专家读取 `acq_budget@1`、获批的约束解释，按需用 [S06](../skills/README.md#S06) 做独立边界试算 | 政策生效期、步长、限额、承压口径及边界样例。此时尚无本轮候选判定 | 试算不明或有冲突则退回责任人。历史政策不能替代将来适用版本 |
-| C　验证投放响应 | 研究专家核实 `an_response_aug@1` 的对照与适用域，需要新研究时另选 [S11](../skills/README.md#S11) 或 [S17](../skills/README.md#S17) | 各档投入的预期增量、承压情景和交互假设 | 只有相关性时允许明确的假设试算。拒绝声称已证明增量 |
+| C　验证投放响应 | 研究专家核实 `an_response_aug@1` 的对照与适用域，本流程只核对现有分析证据。需要新研究时停止依赖分支，另行授权后选 [S11](../skills/README.md#S11) 或 [S17](../skills/README.md#S17) | 各档投入的预期增量、承压情景和交互假设 | 只有相关性时允许明确的假设试算。拒绝声称已证明增量 |
 | D　合并与求解 | A、B、C 可独立核验。锁定相容输入，[S21](../skills/README.md#S21) 与 [S22](../skills/README.md#S22) 组织候选事实，按 [`rule.evaluate`](../services/rule/contracts/README.md#evaluate) 核实所选候选的约束，再比较有依据的方案 | 候选表 `ds_budget_aug_candidates@1`、单项试算 `eval_budget_aug_01`、独立核实的全域可行性、敏感性及 `dec_budget_aug@1` | 只有可行且有最优性证明、已复核的方案方可称为最优。部分求解保留已知范围 |
 | E　成稿与核查 | 报告专家 [S04](../skills/README.md#S04) 只取已审核的汇总和限制。复核者 [S05](../skills/README.md#S05) 独立检查逻辑和展示 | 带证据的内部草稿与审稿意见 | 缺关键依据时退回责任分支。未核验稿禁止进入发布流程 |
 

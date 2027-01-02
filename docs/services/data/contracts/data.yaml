@@ -313,7 +313,6 @@ tools:
     example:
       arguments: {query_ref: q_stock_groups_08, limits: {max_scan_bytes: 1048576, timeout_seconds: 60}}
       result:
-        run_id: run_stock_08
         query_ref: q_stock_groups_08
         execution_id: exec_stock_08
         dataset_ref: ds_stock_by_group@1
@@ -338,7 +337,13 @@ tools:
     module: DATA-05
     description: 查看已有版本的可见元信息，按需取得受限预览引用。预览是消费入口，服务端经 CheckUse 核验使用许可
     refs:
-      dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
+      dataset_ref:
+        class: result
+        source: >-
+          data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot,
+          processing.create_dataset, processing.run_python, analytics.forecast#forecast_dataset_ref,
+          analytics.forecast#validation_dataset_ref, analytics.segment#profile_dataset_ref,
+          analytics.text_topics#topic_dataset_ref, decision.optimize#candidate_dataset_ref
     inputSchema:
       type: object
       additionalProperties: false

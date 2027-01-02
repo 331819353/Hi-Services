@@ -29,7 +29,7 @@
 
 ```yaml
 decision_ref: dec_budget_aug@1
-run_id: run_budget_aug_01
+call_id: call_budget_compare_01
 problem_ref: budget_aug_plan@1
 window:
   time_zone: Asia/Shanghai

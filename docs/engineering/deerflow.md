@@ -239,7 +239,7 @@ MCP 请求      analytics.trend          本次令牌唯一匹配 v1
 
 - **41 版先停**　P02 中水位已到，但只到三组，缺 6 月 8 日 B 渠道。即使工具调用成功，质量状态 BLOCK 仍禁止正式比较。已托管则等待补数，前台自主模式只回报缺口。
 - **42 版重新验**　补数后不能挪用 41 版的证据。按 P07–P10 的实读批次重新取样和核验。日报使用互斥且经核对的首访渠道，不能直接平均渠道转化率。
-- **核验参数有明确来源**　v1 趋势结果没有 `method_ref`。`method_ref` 与 `requirement_ref` 是 `definition` 类引用，本例取 `rate_difference@1`、`rate_review@1`。自主模式下主 Agent 用 `platform.list_refs` 发现获准版本，或省略后由服务端缺省选取。托管模式由流程绑定提供。独立控制引用 `control_daily_visitors_42` 来自数据侧的受控对账来源。专家因此要同时获准三个 P0 平台工具，只有六个领域工具名不足以保证可执行。
+- **核验参数有明确来源**　v1 趋势结果没有 `method_ref`。`method_ref` 与 `requirement_ref` 是 `definition` 类引用，本例取 `rate_difference@1`、`rate_review@1`。自主模式下主 Agent 用 `platform.list_refs` 发现获准版本。`method_ref` 必填，只有 `requirement_ref` 可由服务端按已登记策略缺省选取。托管模式由流程绑定提供。独立控制引用 `control_daily_visitors_42` 来自数据侧的受控对账来源。M0 的六步只走同步。M1 需要挂起时再核对 `platform.get_task` 和 `platform.cancel_task` 权限。
 
 **月报**　[华东模板](../agents/README.md#example)选用 S01、S03、S07、S04、S05。完整的[月报分析段](contracts.md#month)核实后，按受众交给制稿人和独立复核人。
 
@@ -265,7 +265,7 @@ S04 表格制稿，2 种操作   →   S05 独立核稿，最多 2 种操作
 
 ### 用另一份已有论断的日报检查这条界线
 
-在单独的制稿样本中，P17 做表，P18 带入 `claims_paid_daily_42@1`。即使内容检查已通过，证据仍为 PENDING，不能下载。P19 才核验指定报告。若另生成发送正文，P20–P21 对正文独立成稿与复核，P22 还要检查批准。不能让日报分析专家直接跨越这些步骤。
+在单独的制稿样本中，P17 做表，P18 内联提交 `claims`。P18a 从轮询终态取得报告和登记后的 `claims_paid_daily_42@1`。即使内容检查已通过，证据仍为 PENDING，不能下载。P19 才核验指定报告。若另生成发送正文，P20–P21 对正文独立成稿与复核，P22 还要检查批准。不能让日报分析专家直接跨越这些步骤。
 
 财务另问退款时，按[90 天财务样本](service.md#finance)核对用途、支付归属和明细权限。月报的汇总授权不能直接改成个人明细查询。
 

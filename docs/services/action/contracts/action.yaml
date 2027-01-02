@@ -303,7 +303,7 @@ tools:
       approval_ref: {class: authorization, source: enterprise approval}
       artifact_ref: {class: result, source: visualization.render_report}
       evidence_link_ref: {class: authorization, source: ACT-02 RegisterIntent}
-      event_id: {class: result, source: monitoring.get_metric_status}
+      event_id: {class: result, source: "monitoring.get_metric_status, internal:MON-04.AdvanceIncident#event_id"}
       business_request_ref: {class: context, source: 受信上下文中的业务请求标识，由 ACT-02 与意图核对}
       project_ref: {class: definition, source: action.target}
       target_ref: {class: definition, source: action.target}
@@ -531,7 +531,6 @@ tools:
       arguments:
         operation_id: op_paid_report_01
       result:
-        run_id: run_paid_receipt_01
         operation_id: op_paid_report_01
         status: SUCCEEDED
         effect: DELIVERED_TO_APPROVED_CHAT

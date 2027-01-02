@@ -20,7 +20,6 @@ profiles:
     task_ref: task_stock_setup_01
     trigger: submit_task
   review:
-    run_id: run_stock_08
     template_ref: inventory-review@1
     purpose: operations_review
     limit: 只读与计算，禁止外发
@@ -44,7 +43,6 @@ profiles:
     task_ref: task_stock_ticket_01
     trigger: submit_task
   audit:
-    run_id: run_stock_audit_01
     template_ref: inventory-reconciliation@1
     purpose: operations_review
     limit: 隔离验证，不覆盖主结果，不产生通知
@@ -475,7 +473,6 @@ steps:
       current_date: '2026-06-08'
       time_zone: Asia/Shanghai
     result:
-      run_id: run_stock_08
       analysis_ref: calc_stock_08
       baseline: 0.04
       current: 0.08

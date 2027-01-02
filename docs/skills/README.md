@@ -50,7 +50,7 @@
 | <a id="S20"></a>S20 `text-analysis` | 授权语料、采样框、可见范围与脱敏规则 | [`analytics.text_topics`](../services/analytics/contracts/README.md#text_topics) | 输出主题、分母、核验样本和偏差，保护原文与小群体。反馈数不代表总体故障率 |
 | <a id="S21"></a>S21 `scenario-analysis` | 基线、备选、响应关系与风险偏好 | [`decision.simulate`](../services/decision/contracts/README.md#simulate) 试算，按需 [`decision.evaluate_roi`](../services/decision/contracts/README.md#evaluate_roi)、[`decision.evaluate_risk`](../services/decision/contracts/README.md#evaluate_risk)、[`decision.compare_strategies`](../services/decision/contracts/README.md#compare_strategies) | 共同单位和成本边界下比较。假设不可比或情景失败时分开说明 |
 | <a id="S22"></a>S22 `strategy-optimization` | 已批准目标、硬约束、预测、响应、决策粒度 | [`rule.evaluate`](../services/rule/contracts/README.md#evaluate)、[`decision.optimize`](../services/decision/contracts/README.md#optimize)，与 [S21](#S21) 迭代 | 输出 `search_ref`、可行方案与代价，缺约束或无解则停止，禁止自动放宽硬约束或直接执行。执行入口只接受业务选择登记的 `choice_ref` |
-| <a id="S23"></a>S23 `outcome-review` | 决策、回执、实际实施事实和完整观察期。先查真实实施范围 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 和已核验实绩。同窗额度与实际由登记模板核对，仅跨期可比时选 [`analytics.trend`](../services/analytics/contracts/README.md#trend)。有识别条件时加 [S11](#S11) 或 [S17](#S17)。获准后用 [`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) 登记成效，它按契约是 `autonomous` 写入，必带 `idempotency_key`。被复盘的执行动作本身和转入 [S24](#S24) 的案例登记经托管流程 | 区分推荐、配置、生效、实绩和增量。只有受理回执时等待对账 |
+| <a id="S23"></a>S23 `outcome-review` | 决策、回执、实际实施事实和完整观察期。先查真实实施范围 | [`action.get_task_status`](../services/action/contracts/README.md#get_task_status) 和已核验实绩。同窗额度与实际按登记模板取数，单期汇总用 v2 的 `comparison=NONE`，跨期可比时才做比较。两种分支按需选 [`analytics.trend`](../services/analytics/contracts/README.md#trend)。有识别条件时加 [S11](#S11) 或 [S17](#S17)。获准后用 [`memory.track_outcome`](../services/memory/contracts/README.md#track_outcome) 登记成效，它按契约是 `autonomous` 写入，必带 `idempotency_key`。被复盘的执行动作本身和转入 [S24](#S24) 的案例登记经托管流程 | 区分推荐、配置、生效、实绩和增量。只有受理回执时等待对账 |
 | <a id="S24"></a>S24 `case-curation` | 取得复用许可的分析记录、失败反例和修正依据 | [`memory.save_verified_case`](../services/memory/contracts/README.md#save_verified_case) 仅登记候选，团队审核后由独立权限调用 [`knowledge.publish_case`](../services/knowledge/contracts/README.md#publish_case)。两项都经托管流程。自主模式只整理候选稿 | 发布有来源、适用边界、期限和撤回方式的案例。个人偏好和待核实反馈不得发布 |
 
 ### 哪些能力保留为工具或平台检查
@@ -74,7 +74,7 @@
 | 编号 | 机器名 | `package_version` | 引用写法 | 阶段 | 所需工具主版本范围 | 登记类别 |
 | --- | --- | --- | --- | --- | --- | --- |
 | [S01](#S01) | `metric-query` | `1.0.0` | `metric-query@1` | P0 | `semantic.search_metrics`、`semantic.get_metric_definition`、`semantic.resolve_dimension`、`semantic.generate_query`、`data.query`、`data.get_dataset`、`quality.check_readiness`、`quality.validate_dataset` 均为 1 | `platform.skill` |
-| [S02](#S02) | `dataset-preparation` | `1.0.0` | `dataset-preparation@1` | P0 | `processing.transform`、`processing.aggregate` 为 1。P1 分支的 `processing.join`、`processing.pivot` 为 1 | `platform.skill` |
+| [S02](#S02) | `dataset-preparation` | `1.0.0` | `dataset-preparation@1` | P0 | `processing.transform`、`processing.aggregate` 为 1。新结果按需 `quality.validate_dataset` 为 1。P1 分支的 `processing.join`、`processing.pivot` 为 1 | `platform.skill` |
 | [S03](#S03) | `metric-analysis` | `1.1.0` | `metric-analysis@1` | P0 | `analytics.trend` 1–2，日比率用 1，月金额用 2，后者属 P1。`quality.validate_calculation` 为 1 | `platform.skill` |
 | [S04](#S04) | `report-generation` | `1.0.0` | `report-generation@1` | P0 | `visualization.create_table`、`visualization.create_chart`、`visualization.render_report` 为 1。P1 分支的 `visualization.create_dashboard` 为 1 | `platform.skill` |
 | [S05](#S05) | `report-review` | `1.0.0` | `report-review@1` | P0 | `quality.validate_calculation`、`quality.verify_evidence` 为 1 | `platform.skill` |
@@ -94,11 +94,11 @@
 | [S19](#S19) | `user-segmentation` | `1.0.0` | `user-segmentation@1` | P2 | `analytics.segment` 为 1 | `platform.skill` |
 | [S20](#S20) | `text-analysis` | `1.0.0` | `text-analysis@1` | P2 | `analytics.text_topics` 为 1 | `platform.skill` |
 | [S21](#S21) | `scenario-analysis` | `1.0.0` | `scenario-analysis@1` | P2 | `decision.simulate`、`decision.evaluate_roi`、`decision.evaluate_risk`、`decision.compare_strategies` 为 1 | `platform.skill` |
-| [S22](#S22) | `strategy-optimization` | `1.0.0` | `strategy-optimization@1` | P2 | `rule.evaluate`、`decision.optimize` 为 1 | `platform.skill` |
-| [S23](#S23) | `outcome-review` | `1.0.0` | `outcome-review@1` | P2 | `action.get_task_status`、`memory.track_outcome` 为 1。`analytics.trend` 1–2 | `platform.skill` |
+| [S22](#S22) | `strategy-optimization` | `1.0.0` | `strategy-optimization@1` | P2 | `rule.evaluate`、`decision.optimize` 为 1。候选表核验用 `quality.validate_dataset`、`quality.validate_calculation` 为 1 | `platform.skill` |
+| [S23](#S23) | `outcome-review` | `1.0.0` | `outcome-review@1` | P2 | `action.get_task_status`、`quality.validate_calculation`、`memory.track_outcome` 为 1。`analytics.trend` 1–2 | `platform.skill` |
 | [S24](#S24) | `case-curation` | `1.0.0` | `case-curation@1` | P2 | `memory.save_verified_case`、`knowledge.publish_case` 为 1，都经托管流程 | `platform.skill` |
 
-**版本从哪里来**　`package_version` 的唯一位置是各包 `manifest.yaml`，本表只是它的登记投影，规则见[版本与发布](../engineering/skills.md#release)。初版统一为 `1.0.0`。S03 因加入月金额分支已到 `1.1.0`，见[依赖清单](../engineering/skills.md#manifest)。工具范围取自[包与操作对照](../engineering/skills.md#catalog)，含建议补列的检查分支，阶段以首次计划交付为准。
+**版本从哪里来**　`package_version` 的唯一位置是各包 `manifest.yaml`，本表只是它的登记投影，规则见[版本与发布](../engineering/skills.md#release)。初版统一为 `1.0.0`。S03 因加入月金额分支已到 `1.1.0`，见[依赖清单](../engineering/skills.md#manifest)。工具范围取自[包与操作对照](../engineering/skills.md#catalog)，含按需请求的核验分支，阶段以首次计划交付为准。
 
 **两种引用写法**
 

@@ -197,6 +197,7 @@
         },
         "refs": {
           "type": "object",
+          "description": "引用输入按完整字段路径声明。嵌套属性用点分隔，经过对象数组时在属性后加 []。",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
@@ -216,7 +217,7 @@
               "source": {
                 "type": "string",
                 "minLength": 1,
-                "description": "result 类写来源工具名，多个用逗号分隔；来源输出字段与本字段不同名时写作 工具名#字段；inline:<字段> 表示本工具接受内联内容并登记。definition 类写登记类别。authorization 类写签发方标识。"
+                "description": "result 类写来源工具名，多个用逗号分隔。输出字段不同名时写作 工具名#字段。inline:<字段> 表示本工具内联登记。protocol: 和 internal: 来源限公共契约来源表所列字段。definition 类写登记类别。authorization 类写签发方标识。"
               }
             }
           }

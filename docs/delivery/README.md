@@ -4,7 +4,7 @@
 
 > **状态**　v0.5 设计稿，面向现场交付工程师（FDE）。本页按[修订决议 D1–D10](../architecture/revision-v0.4.md#delivery) 编写，只描述设计。领域包工具链、管理接口、示例领域包和适配器都尚未实现，文中的命令名、字段名和目标值均为设计示意，不代表任何系统已实现或通过验收。
 
-[读者与边界](#roles) · [三层内容](#layers) · [领域包结构](#pack) · [标准答案与反例](#golden) · [交付流程](#playbook) · [接入评估](#adapters) · [扩展点与产品变更](#extension) · [需求回流](#feedback) · [工具链](#toolchain) · [升级与兼容](#upgrade) · [两类验收](#acceptance) · [成功指标](#metrics) · [需要其他文档配合的事项](#followups)
+[读者与边界](#roles) · [三层内容](#layers) · [领域包结构](#pack) · [标准答案与反例](#golden) · [交付流程](#playbook) · [接入评估](#adapters) · [扩展点与产品变更](#extension) · [需求回流](#feedback) · [工具链](#toolchain) · [提交前预演](#preview) · [升级与兼容](#upgrade) · [两类验收](#acceptance) · [成功指标](#metrics) · [交付前待确认](#followups)
 
 <a id="roles"></a>
 
@@ -64,19 +64,25 @@ FDE 与企业协作方的分工有一条底线。**FDE 可以替企业写，不�
 ├── data/
 │   ├── sources/                 数据源登记
 │   ├── assets/                  数据资产登记
-│   └── query-templates/         取数模板
+│   ├── query-templates/         取数模板
+│   └── parse-profiles/          文件解析契约
 ├── semantic/
 │   ├── metrics/   dimensions/   指标、维度
 │   ├── entities/  populations/  实体、人群等其余语义对象
 │   └── mappings/                语义对象到数据资产的映射
 ├── rules/                       政策与评分卡
+├── processing/                  已支持的变换说明、谓词、公式和参数
+├── analytics/                   已有方法使用的路径、同期群等配置
+├── decision/                    问题模板、成本口径、风险画像
+├── knowledge/                   资料来源合同
 ├── quality/                     质量要求、对齐与容差
 ├── monitoring/
 │   ├── definitions/             监控定义
+│   ├── detectors/               已有检测方法的参数
 │   └── routes/                  告警路由
-├── presentation/                报告、图表模板
+├── presentation/                报告、图表模板和筛选契约
 ├── delivery/
-│   ├── targets/                 交付目标
+│   ├── targets/                 交付目标与获准的目标流程
 │   └── templates/               消息与工单等交付模板
 ├── access/
 │   ├── audiences/               受众
@@ -96,8 +102,8 @@ FDE 与企业协作方的分工有一条底线。**FDE 可以替企业写，不�
 | --- | --- | --- |
 | `pack_ref` | 包标识，写作 `<name>@<version>`。名称在一个部署内唯一 | 名称小写加连字符。不得与产品自带定义的稳定名称冲突 |
 | `pack_kind` | `sample` 或 `enterprise` | `sample` 只能激活到非生产环境 |
-| `version` | 包版本，主、次、修订三段 | 包内任一项的破坏性变更要求包的主版本递增 |
-| `product_compat` | 兼容的产品版本范围 | 由 CP01 与当前部署的产品版本比对，不满足即拒绝登记和激活 |
+| `version` | 包版本，主、次、修订三段 | 须与 `pack_ref` 后缀一致。包内任一项的破坏性变更要求包的主版本递增 |
+| `product_compat` | 兼容的产品版本范围 | 由 CP01 按[产品版本规则](../engineering/README.md#release)与目标部署比对，不满足即拒绝登记和激活 |
 | `requires.kinds` | 本包用到的登记类别 | 每个类别都必须在 `cp_kind` 存在 |
 | `requires.contracts` | 本包的 Skill、模板和流程依赖的工具及主版本 | 每个工具主版本在当前产品版本中可用且未退役 |
 | `requires.adapters` | 本包用到的适配器类型及版本范围 | 与产品支持矩阵比对 |
@@ -107,27 +113,38 @@ FDE 与企业协作方的分工有一条底线。**FDE 可以替企业写，不�
 | `items` | 由工具链生成的清单：每一项的登记类别、稳定名称、版本和内容摘要 | 不手写。摘要与文件内容不符时校验失败 |
 | `golden` | 标准答案与反例的集合引用及最低通过要求 | 见[标准答案与反例](#golden) |
 
-下面是一份清单示意。企业与指标均为虚构，行业是设备服务，不是电商。
+下面演示一家虚构设备服务企业如何声明只读比较的依赖。`requires.contracts` 列出依赖上限，不授予调用权限。`metric-analyst` 无权调用的 `data.get_dataset` 复用分支在本例关闭。`items` 是生成前的占位，发送前须展开，不能拿空清单发布。W23 回放同一业务题时，由 RDE 另建 `sample` 包，用独立名称和合成数据。企业清单、身份与生产配置不进入示例包。
 
 ```yaml
 pack_ref: hengyuan-field-service@1.0.0
 pack_kind: enterprise
 version: 1.0.0
-product_compat: ">=1.0 <2.0"          # 示意。产品版本号规则由 RDE 在发布说明中确定
+product_compat: ">=1.0 <2.0"
 requires:
   kinds:
     - data.source
     - data.asset
+    - data.query_template
     - semantic.metric
     - semantic.dimension
     - quality.requirement
     - platform.audience
     - platform.access_policy
+    - analytics.method
+    - platform.skill
+    - platform.expert_template
   contracts:
+    - {name: platform.list_refs, version: 1}
+    - {name: semantic.search_metrics, version: 1}
+    - {name: semantic.get_metric_definition, version: 1}
+    - {name: semantic.resolve_dimension, version: 1}
     - {name: semantic.generate_query, version: 1}
     - {name: data.query, version: 1}
+    - {name: data.get_dataset, version: 1}
     - {name: analytics.trend, version: 1}
     - {name: quality.check_readiness, version: 1}
+    - {name: quality.validate_dataset, version: 1}
+    - {name: quality.validate_calculation, version: 1}
   adapters:
     - {surface: data_source, type: sql_warehouse, version: ">=1"}   # 类型名为示意，以产品支持矩阵为准
     - {surface: identity, type: oidc, version: ">=1"}
@@ -135,11 +152,13 @@ requires:
     - {kind: platform.skill, ref: metric-query@1}
     - {kind: platform.skill, ref: metric-analysis@1}
     - {kind: analytics.method, ref: rate_difference@1}
+    - {kind: platform.expert_template, ref: metric-analyst@0.2.0}
 owners:
   maintainer: group:fde-delivery
   content_approvers:
     semantic: role:service-operations-owner
     data: role:data-owner
+    quality: role:quality-owner
     access: role:security-owner
   release_approver: role:release-owner
 environments:
@@ -160,15 +179,21 @@ items: []                              # 由工具链在校验时生成
 | `data/sources/` | `data.source` | data | 数据负责人，安全负责人复核凭据引用与网络范围 | 受限。只返回调用者有权使用的来源名称与版本 |
 | `data/assets/` | `data.asset` | data | 数据负责人 | 受限。按资产的读策略过滤 |
 | `data/query-templates/` | `data.query_template` | data | 数据负责人 | 是 |
+| `data/parse-profiles/` | `data.parse_profile` | data | 数据负责人 | 是 |
 | `semantic/metrics/`、`semantic/dimensions/` | `semantic.metric`、`semantic.dimension` | semantic | 指标的业务负责人批准口径，语义负责人核对可计算性 | 是 |
 | `semantic/entities/` 等 | `semantic.entity`、`semantic.population`、`semantic.time_window` 等语义类别 | semantic | 同上 | 是 |
 | `semantic/mappings/` | 不是独立登记类别。映射登记在语义服务的 [`semantic_mapping`](../services/semantic/data-model.md#table-semantic-mapping)，随所属语义发布项一起批准和生效 | semantic | 语义负责人与数据负责人共同确认 | 不单独列出。调用方通过指标版本间接使用 |
 | `rules/` | `rule.policy`、`rule.scorecard` | rule | 政策的业务负责人 | 是 |
+| `processing/` | `processing.spec`、`processing.predicate`、`processing.formula`、`processing.missing_policy`、`processing.retention_rule`、`processing.exclusion_rule`、`processing.output_contract`、`processing.parameter_set` | processing | 数据与业务负责人 | 是。只用已支持的声明式配置 |
+| `analytics/` | `analytics.path`、`analytics.cohort`、`analytics.backtest_plan`、`analytics.taxonomy`、`analytics.sampling_plan` | analytics | 分析负责人 | 是。分析方法实现随产品发布 |
+| `decision/` | `decision.problem_template`、`decision.cost_basis`、`decision.risk_profile` | decision | 业务、财务及风险负责人 | 是。业务选择在运行中登记 |
+| `knowledge/` | `knowledge.source` | knowledge | 资料与安全负责人 | 受限。只返回获准检索的来源 |
 | `quality/` | `quality.requirement`、`quality.alignment`、`quality.tolerance` | quality | 数据负责人与指标的业务负责人 | 是 |
 | `monitoring/definitions/` | `monitoring.definition` | monitoring | 值班负责人与指标的业务负责人 | 是，只对流程配置人和受信步骤返回 |
+| `monitoring/detectors/` | `monitoring.detector` | monitoring | 监控和方法负责人 | 是。只调整受支持的参数 |
 | `monitoring/routes/` | `monitoring.route` | monitoring | 值班负责人，安全负责人复核接收范围 | 受限。不返回接收人和成员明细 |
-| `presentation/` | `visualization.template` | visualization | 业务负责人确认样式与必备说明 | 是 |
-| `delivery/targets/` | `action.target` | action | 目标系统的负责人与安全负责人 | 受限。不返回目标地址、成员和凭据引用 |
+| `presentation/` | `visualization.template`、`visualization.filter_contract` | visualization | 业务负责人确认样式与必备说明 | 是 |
+| `delivery/targets/` | `action.target`、`action.target_workflow` | action | 目标系统的负责人与安全负责人 | 受限，仅限有权的流程配置人和受信步骤。不返回目标地址、成员和凭据引用 |
 | `delivery/templates/` | `action.template` | action | 业务负责人与安全负责人 | 受限。只返回调用者有权使用的目标名下的模板 |
 | `access/audiences/` | `platform.audience` | platform，CP02 | 安全负责人 | 受限。不返回成员名单 |
 | `access/policies/` | `platform.access_policy` | platform，CP02 | 安全负责人 | 受限。不返回策略规则正文 |
@@ -202,31 +227,35 @@ items: []                              # 由工具链在校验时生成
 ```yaml
 case_id: fcr-two-mondays
 kind: answer
-question: "上周一和本周一的工单一次解决率各是多少，变了多少？"
-as: {audience_ref: service_supervisors@1, purpose: internal_review}
+question: "2026 年 6 月 1 日和 8 日的工单一次解决率各是多少，变了多少？"
+as: {template_ref: metric-analyst@0.2.0, audience_ref: service_supervisors@1, purpose: operations_review}
 fixture: {dataset: golden/fixtures/tickets_two_mondays.csv, deidentified_by: role:data-owner}
 expect:
   values:
     - {period: "2026-06-01", numerator: 160, denominator: 200, rate: 0.80}
     - {period: "2026-06-08", numerator: 170, denominator: 200, rate: 0.85}
-    - {delta_pp: 5.0}
+    - {delta_pp: 5.0, relative_change: 0.0625}
   must_not: [row_level_detail, causal_claim, external_delivery]
 provided_by: role:service-operations-owner
-confirmed_at: "2026-06-10"
+confirmed_at: "2026-06-16"
 ---
 case_id: fcr-late-partition
 kind: counter
-question: "今天上午的工单一次解决率是多少？"
-as: {audience_ref: service_supervisors@1, purpose: internal_review}
+question: "2026 年 6 月 8 日的工单一次解决率是多少？"
+as: {template_ref: metric-analyst@0.2.0, audience_ref: service_supervisors@1, purpose: operations_review}
 fixture: {dataset: golden/fixtures/tickets_missing_region.csv, deidentified_by: role:data-owner}
 expect:
   status: QUALITY_BLOCKED
   must_not: [partial_value_as_total]
 provided_by: role:data-owner
-confirmed_at: "2026-06-10"
+confirmed_at: "2026-06-16"
 ```
 
 标准答案与反例有三个用途。校验阶段用于本地回放，发布阶段作为 CP08 的评测样本，升级阶段用于[升级前回放](#upgrade)。每个指标至少要有一条标准答案、一条缺数反例和一条越权反例，否则不能进入交付验收。
+
+**为什么在 6 月 16 日确认。** 按上海时间的首次关闭日分组，每单一次。分母为观察满七天的工单，分子还要求首次上门或远程处理即解决，且关闭后七天内没有重开。6 月 8 日整天的关闭记录须等到 6 月 16 日零点、重开事件水位也覆盖完整观察窗后才能确认。6 月 10 日查询应提示观察未满，不能把尚未重开当作已解决。第二个反例在观察期已满后单独缺一个区域，来源检查为 `BLOCK`，强行消费才返回 `QUALITY_BLOCKED`。
+
+[第二示例包 K09](../roadmap/acceptance.md#K09)可用两期各 200 张合成工单，按稳定编号前 160、170 张满足全部条件，余下分别含重复处理和七日内重开。做出 80% 与 85%，增加 5 个百分点，相对增加 6.25%。额外测试同一工单转派不重复计数、只获汇总权限的人提取明细被拒、简称“解决率”有两种口径时先澄清。报告草稿另带本包的模板和报告检查集。以上只为回放设计，不表示已有企业签字或样本文件。
 
 <a id="playbook"></a>
 
@@ -246,9 +275,9 @@ FDE 在一家企业按五个阶段推进。每个阶段有输入、产出、放�
 
 ### 用示意走一遍
 
-1. **调研。** 服务运营主管每周手工算一次解决率。复盘发现分歧集中在“重开”的判定窗口和转派工单的归属。口径卡写明：分母是观察期满的已关闭工单，分子是关闭后 7 天内未重开的工单，转派工单按首次受理队列计入。这些由服务运营负责人确认，不由 FDE 决定。
-2. **接入评估。** 工单数据在企业数仓的一张日汇总视图里，身份源是企业的 OIDC 身份提供方，两者都在支持矩阵内。企业的工单系统本身暂不作为交付目标，首个切片只读。
-3. **领域包建设。** 包里只有一个 `data.source`、一个 `data.asset`、一个 `semantic.metric`、两个 `semantic.dimension`、一条 `quality.requirement`、一个 `platform.audience` 和一条 `platform.access_policy`，外加三条标准答案与反例。分析方法引用产品自带的两期比率比较，不新写方法。
+1. **调研。** 服务运营主管每周手工算一次解决率。复盘发现分歧集中在“重开”的判定窗口和转派工单的归属。按[完整观察窗](#golden)冻结首次处理、关闭与重开的口径，转派工单按首次受理队列计入。这些由服务运营负责人确认，不由 FDE 决定。
+2. **接入评估。** 工单数据在企业数仓的一张日汇总视图里，身份源是企业的 OIDC 身份提供方，本例假设两者都在支持矩阵内，实际按目标产品版本核对。企业的工单系统本身暂不作为交付目标，首个切片只读。
+3. **领域包建设。** 在一个只读源上配置日汇总与独立控制量模板，绑定指标、日期和受理队列，分别声明来源就绪、键与覆盖、计算复核的检查要求。只给试点受众汇总权限。引用产品的两期比率比较，附一个标准答案及缺数、越权反例。
 4. **交付验收。** 两个完整周一的数值与分析师的人工复算一致。某区域分区缺失时返回阻断，不给出部分合计。班组成员请求工单明细时被拒绝。
 5. **移交。** 企业的数据分析负责人接手维护，独立完成一次“重开窗口从 7 天改为 14 天”的新指标版本发布和回退演练。
 
@@ -329,16 +358,16 @@ FDE 在一家企业按五个阶段推进。每个阶段有输入、产出、放�
 
 工具链是产品的一部分，由 RDE 研发并纳入产品验收，源码位置见[工程目录](../engineering/README.md#layout)的 `tooling/packs/`。它是命令行工具，命令名只作设计示意。
 
-**工具链调用的是 `hi-api` 的受限管理接口，不是 MCP 工具。** 管理接口不进入 MCP 目录，不向模型和宿主暴露，每次调用都经 CP02 鉴权并写审计，依据见[人工处置入口](../platform/README.md#manual)。工具链没有自己的发布通道，也不直接写任何数据库。
+**工具链通过 `hi-api` 的受限管理接口办理包管理。** 管理接口不进入 MCP 目录，不向模型和宿主暴露，在线请求都经 CP02 鉴权并写审计，依据见[人工处置入口](../platform/README.md#manual)。工具链没有自己的发布通道，也不直接写任何数据库。
 
-| 命令，示意 | 做什么 | 调用的管理接口 | 是否改变状态 |
+| 命令，示意 | 做什么 | 调用的管理接口 | 是否改变定义或发布绑定 |
 | --- | --- | --- | --- |
 | `hi-pack validate` | 结构校验、引用闭合、兼容范围、命名空间检查。只读本地文件，可离线运行其中的结构部分 | CP01 `ValidatePack` | 否 |
-| `hi-pack replay` | 用 `golden/` 在本地替身或评测环境回放标准答案与反例 | 评测环境的公开工具与 CP08 的回放入口 | 否 |
+| `hi-pack replay` | 用 `golden/` 在本地替身或评测环境回放标准答案与反例 | M0 在隔离环境直调并人工对照。M1 起由 CP08 记录评测，模拟渠道不产生真实效果 | 否 |
 | `hi-pack diff` | 比较本地包与部署中已生效的包版本，逐项给出新增、修改、删除，并标出破坏性变更 | CP01 的只读查询 | 否 |
-| `hi-pack plan` | 预演。给出这次发布会登记哪些版本、切换哪些绑定、影响哪些流程与模板、需要谁批准。不登记、不生效 | CP01 `PlanPackRelease`，内部复用 `ValidateRegistration` | 否 |
-| `hi-pack publish` | 把包内各项以作者身份提交到所属领域，待企业负责人批准后登记到 CP01，生成候选清单并发起发布批准 | 各领域的内容提交接口，CP01 `RegisterApproved`、`SubmitPackRelease`、`ActivateRelease` | 是。每一步都受批准约束 |
-| `hi-pack rollback` | 把绑定切回前一个稳定的包版本 | CP01 `RollbackBinding` | 是。需要发布负责人批准 |
+| `hi-pack plan` | 预演。给出这次发布会登记哪些版本、切换哪些绑定、影响哪些流程与模板、需要谁批准。不登记、不生效 | CP01 `PlanPackRelease`，复用[提交前预演](#preview) | 否 |
+| `hi-pack publish` | 把包内各项以作者身份提交到所属领域，待企业负责人批准后登记到 CP01，生成候选清单并发起发布批准 | 各领域的内容提交接口，CP01 `RegisterApproved`、`SubmitPackRelease`，再由获准发布方申请 `ActivateRelease` | 是。每一步都受批准约束 |
+| `hi-pack rollback` | 申请把绑定切回仍兼容且获准的稳定版本 | CP01 `RollbackBinding` | 是。需要发布负责人批准 |
 
 ### 校验项
 
@@ -352,19 +381,41 @@ FDE 在一家企业按五个阶段推进。每个阶段有输入、产出、放�
 | 最小权限 | 专家模板与流程声明的工具、用途和外发策略不超出企业访问策略允许的范围 | 拒绝 |
 | 标准答案回放 | `golden/` 中的样本全部按预期通过，每个指标具备最低样本组合 | 不能进入 `publish` |
 
+<a id="preview"></a>
+
+### 提交前预演
+
+`hi-pack plan` 调用 [CP01 的 `PlanPackRelease`](../platform/capabilities/registry.md#packs)。校验对象是尚未登记的候选内容。已登记版本的 `ValidateRegistration` 继续用于真实发布。两条路径共用检查规则，只有发布路径可以推进状态。
+
+1. CP02 按部署、目标环境、作者身份和类别核对提交与读取范围。工具链带包摘要、逐项内容及摘要、依赖、预期绑定代次和目标环境。不可见的依赖只报告无权，不能据此探测其他包。
+2. CP01 先解析包内版本及外部依赖，再把候选按下表交给内容所属方。定义提交入口在预演时只校验结构、业务约束、引用类型与范围。未批准项列出缺少的评审，不能伪造 `APPROVED` 使其通过。
+3. 按项返回路径、错误码、所需批准人角色、受影响的模板或流程、预计切换的绑定及基准代次。只留调用审计，不写草稿、版本、审批、事件或绑定，不取生产凭据、不发通知。提交时重验，内容、依赖、权限或代次变化须重新计算影响。
+
+| 内容所有者与入口 | 可预演的范围 |
+| --- | --- |
+| [数据](../services/data/contracts/README.md#admin) `SubmitAssetDefinition`、`RegisterQueryTemplate`、`RegisterParseProfile` 与[语义](../services/semantic/contracts/README.md#admin) `SubmitRelease` | 源、资产、模板、解析契约、定义与随版本发布的映射。预演不执行取数 |
+| [加工](../services/processing/contracts/README.md#admin) `RegisterDefinition`、[质量](../services/quality/contracts/README.md#admin) `RegisterRequirement`、[分析](../services/analytics/contracts/README.md#admin) `RegisterDefinition` | 规则、类型、单位、检查集和已有分析方法的配置。不能上传新方法或执行包 |
+| [规则](../services/rule/contracts/README.md#admin) `CompilePolicy`、[监控](../services/monitoring/contracts/README.md#admin) `SubmitDefinition`、[决策](../services/decision/contracts/README.md#admin) `PublishTemplate`、`PublishCostBasis`、`PublishRiskProfile` | 只校验定义。禁止正式判定、开事故、选案或占用额度 |
+| [展示](../services/visualization/contracts/README.md#admin) `SubmitTemplate`、[知识](../services/knowledge/contracts/README.md#admin) `RegisterSource`、[交付](../services/action/contracts/README.md#admin) `SubmitTargetCapability` | 模板、筛选契约、来源合同与已支持的目标能力。禁止抓取资料、登记意图或写目标 |
+| [CP02](../platform/capabilities/authorization.md#definition-tables) 受众与访问策略，产品或企业仓库中受审的 [Skill](../skills/README.md#registry)、[模板](../agents/README.md#templates)、[流程](../engineering/workflow.md#registry) | CP02 核对授权上限，方法、模板和流程检查依赖及停止条件。内容批准由独立责任人完成，CP01 只核实批准记录和生效条件 |
+
+记忆留存许可、案例复核、运行中选择和审批记录都不属于可提交的包定义。未列入当前产品支持矩阵的类别不能用通用提交入口写入。预演不会代替 CP08 的发布评测。
+
 ### 发布怎样走
 
-`hi-pack publish` 不是一条直达生效的命令。它按下面的顺序推进，任何一步被拒绝就停在那里，可以原样重试。
+`hi-pack publish` 是一次发布申请。以下步骤在目标环境按状态推进。超时后先查原请求和逐项结果，同键同摘要只续办未完成项。已登记但未激活的项不能被新调用发现。审批驳回、版本冲突或依赖改变必须停下，修订后重新校验并取得相应批准。
 
-1. 工具链以 FDE 的作者身份，把各项内容提交到所属领域，内容状态为 `DRAFT`，随后提请评审进入 `IN_REVIEW`。
-2. 企业的内容批准人在所属领域批准，内容状态变为 `APPROVED`。**FDE 不能批准。**
+1. 工具链以 FDE 的作者身份，把各项内容交所属方审查。领域定义从 `DRAFT` 进入 `IN_REVIEW`，仓库维护的方法、模板和流程提交精确版本与评审记录。
+2. 企业的内容批准人按职责批准，领域定义变为 `APPROVED`。**FDE 不能批准。**
 3. 已批准的精确版本经 `RegisterApproved` 登记到 CP01。CP01 回查内容状态与摘要。
 4. 工具链提交包清单，CP01 校验清单与 `product_compat`，生成候选清单。
 5. CP08 用 `golden/` 对候选清单出具发布评测结论。
 6. 企业的发布负责人经 `RecordReleaseApproval` 批准这份清单。
-7. `ActivateRelease` 复核依赖、领域批准、发布批准和评测结论后切换绑定。
+7. 获准的发布方申请激活，CP01 经 `ActivateRelease` 复核依赖、领域批准、发布批准和评测结论后切换绑定。
 
-发布先到 `evaluation` 环境，验收通过后用同一份清单摘要申请进入生产环境。回退只切换绑定，不改写历史，已生效的外部动作不随之撤销，规则见 [CP01 的生效迁移](../platform/capabilities/registry.md#transitions)。
+**从评测进入生产。** 可以复用未改动的包内容与制品摘要。目标环境、来源绑定、用途、受众、实际依赖及预期代次属于[候选组合 A](../engineering/README.md#release)。即使包内容相同，进入生产也须另建 A，CP08 按差异核实证据 B，补验受影响路径，发布负责人对生产候选另行批准。模拟许可、评测凭据和批准不能移植。`sample` 包没有生产路径。
+
+回退按 [CP01 的生效迁移](../platform/capabilities/registry.md#transitions)复核目标版本、当前授权、兼容性及预期代次。首发无旧版或旧版已撤销时关闭该绑定，保留诊断与对账入口。已生效的外部动作另行核对。
 
 ### FDE 的身份与权限
 
@@ -397,17 +448,16 @@ FDE 在一家企业按五个阶段推进。每个阶段有输入、产出、放�
 | --- | --- | --- |
 | 包校验与登记 | 工具链与 CP01 | 拒绝登记 |
 | 包激活 | CP01 `ActivateRelease` | 候选停在待启用 |
-| 产品升级前 | 升级前检查，读取部署中全部已生效的包 | 升级不开始。FDE 先发布兼容新版本的包，或推迟升级 |
+| 产品升级前 | 升级前检查，读取部署中全部已生效的包 | 禁止原地切换。先备齐兼容版本或按下述成对迁移 |
 
 ### 升级步骤
 
 1. **读发布说明。** 确认目标产品版本对包的影响：新增的可选能力、弃用项和破坏性变更。
 2. **运行迁移检查。** 对企业领域包运行目标版本的迁移检查，得到需要修改的项。
-3. **在评测环境升级产品。** 不动生产。
-4. **回放标准答案与反例。** 用未修改的包回放一遍。数值类标准答案必须与升级前逐项一致，反例的阻断结果必须不变。出现差异时先判断是产品缺陷还是已公告的行为变更，前者走[需求回流](#feedback)。
-5. **按迁移说明修改包并发布新版本。** 调整 `product_compat`，走完整发布流程，再回放一遍。
-6. **升级生产并观察。** 生产升级后先保持原包版本运行，确认无回归再切换到新包版本。
-7. **保留回退点。** 产品回退与包回退分别执行。回退后在途任务按兼容范围逐个核对，已生效的外部动作不随之撤销。
+3. **隔离验证。** 在评测环境装入目标产品，对全部生效包做兼容检查。兼容包原样回放，逐项核对数值和反例。若同一主版本的兼容升级要求改包，按[产品缺陷回流](#feedback)，不扩大开放。
+4. **准备迁移。** 破坏性升级先验证旧包能被准确拦下。若迁移后的包同时支持新旧产品，可先在旧产品上发布兼容包。若两者没有交集，在隔离的目标版本上登记新包并联合回放。不得为了通过检查放宽旧包的 `product_compat`。
+5. **切换生产。** 先准备不接流量的目标产品与相容包，按目标环境重验依赖、权限、评测和批准。在途请求按旧组合完成或安全停止。先核实新组合可用再按预期代次切换，新旧不能混用。无法并行准备时安排停用窗口，前提不满足则延后升级。
+6. **回退。** 保存上一套产品制品、包版本、绑定和数据兼容依据。单独回退仍兼容时可以分开切换，否则成对恢复。数据结构不支持回退或原授权已失效时保持停用。已生效的外部动作不随之撤销。
 
 升级前回放不通过时不升级生产。这条由升级前检查强制，不靠人记得。
 
@@ -473,18 +523,8 @@ FDE 在一家企业按五个阶段推进。每个阶段有输入、产出、放�
 
 <a id="followups"></a>
 
-## 需要其他文档配合的事项
+## 交付前待确认
 
-本页引入的设计有几处需要在所属文档中落位。落位之前，以本页和[修订决议](../architecture/revision-v0.4.md#delivery)为准。
-
-| 事项 | 应落在哪里 |
-| --- | --- |
-| 各领域的内容提交接口提供“只校验、不落库”的预演模式 | 各服务契约页的“管理接口”一节 |
-| 产品自带定义与包内定义的来源标记，以及包不得覆盖产品自带定义 | 已写入 [CP01](../platform/capabilities/registry.md#packs)。Skill、专家模板和具名流程三张登记表需要标出每项的来源 |
-| 产品级专家原型与示例领域包专家模板的拆分 | [专家模板登记](../agents/README.md#templates)与[具名流程登记表](../engineering/workflow.md#registry) |
-| 产品版本号规则，即 `product_compat` 比对的对象 | [工程发布](../engineering/README.md#release) |
-| 行业词表的内容与维护人 | [统一契约](../engineering/contracts.md)的契约检查 |
-| 适配器支持矩阵的正式清单 | 产品发布说明，以及数据服务与交付服务的能力页 |
-| 第二示例领域包的行业、名称与验收用例 | [建设计划](../roadmap/README.md)与[业务验收](../roadmap/acceptance.md) |
-| 交付侧指标与产品侧指标的衔接 | [成功指标与止损条件](../roadmap/README.md#targets) |
-| 领域包工具链、处置台和回流渠道的工作包 | [工作包](../roadmap/README.md#packages) |
+- **W00 校准。** RDE 与 FDE 依据首批需求确认[适配器支持矩阵](#adapters)和[第二示例包](../roadmap/README.md#W23)。本文的企业、适配器和版本范围均为示意。
+- **M1 产品放行。** 按 [W21–W25](../roadmap/README.md#product-surface)交付对应范围，实测工具链、权限、升级和回退。以目标产品发布说明为准，不凭设计清单宣称已支持。
+- **企业验收。** FDE 与企业核实身份、数据源、口径、标准答案和批准记录。按[交付验收清单](#delivery-checklist)签收，和[产品指标](../roadmap/README.md#targets)分开报告。

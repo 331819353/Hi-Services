@@ -24,11 +24,11 @@ v0.3 的领域分工、确定性计算下沉和引用追溯可以保留。需要
 
 ## 引用闭合规则
 
-**R1　每个引用字段必须归入四类之一。** 契约里凡以 `_ref`、`_refs`、`_id` 结尾的输入字段，都要在工具的 `refs` 中声明类别和来源。没有声明或来源不存在时，契约检查失败。
+**R1　每个引用字段必须归入四类之一。** 契约里凡以 `_ref`、`_refs`、`_id`、`_ids` 结尾的输入字段，都要在工具的 `refs` 中声明类别和来源。嵌套字段带完整路径，数组用 `[]`，逐项检查。没有声明或来源不存在时，契约检查失败。
 
 | 类别 | 含义 | 来源要求 | 例子 |
 | --- | --- | --- | --- |
-| `result` | 某次操作产生的结果 | `source` 写出产生它的公开工具，来源输出字段与本字段不同名时写作 `工具名#字段`，多个来源用逗号分隔。写 `inline:<字段>` 表示本工具接受内联内容并登记。唯一来源不能是工具自身 | `dataset_ref`、`analysis_ref`、`claims_ref`、`facts_ref`、`problem_ref` |
+| `result` | 某次操作产生的结果 | `source` 写出产生它的公开工具，来源输出字段与本字段不同名时写作 `工具名#字段`，多个来源用逗号分隔。写 `inline:<字段>` 表示本工具接受内联内容并登记。公共挂起结果和限定的受信步骤按[来源表](../platform/contracts/README.md#ref-classes)标注。首次调用不能依赖自己的输出。重放可显式引用先前结果 | `dataset_ref`、`analysis_ref`、`claims_ref`、`facts_ref`、`problem_ref` |
 | `definition` | 经治理流程发布的定义或配置版本 | `source` 写登记类别。调用方通过 [`platform.list_refs`](../platform/contracts/README.md#platform-tools) 按类别发现获准版本 | `requirement_ref`、`method_ref`、`template_ref`、`solver_ref`、`route_ref` |
 | `authorization` | 授权、批准、许可或交付意图 | 只由受信步骤在托管运行中取得。模型和宿主不能填写。需要它的工具 `mode` 必为 `managed` | `intent_ref`、`approval_ref`、`permit_ref` |
 | `context` | 调用上下文已有的标识 | 服务端从受信上下文取得或核对 | `run_id`、`operation_id` |
@@ -219,7 +219,7 @@ v0.3 的领域分工、确定性计算下沉和引用追溯可以保留。需要
 ## 修订后要通过的核对
 
 1. 十二份领域目录和平台目录符合 `catalog.schema.json` v0.2，所有示例通过各自的输入输出结构。
-2. 每个引用类输入字段都在 `refs` 中声明。`result` 类的来源工具确实在输出中返回该字段。`authorization` 类只出现在 `managed` 工具。
+2. 每个引用类输入字段都在 `refs` 中声明。`result` 类逐项核对上游输出、内联字段或受限的协议与内部来源。`authorization` 类只出现在 `managed` 工具。
 3. 工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。
 4. 所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。
 5. Markdown 相对链接与锚点无断链。
@@ -237,7 +237,7 @@ v0.3 的领域分工、确定性计算下沉和引用追溯可以保留。需要
 | A1 | 事件订阅登记规则 | 对 [P2](#protocol) 的补充。订阅方一律写处理模块编号，登记在生产方目录的 `events[].consumers`。订阅方所在服务的契约页或平台模块的能力页必须有“订阅的事件”表，必备项为事件类型、来自、处理模块、处理动作、幂等依据、处理失败与回报、继续发出的事件。两处双向一致，核对不过不得合入。没有落到本模块表或状态的处理动作就不登记订阅，审计事实只经 `AppendAudit` 追加。处理不得同步回调生产方，经 CP06 的失效传播按根事件与目标去重，`chain_depth` 上限 16。全平台 42 个事件类型，189 条订阅关系。对外动作只经托管流程，事故的开启、升级与提醒只由 CP03 订阅 | [订阅登记规则](../platform/contracts/README.md#subscription-rules) · [事件总表](../platform/contracts/README.md#event-table) · 各服务契约页与各 CP 能力页的 `#subscriptions` |
 | A2 | `ApplyErasure` 各域实现模块 | 对 [O12](#owners) 的补充。入口是事件 `platform.erasure.requested`，实现模块即该事件的订阅方：DATA-05、SEMANTIC-01、RUL-04、PROCESSING-05、ANA-06、VIS-06、KNOW-06、QUALITY-06、MON-06、DEC-06、ACT-06、MEM-06。平台侧 CP08 处置评测样本，CP07 对审计事实回报 `RETAINED`。各模块能力页写明删什么、保留什么、怎样回报和下游派生如何失效。跨域派生对象只由 CP06 沿依赖边展开，实现模块不直接通知下游服务 | [各域的实现模块](../platform/capabilities/lineage.md#erasure-modules) · 各模块能力页的 `#erasure` |
 | A3 | 类别对应表与可发现性 | 对 [R3](#closure) 的补充。`action.template` 的对应表是独立的 `action_template_version`，由 ACT-01 写入。`platform.audience` 与 `platform.access_policy` 的对应表是 CP02 授权判定组的 `cp_audience_version` 与 `cp_access_policy_version`，内容状态归 CP02，生效状态归 CP01。可发现性分三档并登记在 `cp_kind`。“是”只返回调用者当前用途获准的 `ACTIVE` 版本。“受限”另外只返回调用者有权使用的条目且不暴露成员明细。“否”为纯内部类别 | [可发现性规则](../platform/capabilities/registry.md#discoverability) · [受众与访问策略表](../platform/capabilities/authorization.md#definition-tables) · [交付模板表](../services/action/data-model.md#table-action-template-version) |
-| A4 | 引用来源写法 | 对 [R1](#closure) 的补充。`result` 类来源写 `工具名#字段`，重放类自引用同样写明字段，唯一来源不能是工具自身。契约检查按来源工具的输出结构核对该字段确实存在 | [引用类别](../platform/contracts/README.md#ref-classes)、[统一契约](../engineering/contracts.md) |
+| A4 | 引用来源写法 | 对 [R1](#closure) 的补充。`result` 类来源写 `工具名#字段`，重放类自引用同样写明字段，首次调用不能依赖自己的输出。重放可显式引用先前结果。工具来源按输出结构核对，公共结果和受信步骤按来源表逐项核对 | [引用类别](../platform/contracts/README.md#ref-classes)、[统一契约](../engineering/contracts.md) |
 | A5 | Skill、具名流程与专家模板登记 | 对 [C5](#control)、[G9](#product) 的补充。三者各有一张登记表，类别为 `platform.skill`、`platform.workflow`、`platform.expert_template`。引用写 `名称@主版本`，由 CP01 生效绑定解析到精确版本。流程必须列出 `template_ref` 与 `skill_refs`，并与模板登记双向一致 | [Skill 登记表](../skills/README.md#registry)、[具名流程登记表](../engineering/workflow.md#registry)、[模板登记](../agents/README.md#templates) |
 | A6 | 独立控制量、已确认范围与单期汇总 | 对 [R2](#closure) 的补充。`data.query` 按控制量用途的取数模板返回源表控制总量 `controls_ref`，质量服务按来源类别和 CP06 依赖边判断独立性。`action.get_task_status` 返回 `confirmed_scope_ref`。`analytics.trend` v2 支持无基期的单期汇总，取代内部步骤 `summarize` | [数据契约](../services/data/contracts/README.md#source-controls)、[质量契约](../services/quality/capabilities/reconciliation.md#independence)、[交付契约](../services/action/capabilities/reconciliation.md#confirmed-scope)、[分析契约](../services/analytics/contracts/README.md#trend-single) |
 | A7 | 批准撤销不设事件 | 对 [C6](#control) 的补充。批准撤销不进入事件目录。批准只在占用时生效，执行入口每次经 `CheckApproval` 向审批占用账和审批系统核对现行状态，撤销后的占用一律被拒。已占用并提交的操作不因撤销而回滚，按交付服务的补救流程处理 | [CP02 审批占用](../platform/capabilities/authorization.md) |
@@ -262,4 +262,3 @@ v0.3 的领域分工、确定性计算下沉和引用追溯可以保留。需要
 | D10 | 面向 FDE 的产品面 | 产品必须提供领域包工具链（校验、差异、预演、发布、回退）、管理接口与处置台、诊断与运行观测、交付文档和产品需求回流渠道。这些是产品范围，纳入产品路线图和产品验收 |
 
 面向 FDE 的设计见[交付与领域包](../delivery/README.md)。
-

@@ -325,6 +325,7 @@ P1 v1 · 算 · [DATA-04 文件读取与受限探查](../capabilities/file-reade
 | `DiscardDataset` | 数据负责人 | 废弃隔离中的版本 |
 | `ArchiveDataset` | 数据负责人 | 归档到期或不再使用的版本 |
 | `RegisterQueryTemplate`、`RegisterParseProfile` | 数仓负责人 | 提交取数模板或解析契约的新版本并送审。激活与退役在 CP01 登记 |
+| `SubmitAssetDefinition` | 获准作者提交，数据负责人评审，连接范围另经安全负责人核对 | DATA-01 接收 `data.source` 或 `data.asset` 候选定义，检查来源归属、版本、字段契约和凭据引用。支持[提交前预演](../../../delivery/README.md#preview)。只登记元数据，不代替实际读取授权 |
 | `ApplyErasure` | 平台治理流程，经 CP06 分发 | 内部接口，由 DATA-05 实现，不由人直接调用。按 `erasure_ref` 处置本域的数据集版本及副本、结果页、快照清单和域内血缘边。受保留义务约束的对象回报 `RETAINED`。本服务不自行受理跨域删除，逐项回报 `DONE`、`RETAINED` 或 `PENDING`（[O12](../../../architecture/revision-v0.4.md#owners)）。见 [DATA-05 的本域执行](../capabilities/dataset.md#erasure) |
 
 <a id="skills"></a>

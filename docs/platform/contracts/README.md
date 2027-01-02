@@ -44,24 +44,33 @@
 
 <a id="ref-classes"></a>
 
-**每个引用字段归入四类之一。** 契约里凡以 `_ref`、`_refs`、`_id` 结尾的输入字段，都要在工具的 `refs` 中声明类别和来源。没有声明或来源不存在时，契约检查失败。`idempotency_key` 不是引用。
+**每个引用字段归入四类之一。** 契约里凡以 `_ref`、`_refs`、`_id`、`_ids` 结尾的输入字段，都要在工具的 `refs` 中声明类别和来源。没有声明或来源不存在时，契约检查失败。`idempotency_key` 不是引用。递归检查所有可达输入分支，按路径登记，例如 `problem.response.analysis_ref` 和 `steps[].proof_ref`。数组逐项验，字段同名不继承其他路径的声明。
 
 | 类别 | 含义 | `source` 怎么写 | 谁能填写 |
 | --- | --- | --- | --- |
 | `result` | 某次操作产生的结果 | 产生它的公开工具名，多个来源用逗号分隔。来源输出的字段与本字段不同名时写作 `工具名#字段`。或写 `inline:<字段>`，表示本工具接受内联内容并登记 | 调用方转交上一步输出。内联与引用两种写法互斥 |
 | `definition` | 经治理流程发布的定义或配置版本 | 登记类别，写作 `主人服务.类别`，例如 `requirement_ref` 的来源是 `quality.requirement` | 调用方用 [`platform.list_refs`](#platform-tools) 按类别发现获准版本后填写 |
 | `authorization` | 授权、批准、许可或交付意图 | 签发方标识，只能取下表登记的值 | 只由受信步骤在托管运行中取得。模型和宿主不能填写。工具 `mode` 必为 `managed` |
-| `context` | 调用上下文已有的标识 | `context` | 服务端从受信上下文取得或核对，与调用方填写的值不一致时拒绝 |
+| `context` | 上下文标识或仅在当前对象内有效的键 | 指明核对范围与依据 | 服务端从受信上下文取得或核对，不符时拒绝。`claims[].claim_id` 仅在同一论断集内唯一，不能拿它查外部对象 |
 
-**`result` 类来源的三条写法规则。**
+**`result` 类来源的写法。**
 
 | 情形 | 写法 | 例子 |
 | --- | --- | --- |
 | 来源工具的输出里有同名字段，或只差单复数 | 只写工具名 | `dataset_ref` 的来源写 `data.query`。`quality_refs` 可取自输出 `quality_ref` |
 | 本字段名表示角色，来源工具输出的是另一个字段 | `工具名#字段`，字段须确在该工具的输出结构里，含嵌套字段 | `comparison_ref` 写 `analytics.trend#analysis_ref`。`subject_set_ref` 写 `data.query#dataset_ref`。`comparator_scenario_ref` 写 `decision.simulate#scenario_refs` |
 | 重放或续作，引用本工具此前一次调用的输出 | 同样写 `工具名#字段` | `original_evaluation_ref` 写 `rule.evaluate#evaluation_ref` |
+| 工具挂起，尚无领域结果 | `protocol:PendingResult#task_ref`，只允许 [`PendingResult`](protocol.schema.json) 中的这个字段 | `platform.get_task`、`platform.cancel_task` 可用。另一个合法来源是 P1 的 `platform.submit_task` |
+| 受信步骤已有结果 | `internal:模块.步骤#字段`，只承认下表列出的来源 | 只沿受审流程或受信事件移交。模型不能指定生产步骤或假造内部记录 |
 
-**唯一来源不能是工具自身。** 只写本工具名而没有其他来源，等于没有生产者，契约检查失败。重放类自引用必须写成 `工具名#字段`，指明取自此前哪一个输出字段。除此之外至少要有一个其他公开工具或 `inline:<字段>` 作来源。检查器对每个来源核对工具存在、所指字段在输出结构中存在。
+**受信结果来源的范围。** 这两个步骤已经出现在[场景文件](../../scenarios/README.md#modes)里。登记它们不新增 MCP 工具，也不开放内部接口。
+
+| 步骤 | 允许字段与用途 | 运行时必须核对 |
+| --- | --- | --- |
+| `RUL-03.BindFacts` | `facts_ref` 交 `rule.evaluate`，如支付 P14、投放 C13 | 当前输入契约、主体与时点。正式重验必须读取本次事实，禁止挪用计划试算包 |
+| `MON-04.AdvanceIncident` | `alert_ref` 供论断和成品复核，`event_id` 供工单，如缺货 S17 | 事故版本、已发生事件、订阅匹配与本次授权。事件不能充当意图或批准 |
+
+**首次调用必须可启动。** 普通结果不能只引用本工具。仅在重放分支必填的字段可显式指向本工具前次输出，例如 `rule.evaluate#evaluation_ref`。检查器要证明非重放分支无需该字段且可独立完成。禁止用本次输出满足本次前置。检查工具来源时核对具体输出字段。已登记结果跨任务使用时须提供原生产记录并重新验权，不能靠重新包装改变签发方。`result` 的来源列表只是候选范围，实际调用还须核对所选主版本、分支、业务角色和对象种类。例如规则的 `source_type=DATASET` 不能绑定到分析记录，`evidence_refs` 数组内各项也须能定位到签发它的具体字段。
 
 `authorization` 类的 `source` 只写简短的签发方标识，不写说明性长句。允许的标识如下，新增标识要先在本表登记。
 
@@ -262,7 +271,7 @@ delivery_allowed: false
 | `phase`、`operation` | 首发阶段及读、算、写、执行 | 发现权限和副作用清单独立控制。生成数据的计算也要预算和保存依据 |
 | `mode` | `autonomous` 表示获准宿主可以直接调用。`managed` 表示只能由托管任务中的受信步骤调用，不向宿主的工具发现暴露 | `read`、`compute` 和只写调用者本人范围的 `write` 为 `autonomous`。影响共享对象的 `write` 和全部 `execute` 为 `managed`，`action.get_task_status` 例外 |
 | `execution` | `sync` 必须在期限内返回结果或错误。`async_capable` 可以改为返回[挂起结果](#platform-tools) | 声明 `sync` 的工具不得自造任务号。`async_capable` 的终态结果仍按本工具的 `outputSchema` 校验 |
-| `refs` | 每个引用类输入字段的[类别与来源](#ref-classes)，可为空对象 | `result` 类的来源工具确实在输出返回该字段，不同名时按 `工具名#字段` 核对。唯一来源不能是工具自身。`authorization` 类只出现在 `managed` 工具 |
+| `refs` | 每个引用类输入字段的[类别与来源](#ref-classes)，可为空对象 | 按[来源规则](#ref-classes)逐路径核对生产者及输出字段。首次调用不能依赖自己的输出。`authorization` 类只出现在 `managed` 工具 |
 | `module`、`description` | 负责入口语义的主模块编号与简短说明 | 主模块在本领域有定义。内部可依赖多个模块，无需各拆一个工具 |
 | `inputSchema`、`outputSchema` | JSON Schema Draft 2020-12 的参数对象和正常结构化结果 | 单独验证 Schema 自身、格式、分支与实例。对象顶层拒绝未登记属性 |
 | `example.arguments`、`example.result` | 一组输入与对应结构化输出 | 核对业务约束及数值，不能把示例中的身份或引用当成真实授权 |
@@ -379,7 +388,7 @@ external_effects: []
 }
 ```
 
-返回的业务对象匹配 v1 的 `outputSchema`。已产生可核验的计算对象，尚未获得外发许可。
+以下结果对应上面的托管示例，匹配 v1 的 `outputSchema`。若按第二份上下文直调，输出不带 `run_id`。已产生可核验的计算对象，尚未获得外发许可。
 
 ```json
 {
@@ -569,9 +578,11 @@ external_effects: []
 
 五个工具都是 `autonomous` 和 `sync`，三个 `write` 工具必填 `idempotency_key`。它们同样逐次鉴权。任务不存在、不属于调用者或调用者无权查看时，一律返回 `ACCESS_DENIED`。
 
+`platform.submit_task.inputs` 是按具名流程选择的业务参数。CP03 必须先核对调用方获准的流程与精确版本，再按该版本的封闭输入结构及引用绑定逐项检查，不能只通过平台外层的对象检查就受理。未声明字段、身份覆盖、内嵌审批凭据或错误来源均拒绝。`platform.resolve_task` 的选择限同一任务、等待项和修订列出的可选集合，人工处置依据另核原始凭证。两条入口都不能直接改变目标系统的事实。
+
 **发现定义版本**　`platform.list_refs` 必填 `kind`，也就是 CP01 的登记类别。`definition` 类引用的 `source` 写的就是它，两处必须逐字相同。类别写作 `主人服务.类别`，例如 `semantic.metric`、`quality.requirement`、`analytics.method`、`visualization.template`、`decision.solver`、`data.query_template`、`platform.workflow`，清单见 [CP01 的登记类别](../capabilities/registry.md#kinds)。可选过滤有目标工具 `for_tool`、关键词 `query` 和业务时点 `effective_at`。分页用 `limit` 与 `cursor`。返回项只含调用者在当前用途下获准选择的版本，缺省只列 `ACTIVE`。列表可见不等于调用一定放行，调用时仍按当次上下文鉴权。
 
-**挂起结果**　`async_capable` 的工具在期限内拿不到领域结果时，返回下面的 `PendingResult`，结构见[内部交换结构](protocol.schema.json)。适配器对这类工具按“本工具 `outputSchema` 或 `PendingResult`”二选一校验，各目录不在 `outputSchema` 里重复声明它。
+**挂起结果**　`async_capable` 的工具在挂起路径已启用、同步等待窗口将结束且原总期限和预算仍允许执行时，可返回下面的 `PendingResult`，结构见[内部交换结构](protocol.schema.json)。适配器对这类工具按“本工具 `outputSchema` 或 `PendingResult`”二选一校验，各目录不在 `outputSchema` 里重复声明它。
 
 ```json
 {
@@ -583,9 +594,9 @@ external_effects: []
 }
 ```
 
-1. `task_ref` 由 CP03 签发，绑定原调用的主体、用途、工具版本和规范化入参摘要。相同入参的重复调用返回同一 `task_ref`，不重复提交后端。
+1. `task_ref` 由 CP03 签发，绑定租户、主体、授权范围、用途、工具修订、有效输入版本和规范化入参摘要。同一次请求在有效重试范围内重放时返回同一 `task_ref`，不重复提交后端。相同文字的独立查询须重定数据时点并验权。已过期、跨主体或换快照的请求不能仅凭参数摘要命中旧任务。
 2. 调用方在 `poll_after` 之后调用 `platform.get_task`。早于该时刻的查询仍可回答，但可能被限流。
-3. 终态为 `SUCCEEDED` 时，`result.content` 是原工具的领域结果，服务端已按 `result.tool` 指明的工具与主版本的 `outputSchema` 校验。调用方应按同一结构再校验一次。`result_refs` 列出其中可直接传给下一步的结果引用。
+3. `kind=OPERATION` 且终态为 `SUCCEEDED` 时，`result.content` 是原工具的领域结果，服务端已按 `result.tool` 指明的工具与主版本的 `outputSchema` 校验。外层 `tool`、内层 `result.tool` 与原任务签发记录必须一致，调用方按原绑定再验。`WORKFLOW` 按流程约定返回获准结果引用。`result_refs` 列出其中可直接传给下一步的结果引用。
 4. 终态为 `FAILED` 或 `BLOCKED` 时，`failure` 携带与同步调用相同的错误码。`PARTIAL` 另给 `incomplete_items`。
 5. 结果在留存期内可重复读取。到期后返回 `REFERENCE_EXPIRED`，已登记的结果引用按各自主人的规则继续有效或失效。
 
@@ -723,7 +734,7 @@ external_effects: []
 ## 用同一套门槛验收服务
 
 1. **静态目录**　用 [catalog.schema.json](catalog.schema.json) 校验 12 份领域目录和平台目录，核对所属服务、主模块、唯一名称与版本、阶段、操作类别、执行模式。领域目录按本次基线应有 19、36、21 个首次出现的名称，按版本为 19、37、21 组。平台目录另有 5 个工具，P0 三个，P1 两个。
-2. **引用与错误码**　每个引用类输入字段都在 `refs` 中声明。`result` 类的来源工具确实在输出返回该字段，`authorization` 类只出现在 `managed` 工具。工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。
+2. **引用与错误码**　每个引用类输入字段都在 `refs` 中声明。`result` 类逐项按[来源表](#ref-classes)核对，`authorization` 类只出现在 `managed` 工具。工具 `errors` 中的每个码都能在本服务或共享主人的 `error_catalog` 找到，不含通用码和已合并的旧码。所有 `write` 与 `execute` 工具的输入必填 `idempotency_key`。
 3. **结构测试**　对每个输入和输出分别执行 Draft 2020-12 元模式检查及实例验证，启用日期等 `format` 检查。部分验证库将 `format` 仅作注解，或缺少 `date-time` 扩展。启动校验前先用不存在的日期和缺时区偏移的时间戳验证拒绝能力。正则只限制时间戳外形，日历合法性、偏移和时区的对应关系仍需独立校验。示例应通过。删除每个必填字段、加入未知属性、伪造入口身份、错用类型和不合条件的分支应失败。
 4. **内部协议**　对照 [protocol.schema.json](protocol.schema.json) 单独核实上下文、使用决定、工具失败、挂起结果、等待、[领域事件](../capabilities/events.md#schedule)及[控制端口](#ports)的请求与响应。类型正确之后仍要验证实际签发者、期限、撤权和依赖。
 5. **语义测试**　基准日与当期互换、引用跨租户、不同口径混用、缺一个门店、无分母、同键不同内容等，可能结构完全合法，应被服务端规则、权限或质量检查阻止。

@@ -155,7 +155,7 @@ contracts/
 | --- | --- | --- | --- |
 | `mode` | `autonomous` 生成公开路由。`managed` 只生成受信内部路由，不进入对外 OpenAPI | `autonomous` 且获准才进入 `tools/list`。`managed` 不向工具发现暴露，直接 `tools/call` 按 `ACCESS_DENIED` 拒绝 | 两种模式都可以被已编译的受信步骤调用 |
 | `execution` | `sync` 在期限内返回 200 与结果，或返回错误。`async_capable` 可返回 202 与挂起结果 | 输出结构投影为“领域结果或挂起结果”二选一。挂起时 `isError` 为 false | CP03 记步骤等待，不另建任务 |
-| `refs` | 不改变请求结构。写入 OpenAPI 扩展 `x-hi-refs`，供客户端和编译器读取 | 写入工具定义的 `_meta`。客户端不读也不影响服务端校验 | 编译器据此检查每个引用的来源，见[引用绑定](#bindings) |
+| `refs` | 不改变请求结构。公开部分写入 OpenAPI 扩展 `x-hi-refs`，供客户端和编译器读取 | 公开部分写入工具定义的 `_meta`。客户端不读也不影响服务端校验 | 编译器据此检查每个引用的来源，见[引用绑定](#bindings) |
 | `revision` | OpenAPI 扩展 `x-hi-revision`，响应头 `Hi-Contract-Revision` | 工具 `_meta`。工具名不带主版本和修订 | 发布清单固定精确修订 |
 | `error_catalog` | 通用码按[逐码映射](#errors)。领域码统一为 422，正文带 `code` | `isError: true`，`ToolFailure.code` 为通用码或领域码 | 记为步骤失败原因，由流程的失败处理决定 |
 | `events` | 不生成路由 | 不生成工具 | 生成 `contracts/events/` 条目与消费方类型，经 CP04 投递 |
@@ -164,13 +164,15 @@ contracts/
 
 ### 长操作的挂起结果
 
+**按绑定生成对外结构。** 领域目录只保存最终业务输出。M0 及未启用挂起的绑定只发布该结构。M1 起，只有原工具允许挂起、CP03 可用、调用方能查询和取消、宿主能识别两种结果时才开放异步路径。HTTP 同步成功用 200，挂起用 202 和 [`PendingResult`](../platform/contracts/README.md#platform-tools)。MCP 在 `outputSchema` 的对象根下用 `oneOf` 包含原业务输出与同一公共挂起结构，解析本地定义引用后发布。两分支不得重叠。`platform.submit_task` 本身同步返回流程受理回执，业务状态为 `PENDING` 时也按自己的结构校验。
+
 工具声明 `execution: async_capable` 时，可以不返回领域结果，改为返回公共的挂起结果（[M3](../architecture/revision-v0.4.md#modes)）。
 
 ```json
-{"status": "PENDING", "task_ref": "task_east_channel_01", "poll_after": "2026-07-08T09:03:00+08:00"}
+{"schema_version": 1, "status": "PENDING", "task_ref": "task_east_channel_01", "poll_after": "2026-07-08T09:03:00+08:00"}
 ```
 
-调用方用 `platform.get_task` 查询状态、等待原因和结果引用。终态结果仍按该工具的 `outputSchema` 校验，出错时仍是同一套错误码。带相同 `idempotency_key` 或相同规范化输入的重试返回同一个 `task_ref`，不另起执行。声明为 `sync` 的工具必须在期限内返回结果或错误，不能返回挂起。P0 的任务记录只覆盖单个操作，不含多步流程。
+调用方用 `platform.get_task` 查询状态、等待原因和结果引用。终态结果仍按该工具的 `outputSchema` 校验，出错时仍是同一套错误码。仅[同次请求的合法重试](../platform/contracts/README.md#platform-tools)复用 `task_ref`。声明为 `sync` 的工具必须在期限内返回结果或错误，不能返回挂起。P0 的任务记录只覆盖单个操作，不含多步流程。
 
 ### 五个平台工具
 
@@ -193,16 +195,16 @@ contracts/
 
 ## 跨操作引用按业务角色绑定
 
-把上一步与下一步的同名字段直接连接，可能既通过 JSON Schema，又把错误对象交给服务。契约里凡以 `_ref`、`_refs`、`_id` 结尾的输入字段，都在工具的 `refs` 中声明**类别和来源**。这是编译检查的唯一机器依据（[R1](../architecture/revision-v0.4.md#closure)、[E5](../architecture/revision-v0.4.md#engineering)）。没有声明或来源不存在时，契约检查失败。按[原始契约](../platform/contracts/README.md#contracts)解释字段。操作的 `semantics.md` 和已审[流程绑定](workflow.md#compiler)只补充可用分支、取值路径、关联要求和缺项处理，不能另立来源。不给传输对象加类型标签或平台私有字段。
+把上一步与下一步的同名字段直接连接，可能既通过 JSON Schema，又把错误对象交给服务。契约里凡以 `_ref`、`_refs`、`_id`、`_ids` 结尾的输入字段，都在工具的 `refs` 中声明**类别和来源**。这是编译检查的唯一机器依据（[R1](../architecture/revision-v0.4.md#closure)、[E5](../architecture/revision-v0.4.md#engineering)）。没有声明或来源不存在时，契约检查失败。按[原始契约](../platform/contracts/README.md#contracts)解释字段。操作的 `semantics.md` 和已审[流程绑定](workflow.md#compiler)只补充可用分支、取值路径、关联要求和缺项处理，不能另立来源。不给传输对象加类型标签或平台私有字段。
 
 | 类别 | `source` 的写法 | 契约检查 | 谁能填写 |
 | --- | --- | --- | --- |
-| `result` | 产生它的公开工具名，多个用逗号分隔。来源输出字段与本字段不同名时写 `工具名#字段`。或 `inline:<字段>` | 来源工具的输出确实返回该字段，写了 `#字段` 时核对所指字段。唯一来源不能是工具自身。内联字段存在且与引用互斥 | 调用方传上游输出，或首次提交内联内容由服务端登记 |
-| `definition` | 登记类别 | 类别已在 CP01 登记，所属服务的数据模型有对应版本对象 | 调用方用 `platform.list_refs` 按类别选获准版本 |
+| `result` | 产生它的公开工具名，多个用逗号分隔。来源输出字段与本字段不同名时写 `工具名#字段`。或 `inline:<字段>`、[列明的公共结果与受信步骤](../platform/contracts/README.md#ref-classes) | 来源工具的输出确实返回该字段，写了 `#字段` 时核对所指字段。唯一来源不能是工具自身。内联字段存在且与引用互斥 | 调用方传上游输出，或首次提交内联内容由服务端登记 |
+| `definition` | 登记类别 | 类别已在 CP01 登记，所属服务的数据模型有对应版本对象。业务选择按 [CP01 的受限规则](../platform/capabilities/registry.md#discoverability)解析 | 调用方用 `platform.list_refs` 按类别选获准版本 |
 | `authorization` | 受信步骤 | 所在工具的 `mode` 必为 `managed` | 只有托管运行中的受信步骤。模型和宿主不能填写 |
 | `context` | 受信上下文 | 不要求上游步骤 | 服务端取得或核对 |
 
-**角色化字段与重放。** 字段名表示角色时，来源要指到实际输出字段。例如 `analytics.retention.cohort_dataset_ref` 写 `data.query#dataset_ref`，`visualization.create_table.totals_source_ref` 写 `analytics.trend#analysis_ref`。重放类自引用也用同一写法，例如 `rule.evaluate.original_evaluation_ref` 写 `rule.evaluate#evaluation_ref`。只写本工具名而没有其他来源时检查失败，因为它等于没有生产者。完整规则见[引用类别](../platform/contracts/README.md#ref-classes)。
+**角色化字段与重放。** 字段名表示角色时，来源要指到实际输出字段。例如 `analytics.retention.cohort_dataset_ref` 写 `data.query#dataset_ref`，`visualization.create_table.totals_source_ref` 写 `analytics.trend#analysis_ref`。重放类自引用也用同一写法，例如 `rule.evaluate.original_evaluation_ref` 写 `rule.evaluate#evaluation_ref`。重放专用字段必须在正常分支禁传，并从此前一次合格调用的输出绑定。首次调用若依赖本次输出，编译失败。完整规则见[引用类别](../platform/contracts/README.md#ref-classes)。
 
 下表是几处同名或近似字段最容易接错的地方。`refs` 管来源，服务端仍要核对业务前提。
 
@@ -222,7 +224,7 @@ contracts/
 | `memory.track_outcome.receipt_refs` | 逐项收集经 ACT-05 核实的 `receipt_ref`，关联操作和实际生效范围 | `ACCEPTED` 不能证明生效。缺分项时只记录能证实的范围，不能替整批结案 |
 | `memory.save_verified_case.review_ref` | C19 的复盘 `outcome_ref` 经 C20 核准派生，另验 `verification_ref` 和脱敏摘要 | `analytics.text_topics.review_ref` 是主题复核。保存成功仍是候选，不能当作 `knowledge.publish_case` 的批准 |
 
-**编译时**　以 `refs` 为依据，逐分支检查每个必填引用输入有且仅有一个确定来源。`result` 类要求来源工具出现在同一分支的上游步骤且其输出含该字段，或本步骤提供了对应的内联字段。`definition` 类要求登记类别存在，且发布清单固定了精确版本。`authorization` 类只能出现在 `managed` 工具，并由受信步骤的产出提供。`context` 类不要求上游步骤。可选字段、空值、数组元素、条件必填和分支互斥按对应路径判断。某个字段只在成功分支出现时，要有分支守卫或明确的缺项出口。不能递归用本操作的响应满足自己的前置。内联登记是例外，它在本次调用内由服务端完成。
+**编译时**　以 `refs` 为依据，逐分支检查每个引用输入，包括嵌套对象与数组中的每项，各有一个确定来源。`result` 要求上游产出、可核验的已登记输入、合法内联或明确声明的受信来源。跨运行输入必须能追溯到允许的生产字段。`PendingResult` 只满足任务引用，`get_task` 成功后才按原工具的输出解析 `result.content`。`definition` 类要求登记类别存在，静态依赖固定精确版本，允许运行时选择的参数限定类别和范围，在使用前锁定具体版本。`authorization` 类只能出现在 `managed` 工具，并由受信步骤的产出提供。`context` 类不要求上游步骤。可选字段、空值、数组元素、条件必填和分支互斥按对应路径判断。某个字段只在成功分支出现时，要有分支守卫或明确的缺项出口。不能递归用本操作的响应满足自己的前置。内联登记是例外，它在本次调用内由服务端完成。
 
 **运行时**　解析引用要核对租户、签发服务、对象种类与版本、真实上游关系、用途、权限、时点及撤销状态。引用前缀仅供人阅读。签发服务负责解释对象，CP06 只提供受限定位，CP02 核本次使用。错误种类或同类型错版本拒绝，缺少仍可补齐的证据由托管流程等待。恢复时重验，禁止沿用旧的通过结论。
 
@@ -635,7 +637,7 @@ CP03 受信流程      先定共同业务范围和两个分支，分配两个 st
 | 检查范围 | 工具名、输入输出的属性名、`enum` 与 `const` 的取值、`error_catalog` 的码、事件类型名与载荷属性名、`refs` 的字段名，以及[登记类别](../platform/capabilities/registry.md#kinds)名。通用 Skill 的机器名和产品原型的模板名、流程名按同一词表人工评审 |
 | 不检查 | `example`、`description`、`meaning` 等说明文字，示例领域包和企业领域包里的任何内容。行业内容只能出现在这些位置 |
 | 词表初版 | `campaign`、`coupon`、`refund`、`paid`、`payment`、`visitor`、`sku`、`store`、`shop`、`stock`、`inventory`、`cart`、`checkout`、`merchant`、`promo`、`retail`、`discount`、`purchase`、`buyer`、`seller`、`goods`、`shipment`、`gmv`，以及作为销售渠道含义的 `channel` |
-| 通用词，不算命中 | `order` 与 `order_by` 指排序。`warehouse` 指数据仓库这一来源类型。`item`、`member` 指清单项和维度成员。`user` 指系统用户。交付目标统一用 `target`，不用 `channel` |
+| 通用词，不算命中 | `order` 与 `order_by` 指排序。`warehouse` 指数据仓库。只在数据源类型枚举中，完整值 `file_store` 表示文件存储，不能据此放过 `store_id`。`item`、`member` 指清单项和维度成员。`user` 指系统用户。交付目标统一用 `target`，不用 `channel` |
 | 维护人 | 词表由 RDE 的契约维护人维护，随产品版本发布。[第二示例领域包](../roadmap/README.md#W23)回放中发现的行业假设逐条补进词表 |
 | 已改名的残留 | `incremental_vs_no_campaign` 改为 `incremental_vs_no_intervention`。`FIRST_PAYMENT_UNKNOWN` 改为 `FIRST_EVENT_UNKNOWN`。`rule.evaluate` 与 `rule.match` 入参的 `campaign` 改为 `program`。`knowledge.get_event_history` 输出里 `scope` 的 `channel`、`client` 改为通用的 `dimension_members`，键是企业登记的维度名 |
 

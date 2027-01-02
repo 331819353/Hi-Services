@@ -70,6 +70,12 @@ tools:
     refs:
       dataset_ref: {class: result, source: "data.query, data.read_file, processing.transform, processing.aggregate, processing.join, processing.pivot, processing.create_dataset, processing.run_python"}
       spec_ref: {class: definition, source: "processing.spec"}
+      steps[].parse_profile_ref: {class: definition, source: "data.parse_profile"}
+      steps[].predicate_ref: {class: definition, source: "processing.predicate"}
+      steps[].formula_ref: {class: definition, source: "processing.formula"}
+      steps[].policy_ref: {class: definition, source: "processing.missing_policy"}
+      steps[].proof_ref: {class: result, source: "data.query#controls_ref, processing.transform#controls_ref, processing.aggregate#controls_ref, processing.join#controls_ref, processing.pivot#controls_ref, processing.run_python#controls_ref"}
+      steps[].retention_rule_ref: {class: definition, source: "processing.retention_rule"}
     inputSchema:
       type: object
       additionalProperties: false

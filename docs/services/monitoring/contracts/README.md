@@ -160,6 +160,7 @@ P2 v1 · 算 · [MON-03 检测与分级](../capabilities/detection.md) · [工�
 | 接口 | 调用方 | 作用与状态迁移 |
 | --- | --- | --- |
 | `SubmitDefinition` | 监控负责人 | 提交定义候选并取得 `definition_ref`。内容状态 `DRAFT`，送审后 `IN_REVIEW`，企业审批通过后 `APPROVED` |
+| `SubmitDefinition` 的检测配置与路由分支 | 获准作者提交，监控负责人评审，路由另经安全负责人核对 | 按类别分别交 MON-03、MON-05 校验 `monitoring.detector` 参数与 `monitoring.route` 允许的目标、模板和受众。支持[提交前预演](../../../delivery/README.md#preview)。发布仅使配置可选，不创建监控、订阅或发送通知 |
 | `ActivateMonitor`、`ActivateSubscription` | 监控负责人 | 请求 CP01 按批准把 `APPROVED` 的版本激活为 `ACTIVE`，发布 `monitoring.definition.changed` 或 `monitoring.subscription.changed` |
 | `PauseSubscription`、`ResumeSubscription`、`RevokeSubscription` | 订阅负责人 | 暂停只阻止通知，监控继续。撤销后生效状态为 `REVOKED` |
 | `AcknowledgeIncident` | 获授权的值班处理人 | `OPEN → ACKNOWLEDGED`。以服务端提交时间为接手时间 |

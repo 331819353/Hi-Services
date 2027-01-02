@@ -30,7 +30,6 @@ profiles:
     task_ref: task_paid_monitor_42
     trigger: schedule
   report:
-    run_id: run_paid_report_42
     template_ref: daily-report@1
     purpose: operations_review
     limit: 制作和复核日报及独立正文
@@ -45,13 +44,11 @@ profiles:
     task_ref: task_paid_delivery_01
     trigger: submit_task
   receipt:
-    run_id: run_paid_receipt_01
     template_ref: receipt-review@1
     purpose: operations_review
     limit: 只核对原业务动作
     mode: autonomous
   research:
-    run_id: run_paid_context_01
     template_ref: knowledge-assistant@1
     purpose: operations_review
     limit: 事后线索检索，不改已经送达的日报
@@ -1100,7 +1097,6 @@ steps:
     arguments:
       operation_id: op_paid_report_01
     result:
-      run_id: run_paid_receipt_01
       operation_id: op_paid_report_01
       status: SUCCEEDED
       effect: DELIVERED_TO_APPROVED_CHAT

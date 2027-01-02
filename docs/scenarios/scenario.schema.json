@@ -18,7 +18,7 @@
       "propertyNames": {"pattern": "^[a-z_]+$"},
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
-        "required": ["run_id", "template_ref", "purpose", "limit", "mode"],
+        "required": ["template_ref", "purpose", "limit", "mode"],
         "properties": {
           "run_id": {"$ref": "#/$defs/ref"},
           "template_ref": {"description": "专家组合页登记的模板标识。", "$ref": "#/$defs/ref"},
@@ -36,8 +36,8 @@
           }
         },
         "if": {"properties": {"mode": {"const": "managed"}}, "required": ["mode"]},
-        "then": {"required": ["workflow_ref", "task_ref", "trigger"]},
-        "else": {"properties": {"workflow_ref": false, "task_ref": false, "trigger": false}}
+        "then": {"required": ["run_id", "workflow_ref", "task_ref", "trigger"]},
+        "else": {"properties": {"run_id": false, "workflow_ref": false, "task_ref": false, "trigger": false}}
       }
     },
     "cuts": {

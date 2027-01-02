@@ -150,7 +150,6 @@ tools:
         for_tool: &toolName {type: string, pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$', maxLength: 96}
         query: {type: string, minLength: 1, maxLength: 256, pattern: '\S'}
         effective_at: *clock
-        include_retired: {type: boolean}
         limit: &limit {type: integer, minimum: 1, maximum: 100}
         cursor: &cursor {type: string, minLength: 1, maxLength: 1024}
     outputSchema:
@@ -208,7 +207,7 @@ tools:
     module: CP03
     description: 查询任务或挂起操作的状态、等待原因和终态结果。终态结果按原工具的输出结构校验后放入 result.content
     refs:
-      task_ref: {class: result, source: platform.submit_task}
+      task_ref: {class: result, source: "protocol:PendingResult#task_ref, platform.submit_task"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -295,8 +294,19 @@ tools:
         result:
           tool: data.query@1
           content:
+            query_ref: q_stock_groups_08
+            execution_id: exec_stock_08
             dataset_ref: ds_stock_by_group@1
-            snapshot_ref: snap_stock_0608
+            snapshot_ref: snap_stock_08
+            actual_batch: stock_close_20260609
+            grain: [business_date, store_group]
+            columns: [business_date, store_group, stockout_pairs, eligible_pairs]
+            row_count: 4
+            complete: true
+            state: READY
+            quality_refs: []
+            scanned_bytes: 16384
+            expires_at: "2026-06-10T08:50:00+08:00"
     errors: []
 
   - name: platform.cancel_task
@@ -308,7 +318,7 @@ tools:
     module: CP03
     description: 请求取消任务或挂起操作。受理不等于已取消，已发生的外部动作不随之撤销
     refs:
-      task_ref: {class: result, source: platform.submit_task}
+      task_ref: {class: result, source: "protocol:PendingResult#task_ref, platform.submit_task"}
     inputSchema:
       type: object
       additionalProperties: false
@@ -405,6 +415,8 @@ tools:
     refs:
       task_ref: {class: result, source: platform.submit_task}
       wait_id: {class: result, source: platform.get_task}
+      resolution.selected_refs: {class: result, source: "platform.get_task#candidate_refs"}
+      resolution.evidence_refs: {class: context, source: "当前等待允许的核实材料，按任务、等待项、处置权限和原始凭证核对"}
     inputSchema:
       type: object
       additionalProperties: false

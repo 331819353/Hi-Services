@@ -8,7 +8,7 @@
 
 > **示例说明**　文中的“澄川零售”及支付、退款、领券、缺货、投放等电商内容属于[示例领域包](../delivery/README.md#pack)，只用于说明和产品验收。产品核心与行业无关，落地企业的内容由现场交付工程师（FDE）在企业领域包中定义。
 
-[服务目录](../services/README.md) · [如何联调](#read) · [执行模式](#modes) · [六步共用字段映射](../platform/capabilities/orchestration.md#binding) · [缺货与工单](#stockout) · [支付与日报](#payment) · [预算与复盘](#campaign) · [联合验收](#negative) · [如何迁移](#reuse)
+[服务目录](../services/README.md) · [如何联调](#read) · [执行模式](#modes) · [六步共用字段映射](../platform/capabilities/orchestration.md#binding) · [缺货与工单](#stockout) · [支付与日报](#payment) · [M0 同步回放](#payment-m0) · [预算与复盘](#campaign) · [联合验收](#negative) · [如何迁移](#reuse)
 
 **电商支付转化率和门店缺货率当期都是 8%，需要采取的动作却完全不同。** 先确定 8% 的分母、时间、差额及证据，再按各自的风险与目标选择政策。通用查询、复算、审批和执行能力可以相同，指标、风险和业务授权必须逐一绑定。
 
@@ -16,7 +16,7 @@
 
 **使用范围**　场景文件用于设计评审与研发联调。没有创建可运行服务、安装 Skill、注册 MCP 工具、连接企业数据或发起外部业务操作。开始试点前需确认[现网身份、数据、额度和回执条件](../roadmap/README.md#decisions)。
 
-按工程决策阅读样本，可从[门店替换口径](../engineering/deerflow.md#inventory)、[支付日报补数](../engineering/workflow.md#payment)或[投放的五个运行](../engineering/workflow.md#campaign)进入。扩展的[华东月报调用链](../engineering/contracts.md#month)单独推演，不计入三份 YAML 的调用数。
+按工程决策阅读样本，可从[门店替换口径](../engineering/deerflow.md#inventory)、[支付日报补数](../engineering/workflow.md#payment)或[投放的五段工作](../engineering/workflow.md#campaign)进入。扩展的[华东月报调用链](../engineering/contracts.md#month)单独推演，不计入三份 YAML 的调用数。
 
 <a id="read"></a>
 
@@ -32,12 +32,25 @@
 
 **编号写法**　场景步骤的字母 S、P、C 只在各自文件内标识顺序。v0.4 新增的步骤用原步号加字母后缀，例如 S07a、P21b、C11c，原有步号不变。缺货样本的步号与 Skill 编号都以 S 开头，统一写作“步骤 S06”和“Skill S01”，不写编号时不能互相替代。引用步骤时写明场景名，与 P0–P2 建设阶段和验收用例编号区分。[验收计划](../roadmap/acceptance.md)的 C01–C06 是比较类用例，不是投放步骤。
 
-1. 用[场景结构](scenario.schema.json)校验外层。读取 `profiles` 中的模拟运行、模板、目的、范围和执行模式。`template_ref` 必须是[专家组合页登记的模板标识](../agents/README.md#templates)，Skill 名不能当模板名。`environment=fixture_only` 只表示样例用途，不可用于执行真实操作。实际接入需要平台另行授权。
+1. 用[场景结构](scenario.schema.json)校验外层。读取 `profiles` 中的场景角色、模板、目的、范围和执行模式。托管角色才指定 `run_id`，直调按次留 `call_id`，跨角色的授权边界见[19 处交接](../engineering/workflow.md#campaign)。`template_ref` 必须是[专家组合页登记的模板标识](../agents/README.md#templates)，Skill 名不能当模板名。`environment=fixture_only` 只表示样例用途，不可用于执行真实操作。实际接入需要平台另行授权。
 2. `id` 在文件中唯一，`needs` 只指向已完成的前置步骤，允许存在互不依赖的分支。`at` 表示该项预期结果或检查点的时刻。跨日示例使用上海业务时区。先校验时间单调，再核对上游引用、作用范围、有效期和主体权限。
 3. `tool + version` 选择相应服务 YAML 或[平台目录](../platform/contracts/platform.yaml)的条目，分别用 `inputSchema` 验证 `arguments`、`outputSchema` 验证 `result`。只向已绑定版本的工具传递业务参数。`internal` 记录后台处理的关键事实，`module` 写明提供该接口的模块。接口只给受信流程，不能拿其输出模拟审批。
-4. 声明 `execution: async_capable` 的工具可以返回公共[挂起结果](../platform/contracts/README.md#platform-tools)。这时 `result` 按 `PendingResult` 校验，紧随其后要有一步 `platform.get_task`，它的 `result.content` 再按原工具的 `outputSchema` 校验。三份场景各有一处，分别是缺货步骤 S07–S07a、支付步骤 P18–P18a 和投放步骤 C03–C03a。
+4. 声明 `execution: async_capable` 的工具可以返回公共[挂起结果](../platform/contracts/README.md#platform-tools)。这时 `result` 按 `PendingResult` 校验，这三份样本中下一步均用 `platform.get_task` 轮询，它的 `result.content` 再按原工具的 `outputSchema` 校验。三份场景各有一处，分别是缺货步骤 S07–S07a、支付步骤 P18–P18a 和投放步骤 C03–C03a。
 5. `expect` 写明允许交付的结论。验收需要比较独立业务期望和账本事实，不能用同一个工具的输出给自己生成正确答案。跨运行依赖只移交版本化结果，接收方重验资格。
-6. 回放时先选定一条基准，再逐次改变[联合验收](#negative)的一个输入。比较哪些步骤可沿用、哪些要失效、哪些绝不能触发。模拟外部目标只在演练环境记录请求和回执。
+6. 回放前先核实下表的前置对象。回放时选定一条基准，再逐次改变[联合验收](#negative)的一个输入。比较哪些步骤可沿用、哪些要失效、哪些绝不能触发。模拟外部目标只在演练环境记录请求和回执。
+
+**文件之外的输入从哪里来。** 下表补齐三个场景里直接引用、但未展开生产步骤的 12 个结果。它们是回放准备条件。定义另按 CP01 的生效版本解析，授权和批准按当前身份取得。合成样本可以预置与真实签发记录同结构的凭据，生产调用不能接受外部补写的记录。取数均先由 `semantic.generate_query` 签发受控计划。
+
+| 场景与使用位置 | 预先准备的结果 | 谁产生，怎样核实 |
+| --- | --- | --- |
+| 支付 P01–P02、P10、P13 | `snap_paid_41`、`control_daily_visitors_42` | 两个批次分别用 `data.query` 读取分区清单和独立源控制量，见[同步路径](#payment-m0)。41 批快照不能当 42 批的基准 |
+| 支付 P04 | `mon_paid_day@1` | M2 预先按 `monitoring.create_monitor` 登记，经批准激活。检查订阅与观测范围。P0 裁剪无需监控 |
+| 缺货 S09、S12、S25–S32 | `ctrl_store_sku_08`、`ds_store_sku_scope@1`、`ds_stock_close@1` | 一次控制量模板和两份受限明细分别经 `data.query` 取得，锁定同一已核快照组。S25 核明细身份和两份键检查，按日核对 100 对，不能从缺货结果反推在售全集 |
+| 投放 C01–C02 | `qr_budget_plan_01`、`an_response_aug@1`、`an_demand_aug@1` | `quality.validate_dataset` 核计划输入。`analytics.causal_inference` 产出经核验的响应曲线，`analytics.forecast` 另给需求与容量依据。核对时点和适用域，不能把需求预测当作投入增量 |
+| 投放 C04–C05 | `ctrl_budget_grid@1` | `data.query` 按独立控制量模板读取档位全集与约束基准。`independent_grid_check@1` 是复核方法，`bounded_enumeration@1` 是被核求解器。预期 25 组，不能用求解器自己的输出生成期望值 |
+| 投放 C17–C18 | `ds_budget_aug_observed@1`、`ctrl_budget_finance_aug@1` | C16 确认实际生效后，按生效范围和八月完整窗口用 `data.query` 取两行结算实绩。另从财务控制模板取独立总额。先检查就绪、键和覆盖，再验 `7,800,000 / 8,000,000 = 97.5%`。归属人数不等于增量 |
+
+回放顺序按原 `needs`。任务轮询按挂起引用找回原工具产物，跨角色移交仍重查来源与使用许可。若预置输入缺失、错版或已失效，先按权限补取或停止，不能把列出的示例值当作证据。
 
 <a id="modes"></a>
 
@@ -64,7 +77,7 @@
 
 **Skill 引用**　场景顶层的 `skill_refs` 列出用到的全部 Skill，写法为 `机器名@主版本`。工具步骤可以用 `skill_refs` 标出指导本步的 Skill，它必须出现在场景顶层，并属于该运行模板[登记的 Skill](../agents/README.md#templates)。受信内部步骤不标 Skill。`budget-operator@1` 没有方法包，它的步骤也不标。`@1` 是主版本引用，在 [Skill 登记表](../skills/README.md#registry)登记，由 CP01 生效绑定解析到具体包版本，例如 `metric-analysis@1` 解析到 `1.1.0`。
 
-**阶段裁剪**　`cuts` 列出按建设阶段裁剪出的步骤子集。裁剪集内的步骤一律按直调执行，工具的 `phase` 不得晚于该阶段，入参不得引用只由集外步骤产生的对象。只有 `entry` 里的步骤可以有集外前置，这些前置在裁剪后由用户触发替代。目前只有[支付日报](#payment)给出 P0 裁剪。
+**阶段裁剪**　`cuts` 列出按建设阶段裁剪出的步骤子集。裁剪集内的步骤一律按直调执行，工具的 `phase` 不得晚于该阶段，入参不得引用只由集外步骤产生的对象。只有 `entry` 里的步骤可以有集外前置，这些前置在裁剪后由用户触发替代。目前只有[支付日报](#payment)给出 P0 裁剪，对应 M1。裁剪时保留模板、用途、范围和身份约束，去掉原托管触发、流程、任务及 `run_id`。每次调用独立授权并记录 `call_id`。M1 的 P18 挂起时单独取得任务引用。
 
 <a id="stockout"></a>
 
@@ -131,6 +144,21 @@ flowchart TB
 | 整体 | 1,000 / 10,000 | 800 / 10,000 | −2.0 个百分点 |
 
 贡献是单独问题的复算基准。首版日报只陈述两期合计与渠道人数变化。若读者要求各项贡献，应另外调用分解方法，核实贡献合计与残差，为包含该结论的报告另建稿件和审核记录。支付页改版的因果效果不能由上表得到。
+
+<a id="payment-m0"></a>
+
+### 同一份支付样本，M0 怎么跑
+
+[支付文件](payment.yaml)保存完整流程。M0 从 `cuts.p0` 取下列 **10 个检查点**，两次由用户发起。下面写的是回放时的输入准备和同步预期，引用值用来对照对象关系，不能直接把样例字符串当作已登记的对象。准备调用不计入原文件的步骤数。
+
+| 检查点 | 本轮如何取得输入 | 应看到什么 |
+| --- | --- | --- |
+| P01、P02 缺数即停 | 用 W01 固定的源上的分区清单作为受控取数来源。选获准模板，经 `semantic.generate_query` 和 `data.query` 读到该批已到的分区清单及 `snapshot_ref`。P01 表示 DATA-03 在数据域内核对这份实读快照，客户端不调 `ResolveRef` | 清单读完与业务分区到齐是两件事。41 批缺 B，P02 为 `BLOCK`。不生成经营结论，不等事件，不自动重试 |
+| P07–P10 用户重新发起 | 42 批到齐再生成计划并读取，P07 不依赖 P06。另按[源表控制总量](../services/data/contracts/README.md#source-controls)对相同源快照走独立的 `control_total` 模板，得到 P10、P13 所用的 `control_daily_visitors_42` | 先核实际批次、两期全分区与水位，再核四个业务键和每日 10,000 人。控制量不得从被检表反算。快照无法对齐或独立性无证据时停 |
+| P12、P13 比较与复算 | `analytics.trend@1` 按日分别合计分子和分母，质量服务用独立基准复核。入口按对象和用途检查有效结论 | 1,000/10,000 到 800/10,000。基准结果见上表。换主体、用途或数据版本必须重新判断 |
+| P17、P18 组装与冻结 | 表格使用 `calc_42` 的总计，报告内联提交论断。本次同步 P18 直接对照 P18a 的 `result.result.content`，按原工具输出结构验证 | 无轮询、无 P19。`content_check=PASS`、`evidence_check=PENDING`、`download_allowed=false`。受限验收人按[隔离组合规则](../services/visualization/capabilities/composition.md#artifact)核对，普通读者不获预览或下载权限 |
+
+M0 另测静态限额和超时，拒绝时不得返回挂起引用。M1 才按原 `cuts.p0` 跑满 12 步，核对 P18 挂起、P18a 取回和 P19 逐项复核。M2 启用具名流程时再验 P00、等待恢复、告警及已获准的交付分支。
 
 ### 同一份结果怎样被多个角色复用
 

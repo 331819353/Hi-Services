@@ -224,6 +224,7 @@ tools:
     refs:
       metric_refs: {class: definition, source: "semantic.metric"}
       query_template_ref: {class: definition, source: "data.query_template"}
+      filters[].dimension_ref: {class: definition, source: "semantic.dimension"}
     inputSchema:
       type: object
       additionalProperties: false
